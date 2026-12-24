@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 17:30:06.206223
-+ Revised: 	2026/12/24 17:30:06.206223
++ Revised: 	2026/12/24 19:44:21.809409
 */
 
 //! Keys sold through Stripe, against a stand-in for its API: opening the checkout page is in
@@ -125,8 +125,13 @@ impl Shop {
 
     /// Stripe reporting `kind` about `object`, signed now.
     async fn report(&self, kind: &str, object: Value) -> (StatusCode, Value) {
+        self.report_of(kind, object, self.licensing.now().timestamp()).await
+    }
+
+    /// [`Self::report`] of something that happened at `created`: Stripe signs each delivery anew.
+    async fn report_of(&self, kind: &str, object: Value, created: i64) -> (StatusCode, Value) {
         let now = self.licensing.now().timestamp();
-        let body = json!({ "id": "evt_1", "object": "event", "type": kind, "created": now, "livemode": false,
+        let body = json!({ "id": "evt_1", "object": "event", "type": kind, "created": created, "livemode": false,
             "data": { "object": object } })
         .to_string();
         let signature = format!("t={now},v1={}", sign(&format!("{now}.{body}")));

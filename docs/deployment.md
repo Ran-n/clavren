@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.627908
-+ Revised: 	2026/12/24 18:33:21.192442
++ Revised: 	2026/12/24 19:44:21.592400
 -->
 
 # Deployment
@@ -621,16 +621,18 @@ with the real account:
 
 1. Create the account at [dashboard.stripe.com](https://dashboard.stripe.com/register) and turn on
    [Managed Payments](https://dashboard.stripe.com/settings/managed-payments). Stripe reviews the
-   account first.
-2. In [API keys](https://dashboard.stripe.com/apikeys), create a **restricted key** named Clavren
-   with one permission: **Checkout Sessions: Write**.
+   account first. A sandbox needs neither.
+2. In [API keys](https://dashboard.stripe.com/apikeys), press **Create secret key**, choose **Building
+   your own integration** and **Custom permissions**, and give it one permission: **Checkout
+   Sessions: Write**. Name it Clavren.
 3. In [Webhooks](https://dashboard.stripe.com/webhooks), add an endpoint:
    - Address: `https://<your address>/api/v1/payments/stripe`
    - API version: `2026-12-16.endive`
    - Events: `checkout.session.completed`, `checkout.session.expired`,
      `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
      `charge.refunded`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`
-4. Put the key and the endpoint's signing secret in `/etc/clavren/clavren.env`:
+4. Put the key and the endpoint's signing secret in `/etc/clavren/clavren.env` (the key may
+   start with `sk_live_` instead):
 
    ```sh
    CLAVREN_STRIPE_SECRET_KEY=rk_live_…

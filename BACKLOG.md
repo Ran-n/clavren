@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/13 19:46:08.759494
-+ Revised: 	2026/12/24 18:33:22.228696
++ Revised: 	2026/12/24 19:44:21.535575
 -->
 
 # Backlog
@@ -13,14 +13,15 @@ against the code as it is then.
 
 | To do | Backlog |
 |:-----:|:-------:|
-| **1** | **2** |
+| **1** | **3** |
 
-Next backlog number: 7
+Next backlog number: 8
 
 ## Index
 
 - [B5. Take Bitcoin into a watch-only wallet checked through public explorers](#b5-take-bitcoin-into-a-watch-only-wallet-checked-through-public-explorers)
 - [B6. Take Monero into a view-only wallet on a public node](#b6-take-monero-into-a-view-only-wallet-on-a-public-node)
+- [B7. Ignore a dispute's older report that arrives after it was won](#b7-ignore-a-disputes-older-report-that-arrives-after-it-was-won)
 
 B5 and B6 (coins) were parked on 2026-11-13. Cards are built (Stripe); B5 comes before B6.
 
@@ -109,3 +110,16 @@ amount in XMR and a QR code; after 10 confirmations, checked on two nodes, the k
 - From July 2027 EU-regulated exchanges may stop handling Monero (EU AML regulation).
 - `deploy/install.sh` installs the service disabled; the wallet binary is downloaded, not shipped.
 - Out of scope: running `monerod`, Monero refunds (by hand), Tor.
+
+## B7. Ignore a dispute's older report that arrives after it was won
+
+**Added:** 2026-12-24
+**Why:** Stripe doesn't promise its reports arrive in order. A won dispute clears `purchases.disputed_at`, so an
+"opened" report of the same dispute that arrives later marks the purchase disputed again, for good.
+**Goal:** a purchase whose dispute was won isn't shown as disputed because of an older report.
+
+### Notes
+- Found by reading the code, not seen happening. The keys aren't affected: only a lost dispute revokes them.
+- `next_dispute` in `crates/clavren-server/src/purchases/refunds.rs` can't tell a late report from a new dispute, because
+  nothing of a won one is kept. Keeping when it was decided, and comparing it with the report's own time, would.
+- Stripe's events are read in `crates/clavren-server/src/payments/stripe/events.rs`; `created` is the time to compare.
