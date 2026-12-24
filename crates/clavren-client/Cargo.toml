@@ -9,10 +9,10 @@ license-file.workspace = true
 publish.workspace = true
 
 [dependencies]
-chrono = { version = "0.4.45", default-features = false, features = ["serde", "std", "clock"] }
 clavren-protocol = { path = "../clavren-protocol" }
 ed25519-dalek = "3.0.0"
 getrandom = "0.4.3"
+jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
 # a library emits events; the application picks the subscriber, and with `log` an application
 # that only has a `log` logger still receives them
 tracing = { version = "0.1.44", default-features = false, features = ["std", "log"] }

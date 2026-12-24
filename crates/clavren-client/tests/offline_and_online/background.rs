@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:05:22.846989
-//+ Revised: 	2026/11/14 17:15:42.342071
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:05:22.846989
++ Revised: 	2026/12/24 12:05:17.240792
+*/
 
 //! The background checker.
 
@@ -36,13 +36,13 @@ fn the_background_checker_saves_the_time_seen_when_it_stops() {
     // what is seen after the checker's first round waits for the stop to be saved. (When the
     // thread is slow to start, its first round saves it instead: the same state either way, so
     // only what is saved once it has stopped is compared.)
-    computer.advance(TimeDelta::hours(3));
+    computer.advance(SignedDuration::from_hours(3));
     assert!(client.status().is_licensed());
     checks.stop();
     let saved: serde_json::Value = serde_json::from_slice(&computer.store.load().unwrap().unwrap()).unwrap();
-    let seen: DateTime<chrono::Utc> = serde_json::from_value(saved["latest_seen"].clone()).unwrap();
+    let seen: Timestamp = serde_json::from_value(saved["latest_seen"].clone()).unwrap();
     assert_eq!(seen, computer.clock.now(), "the 3 hours seen are saved once it has stopped");
-    computer.advance(TimeDelta::hours(-2));
+    computer.advance(SignedDuration::from_hours(-2));
     assert_eq!(computer.start().status(), Outcome::NeedsCheck, "so a clock set back between runs is noticed");
 }
 
@@ -50,7 +50,7 @@ fn the_background_checker_saves_the_time_seen_when_it_stops() {
 fn the_background_checker_reports_a_change_and_stops_promptly() {
     let computer = Computer::new();
     let client = Arc::new(computer.activated());
-    computer.advance(TimeDelta::days(1));
+    computer.advance(days(1));
     computer.server.set_mode(Mode::Refuse("licence_revoked", 403));
     let (tell, told) = mpsc::channel();
     let checks = Background::spawn(client.clone(), move |outcome| tell.send(outcome).unwrap()).unwrap();
@@ -66,7 +66,7 @@ fn the_background_checker_reports_a_change_and_stops_promptly() {
 fn the_background_checker_says_nothing_while_nothing_changes() {
     let computer = Computer::new();
     let client = Arc::new(computer.activated());
-    computer.advance(TimeDelta::days(1));
+    computer.advance(days(1));
     let (tell, told) = mpsc::channel();
     let checks = Background::spawn(client.clone(), move |outcome| tell.send(outcome).unwrap()).unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -82,7 +82,7 @@ fn the_background_checker_says_nothing_while_nothing_changes() {
 fn a_panicking_callback_doesnt_end_the_checks() {
     let computer = Computer::new();
     let client = Arc::new(computer.activated());
-    computer.advance(TimeDelta::days(1));
+    computer.advance(days(1));
     // a product withdrawn keeps the activation, so checks go on (a revoked one is never asked again)
     computer.server.set_mode(Mode::Refuse("product_unavailable", 403));
     let (tell, told) = mpsc::channel();
@@ -95,7 +95,7 @@ fn a_panicking_callback_doesnt_end_the_checks() {
     // the checker is still there: once the product is back, its next check finds out
     computer.server.set_mode(Mode::Normal);
     let calls = computer.server.calls.load(Ordering::SeqCst);
-    computer.advance(TimeDelta::days(1));
+    computer.advance(days(1));
     drop(checks); // stopping wakes the loop; a new checker stands in for the 10-minute wake-up
     let checks = Background::spawn(client.clone(), |_| {}).unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(10);

@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:05:21.656100
-//+ Revised: 	2026/11/14 17:01:17.013257
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:05:21.656100
++ Revised: 	2026/12/24 12:05:11.332683
+*/
 
 //! Applications that are refused, not sent, replaced or left as they were.
 
@@ -46,7 +46,7 @@ fn an_application_replaces_a_revoked_licence() {
     let client = computer.start();
     assert!(client.activate("BRN-79YN-44XQ-W025-377Z").unwrap().is_licensed());
     computer.server.set_mode(Mode::Refuse("licence_revoked", 403));
-    computer.advance(TimeDelta::days(1));
+    computer.advance(days(1));
     assert_eq!(client.check().unwrap(), Outcome::Revoked);
     computer.server.set_mode(Mode::Normal);
     assert_eq!(client.apply(&ana()).unwrap(), Applied::Sent);
@@ -58,7 +58,7 @@ fn a_key_typed_while_waiting_ends_the_application() {
     let computer = Computer::new();
     let client = computer.applied();
     assert!(client.activate("BRN-79YN-44XQ-W025-377Z").unwrap().is_licensed());
-    computer.advance(TimeDelta::days(1));
+    computer.advance(days(1));
     computer.decide(Decision::Approved);
     assert!(client.check().unwrap().is_licensed());
     assert_eq!(computer.server.activated_keys.lock().unwrap().len(), 1, "the approved key wasn't activated too");
@@ -82,7 +82,7 @@ fn a_question_that_fails_changes_nothing() {
 
 /// What the status endpoint answers for an application in `status`, with `key`.
 fn status_answer(status: &str, key: Option<&str>) -> Scripted {
-    let now = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let now = Timestamp::from_second(1_800_000_000).unwrap();
     let body = serde_json::json!({
         "application": APPLICATION, "product": PRODUCT, "status": status, "created_at": now, "decided_at": now,
         "reason": null, "key": key, "licence_expires_at": null, "server_time": now,

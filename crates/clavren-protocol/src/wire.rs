@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:12.470214
-//+ Revised: 	2026/11/23 10:48:16.164132
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:12.470214
++ Revised: 	2026/12/24 12:05:19.999225
+*/
 
 //! The public API's requests, responses and error codes (`/api/v1`): activations, checks,
 //! licence applications and purchases. Binary values are base64url
@@ -12,7 +12,7 @@
 mod applications;
 mod purchases;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -41,9 +41,10 @@ pub struct ActivationRequest {
 pub struct ActivationResponse {
     pub activation: Uuid,
     pub token: String,
-    pub token_expires_at: DateTime<Utc>,
-    pub licence_expires_at: Option<DateTime<Utc>>,
-    pub server_time: DateTime<Utc>,
+    pub token_expires_at: Timestamp,
+    #[serde(default, deserialize_with = "crate::time::read_optional")]
+    pub licence_expires_at: Option<Timestamp>,
+    pub server_time: Timestamp,
 }
 
 /// `POST /api/v1/activations/{activation}/challenges` (no body)
@@ -52,8 +53,8 @@ pub struct ChallengeResponse {
     pub challenge: Uuid,
     /// 32 random bytes to sign, valid for 2 minutes and once.
     pub nonce: String,
-    pub expires_at: DateTime<Utc>,
-    pub server_time: DateTime<Utc>,
+    pub expires_at: Timestamp,
+    pub server_time: Timestamp,
 }
 
 /// `POST /api/v1/activations/{activation}/checks`
@@ -71,9 +72,10 @@ pub struct CheckRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CheckResponse {
     pub token: String,
-    pub token_expires_at: DateTime<Utc>,
-    pub licence_expires_at: Option<DateTime<Utc>>,
-    pub server_time: DateTime<Utc>,
+    pub token_expires_at: Timestamp,
+    #[serde(default, deserialize_with = "crate::time::read_optional")]
+    pub licence_expires_at: Option<Timestamp>,
+    pub server_time: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,7 +83,7 @@ pub struct ErrorResponse {
     pub error: String,
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server_time: Option<DateTime<Utc>>,
+    pub server_time: Option<Timestamp>,
 }
 
 /// Every error code of the public API.

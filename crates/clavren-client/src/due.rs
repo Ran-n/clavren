@@ -1,14 +1,14 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:48:57.550384
-//+ Revised: 	2026/11/23 10:48:12.759962
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:48:57.550384
++ Revised: 	2026/12/24 12:05:03.877822
+*/
 
 //! When the next online check is due.
 
 use crate::client::Client;
 use crate::state::{Application, Purchase, State};
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use std::time::Duration;
 
 impl Client {
@@ -35,7 +35,7 @@ impl Client {
         self.licence_due(&state, now).min(self.waiting_purchase_due(&state, now))
     }
 
-    fn licence_due(&self, state: &State, now: DateTime<Utc>) -> Duration {
+    fn licence_due(&self, state: &State, now: Timestamp) -> Duration {
         let licensed = self.offline_outcome(state, now).is_licensed();
         match state.last_check {
             // a refusal is an answer too: ask again at the usual pace (an expiry may be extended)
@@ -44,7 +44,7 @@ impl Client {
         }
     }
 
-    fn waiting_purchase_due(&self, state: &State, now: DateTime<Utc>) -> Duration {
+    fn waiting_purchase_due(&self, state: &State, now: Timestamp) -> Duration {
         let activated = state.activation.is_some();
         state.purchase.as_ref().map_or(Duration::MAX, |purchase| self.purchase_due(purchase, activated, now))
     }
@@ -53,9 +53,9 @@ impl Client {
     /// [`PURCHASE_FAST_CHECKS`] (the buyer is likely paying right now), then at the application
     /// interval; always at that interval on an `activated` computer, where each question comes with
     /// a licence check, which the server limits per hour.
-    pub(crate) fn purchase_due(&self, purchase: &Purchase, activated: bool, now: DateTime<Utc>) -> Duration {
+    pub(crate) fn purchase_due(&self, purchase: &Purchase, activated: bool, now: Timestamp) -> Duration {
         let Some(last) = purchase.last_check else { return Duration::ZERO };
-        let fast = !activated && now.signed_duration_since(purchase.started_at) < PURCHASE_FAST_CHECKS;
+        let fast = !activated && now.duration_since(purchase.started_at) < PURCHASE_FAST_CHECKS;
         let interval = if fast { PURCHASE_CHECK_INTERVAL } else { self.config.application_check_interval };
         until(last, interval, now)
     }
@@ -64,13 +64,11 @@ impl Client {
 /// How often a purchase is asked about while the buyer is likely paying.
 pub const PURCHASE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
 /// How long after starting a purchase it is asked about every [`PURCHASE_CHECK_INTERVAL`].
-pub const PURCHASE_FAST_CHECKS: TimeDelta = TimeDelta::minutes(30);
+pub const PURCHASE_FAST_CHECKS: SignedDuration = SignedDuration::from_mins(30);
 
 /// How long from `now` until `interval` has passed since `last` (zero when it has).
-fn until(last: DateTime<Utc>, interval: Duration, now: DateTime<Utc>) -> Duration {
+fn until(last: Timestamp, interval: Duration, now: Timestamp) -> Duration {
     // an interval too long for the calendar means "not again"
-    let Some(due) = TimeDelta::from_std(interval).ok().and_then(|interval| last.checked_add_signed(interval)) else {
-        return Duration::MAX;
-    };
-    (due - now).to_std().unwrap_or(Duration::ZERO)
+    let Ok(due) = last.checked_add(interval) else { return Duration::MAX };
+    Duration::try_from(due.duration_since(now)).unwrap_or(Duration::ZERO)
 }

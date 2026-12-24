@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/11 16:32:48.815352
-//+ Revised: 	2026/11/23 10:48:16.545957
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/11 16:32:48.815352
++ Revised: 	2026/12/24 12:05:21.865642
+*/
 
 //! `/api/v1/applications`: what the form offers, a product's key page, sending an application,
 //! and asking how it went.
@@ -27,6 +27,7 @@ use crate::http::extract::ApiJson;
 use crate::http::public::{limit, refused};
 use crate::money::Price;
 use crate::products;
+use crate::wire_time::to_wire;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -46,7 +47,7 @@ async fn form(State(state): State<AppState>) -> Result<Json<ApplicationFormRespo
         .map(|product| ApplicationProduct { code: product.code, name: product.name, description: product.description })
         .collect();
     let turnstile_site_key = state.settings.applications.turnstile.as_ref().map(|turnstile| turnstile.site_key.clone());
-    Ok(Json(ApplicationFormResponse { products, turnstile_site_key, server_time: now }))
+    Ok(Json(ApplicationFormResponse { products, turnstile_site_key, server_time: to_wire(now) }))
 }
 
 /// A product's key page: how to get a key, and whether it takes applications. Unknown and
@@ -70,7 +71,7 @@ async fn key_page(
             accepts_applications: product.accepts_applications,
             price: product.price.price().as_ref().map(Price::to_wire),
             sells_online: product.sells_online && state.payments.for_method("card").is_some(),
-            server_time: now,
+            server_time: to_wire(now),
         }))
     };
     answer.await.map_err(|error| refused(error, "key page", ip, now))
@@ -89,7 +90,7 @@ async fn create(
         tracing::info!(application = %sent.id, source = request.source.as_str(), %ip, "licence application received");
         Ok((
             StatusCode::CREATED,
-            Json(ApplicationCreated { application: sent.id, secret: sent.secret, server_time: now }),
+            Json(ApplicationCreated { application: sent.id, secret: sent.secret, server_time: to_wire(now) }),
         ))
     };
     answer.await.map_err(|error| refused(error, "application", ip, now))
@@ -109,12 +110,12 @@ async fn status(
             application: status.application.id,
             product: status.product_code,
             status: status.status,
-            created_at: status.application.created_at,
-            decided_at: status.application.decided_at,
+            created_at: to_wire(status.application.created_at),
+            decided_at: status.application.decided_at.map(to_wire),
             reason: status.application.rejection_reason,
             key: status.key,
-            licence_expires_at: status.licence_expires_at,
-            server_time: now,
+            licence_expires_at: status.licence_expires_at.map(to_wire),
+            server_time: to_wire(now),
         }))
     };
     answer.await.map_err(|error| refused(error, "application status", ip, now))

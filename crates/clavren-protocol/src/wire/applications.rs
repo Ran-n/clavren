@@ -1,13 +1,13 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:42:04.302841
-//+ Revised: 	2026/11/23 10:48:16.233552
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:42:04.302841
++ Revised: 	2026/12/24 12:05:20.581832
+*/
 
 //! The messages of licence applications: the form, a product's key page, sending one and asking
 //! how it went.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -20,7 +20,7 @@ pub struct ApplicationFormResponse {
     pub products: Vec<ApplicationProduct>,
     /// The Cloudflare Turnstile site key the web form shows its check with; `None` without one.
     pub turnstile_site_key: Option<String>,
-    pub server_time: DateTime<Utc>,
+    pub server_time: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,7 +46,7 @@ pub struct KeyPageResponse {
     /// Whether the page offers to buy a key: the product sells online and a payment provider takes
     /// cards.
     pub sells_online: bool,
-    pub server_time: DateTime<Utc>,
+    pub server_time: Timestamp,
 }
 
 /// `POST /api/v1/applications`
@@ -93,7 +93,7 @@ pub struct ApplicationCreated {
     /// 32 random bytes: the only way to ask how the application went. Shown once; the server
     /// keeps only its hash.
     pub secret: String,
-    pub server_time: DateTime<Utc>,
+    pub server_time: Timestamp,
 }
 
 /// `POST /api/v1/applications/status`
@@ -122,12 +122,13 @@ pub struct ApplicationStatusResponse {
     /// The product code.
     pub product: String,
     pub status: ApplicationStatus,
-    pub created_at: DateTime<Utc>,
-    pub decided_at: Option<DateTime<Utc>>,
+    pub created_at: Timestamp,
+    pub decided_at: Option<Timestamp>,
     /// Why it was rejected, written by the administrator for the applicant.
     pub reason: Option<String>,
     /// The licence key, formatted, once approved.
     pub key: Option<String>,
-    pub licence_expires_at: Option<DateTime<Utc>>,
-    pub server_time: DateTime<Utc>,
+    #[serde(default, deserialize_with = "crate::time::read_optional")]
+    pub licence_expires_at: Option<Timestamp>,
+    pub server_time: Timestamp,
 }

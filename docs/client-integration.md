@@ -1,8 +1,8 @@
-[//]: # ( ---------------------------------------------------------------------- )
-[//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
-[//]: # (+ Created: 	2026/11/03 04:54:17.447469 )
-[//]: # (+ Revised: 	2026/11/23 10:48:18.045604 )
-[//]: # ( ---------------------------------------------------------------------- )
+<!--
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:17.447469
++ Revised: 	2026/12/24 12:05:22.817108
+-->
 
 # Client integration
 
@@ -438,7 +438,7 @@ use clavren_client::{Client, clock::ManualClock, store::MemoryStore, transport::
 
 let clock = Arc::new(ManualClock::new(start));
 let client = Client::new(config, Box::new(MemoryStore::default()), Box::new(HttpTransport::new(url)), Box::new(clock.clone()));
-clock.set(start + chrono::TimeDelta::days(31)); // a month offline
+clock.set(start + jiff::SignedDuration::from_hours(31 * 24)); // a month offline
 ```
 
 The crate's own tests (`crates/clavren-client/tests/`) run it both against a fake server and

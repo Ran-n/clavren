@@ -1,15 +1,15 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 18:09:54.649645
-//+ Revised: 	2026/11/14 18:09:54.649645
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 18:09:54.649645
++ Revised: 	2026/12/24 12:05:14.889866
+*/
 
 //! What the fake server says about the application it took, as the test decided it.
 
 use super::*;
 
 impl FakeServer {
-    pub(super) fn application_status(&self, now: DateTime<Utc>) -> Answer {
+    pub(super) fn application_status(&self, now: Timestamp) -> Answer {
         let decision = self.decision.lock().unwrap().clone();
         let (status, key, reason) = match decision {
             Decision::Unknown => {

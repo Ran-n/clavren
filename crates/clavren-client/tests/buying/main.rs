@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 10:48:18.623973
-//+ Revised: 	2026/11/23 10:48:18.623973
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 10:48:18.623973
++ Revised: 	2026/12/24 12:05:12.047417
+*/
 
 //! Buying a key from the application: starting a purchase and its checkout page, waiting (across
 //! restarts, every minute at first), the first key activated by itself once paid and every key
@@ -20,11 +20,11 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta};
 use clavren_client::clock::{Clock as _, ManualClock};
 use clavren_client::store::MemoryStore;
 use clavren_client::{Applicant, Applied, Background, Bought, Client, Config, Outcome, Temporary};
-use fake_server::{FakeServer, Mode, PRODUCT, PURCHASE, PURCHASED_KEYS, Sale};
+use fake_server::{FakeServer, Mode, PRODUCT, PURCHASE, PURCHASED_KEYS, Sale, days};
+use jiff::{SignedDuration, Timestamp};
 
 struct Computer {
     clock: Arc<ManualClock>,
@@ -34,7 +34,7 @@ struct Computer {
 
 impl Computer {
     fn new() -> Self {
-        let clock = Arc::new(ManualClock::new(DateTime::from_timestamp(1_800_000_000, 0).unwrap()));
+        let clock = Arc::new(ManualClock::new(Timestamp::from_second(1_800_000_000).unwrap()));
         Self { server: FakeServer::new(clock.clone()), clock, store: Arc::new(MemoryStore::default()) }
     }
 
@@ -43,7 +43,7 @@ impl Computer {
         Client::new(config, Box::new(self.store.clone()), Box::new(self.server.clone()), Box::new(self.clock.clone()))
     }
 
-    fn advance(&self, by: TimeDelta) {
+    fn advance(&self, by: SignedDuration) {
         self.clock.set(self.clock.now() + by);
     }
 

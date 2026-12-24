@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:12.005194
-//+ Revised: 	2026/11/14 12:05:21.571269
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:12.005194
++ Revised: 	2026/12/24 12:05:09.183246
+*/
 
 //! The client against the real server over HTTP, the way avalio-lite will use it: activate, check,
 //! reset and activate on a second computer (the first locks), revoke (the second locks), and a
@@ -17,7 +17,6 @@ mod offline_days;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{TimeDelta, Utc};
 use clavren::activations::tokens;
 use clavren::config::{
     AdminAuthSettings, ApplicationSettings, Config, LicensingSettings, ProxySettings, UpdateSettings,
@@ -31,6 +30,7 @@ use clavren_client::store::MemoryStore;
 use clavren_client::transport::HttpTransport;
 use clavren_client::{Applicant, Applied, Client, Outcome, trusted_keys};
 use clavren_protocol::encoding;
+use jiff::{SignedDuration, Timestamp};
 use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
@@ -123,6 +123,11 @@ fn computer_with_clock(running: &Running, clock: Arc<ManualClock>) -> Arc<Client
         Box::new(HttpTransport::new(&running.url)),
         Box::new(clock),
     ))
+}
+
+/// `count` days of 24 hours.
+fn days(count: i64) -> SignedDuration {
+    SignedDuration::from_hours(24 * count)
 }
 
 /// Runs the blocking client off the async runtime the server is on.

@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:11.926414
-//+ Revised: 	2026/11/23 11:54:54.796473
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:11.926414
++ Revised: 	2026/12/24 12:05:15.576212
+*/
 
 //! A licence server in memory: answers the public API as Clavren does, with tokens signed by a
 //! test key, and can be told to refuse, fail or go offline. It takes licence applications and
@@ -15,13 +15,13 @@ mod scripted;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, Utc};
 use clavren_client::clock::{Clock, ManualClock};
 use clavren_client::transport::{Answer, Transport};
 use clavren_protocol::check::{check_message, device_hash};
 use clavren_protocol::encoding;
 use clavren_protocol::token::{self, Claims, TrustedKeys};
 use ed25519_dalek::{Signature, SigningKey, VerifyingKey};
+use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -69,11 +69,11 @@ pub struct FakeServer {
     pub clock: Arc<ManualClock>,
     pub mode: Mutex<Mode>,
     pub calls: AtomicUsize,
-    pub licence_expires_at: Mutex<Option<DateTime<Utc>>>,
+    pub licence_expires_at: Mutex<Option<Timestamp>>,
     /// Whether the tokens are for a test licence.
     pub test_licence: Mutex<bool>,
     /// Added to the unsigned `server_time` of every answer (something in between changing it).
-    pub server_time_shift: Mutex<chrono::Duration>,
+    pub server_time_shift: Mutex<SignedDuration>,
     pub decision: Mutex<Decision>,
     /// How the purchase went, as the server will say.
     pub sale: Mutex<Sale>,
@@ -98,7 +98,7 @@ impl FakeServer {
             calls: AtomicUsize::new(0),
             licence_expires_at: Mutex::new(None),
             test_licence: Mutex::new(false),
-            server_time_shift: Mutex::new(chrono::Duration::zero()),
+            server_time_shift: Mutex::new(SignedDuration::ZERO),
             decision: Mutex::new(Decision::Pending),
             sale: Mutex::new(Sale::Pending),
             scripted: Mutex::new(Vec::new()),
@@ -128,7 +128,7 @@ impl FakeServer {
     fn token(&self, device: &[u8; 32]) -> Value {
         let now = self.clock.now();
         let licence_end = *self.licence_expires_at.lock().unwrap();
-        let end = licence_end.map_or(now + chrono::Duration::days(30), |at| at.min(now + chrono::Duration::days(30)));
+        let end = licence_end.map_or(now + days(30), |at| at.min(now + days(30)));
         let untrusted = *self.mode.lock().unwrap() == Mode::UntrustedToken;
         let claims = Claims {
             iss: "https://licences.example.com".into(),
@@ -136,10 +136,10 @@ impl FakeServer {
             sub: Uuid::from_u128(1),
             act: Uuid::from_u128(2),
             dev: device_hash(device),
-            lic_exp: licence_end.map(|at| at.timestamp()),
+            lic_exp: licence_end.map(|at| at.as_second()),
             test: *self.test_licence.lock().unwrap(),
-            iat: now.timestamp(),
-            exp: end.timestamp(),
+            iat: now.as_second(),
+            exp: end.as_second(),
             jti: Uuid::from_u128(3),
         };
         json!({
@@ -154,6 +154,11 @@ impl FakeServer {
             "server_time": now + *self.server_time_shift.lock().unwrap(),
         })
     }
+}
+
+/// `count` days of 24 hours, as the client counts them.
+pub fn days(count: i64) -> SignedDuration {
+    SignedDuration::from_hours(24 * count)
 }
 
 fn answer(status: u16, body: Value) -> Answer {

@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.155237
-+ Revised: 	2026/12/23 23:17:27.209456
++ Revised: 	2026/12/24 12:05:23.070075
 -->
 
 # Design decisions
@@ -322,6 +322,18 @@ row per hour with its total, rather than one row per check: the count is all the
 and a row per check would grow by one row per computer per day for nothing else. Hours older than
 30 days are deleted by the hourly clean-up. The 24-hour total is the current hour plus the 23
 before it.
+
+## `jiff` in the protocol, `chrono` in the server
+
+`chrono` is unmaintained (RUSTSEC-2026-0543), and applications that embed the client shouldn't get
+it from Clavren, so `clavren-protocol` and `clavren-client` use `jiff`. The server keeps `chrono`,
+the only one of the two that sqlx binds, and converts where it builds the protocol types, with
+`wire_time::to_wire`.
+
+`jiff` holds times up to 9999-12-30T22:00Z, while PostgreSQL and `chrono` go further, so a licence
+"until 9999-12-31" lies past the end. Such a time counts as the last one `jiff` holds, in the
+server's answers and in the client alike (`clavren_protocol::time`): failing would refuse a valid
+licence, and "no end" would be wrong.
 
 ## Expanding inside an expanded record
 

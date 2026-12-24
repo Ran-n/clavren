@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/24 13:26:12.717020
++ Revised: 	2026/12/24 13:51:31.889103
 -->
 
 # Changelog
@@ -28,6 +28,8 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 - The update check asks GitHub and GitLab at once and takes the newer release, so one of them failing no longer stops it; `CLAVREN_UPDATE_SOURCE_GITLAB` sets the second address, and the dashboard says why a release can't be installed
 - `clavren-client` emits `tracing` events, which an application with only a `log` logger still receives
+- `clavren-client` and `clavren-protocol` use `jiff` instead of the unmaintained `chrono` (RUSTSEC-2026-0543), which changes the client's public API: every `chrono::DateTime<Utc>` (in `Outcome::Licensed`, `Outcome::Expired`, `Clock` and `ManualClock`) became `jiff::Timestamp`, and `ROLLBACK_TOLERANCE` and `PURCHASE_FAST_CHECKS` became `jiff::SignedDuration`. State files and server answers written by earlier versions still read. A licence end past the last time `jiff` holds (9999-12-30T22:00Z) is given as that time
+- Successful answers of `/api/v1` write the fraction of a second without trailing zeros (`.12Z` where it was `.120Z`)
 - The audit log no longer stores each entry's `entity_type`: it follows from the action, and the API still answers it
 - `scripts/ci.sh` runs `cargo audit`, and a version tag runs only the tests Windows skips before drafting the GitHub release
 - The checks run on the PC before each push; GitHub runs them only for pull requests and by hand, and GitLab no longer runs a pipeline: its releases are made by hand

@@ -1,18 +1,19 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:10.584826
-//+ Revised: 	2026/11/23 10:48:12.693882
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:10.584826
++ Revised: 	2026/12/24 12:16:50.430301
+*/
 
 //! The licence of one application on this computer: its offline status, and when to check online.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use chrono::{DateTime, TimeDelta, Utc};
 use clavren_protocol::check::device_hash;
 use clavren_protocol::encoding;
+use clavren_protocol::time;
 use clavren_protocol::token::{self, Claims};
 use ed25519_dalek::SigningKey;
+use jiff::{SignedDuration, Timestamp};
 
 use crate::clock::Clock;
 use crate::config::Config;
@@ -25,7 +26,7 @@ use crate::transport::Transport;
 /// A clock more than this far behind the latest time seen, or set back more than this in all (many
 /// small steps count together) since the last check, counts as set back (more than normal
 /// adjustments), so the cached token isn't trusted until an online check.
-pub const ROLLBACK_TOLERANCE: TimeDelta = TimeDelta::hours(1);
+pub const ROLLBACK_TOLERANCE: SignedDuration = SignedDuration::from_hours(1);
 pub struct Client {
     pub(crate) config: Config,
     pub(crate) store: Box<dyn SecretStore>,
@@ -105,7 +106,7 @@ impl Client {
         outcome
     }
 
-    pub(crate) fn offline_outcome(&self, state: &State, now: DateTime<Utc>) -> Outcome {
+    pub(crate) fn offline_outcome(&self, state: &State, now: Timestamp) -> Outcome {
         if let Some(refusal) = state.refusal {
             return refusal_outcome(refusal);
         }
@@ -122,21 +123,16 @@ impl Client {
             }
         };
         Outcome::Licensed {
-            licence_expires_at: claims.lic_exp.and_then(|at| DateTime::from_timestamp(at, 0)),
-            offline_until: DateTime::from_timestamp(claims.exp, 0).unwrap_or(now),
+            licence_expires_at: claims.lic_exp.map(time::from_unix_seconds),
+            offline_until: time::from_unix_seconds(claims.exp),
             test: claims.test,
         }
     }
 
     /// The claims of `token` if it can be run on: signed by a trusted key for this product, not
     /// expired at `server_now`, and for this activation on this device.
-    pub(crate) fn usable_claims(
-        &self,
-        state: &State,
-        token: &str,
-        server_now: DateTime<Utc>,
-    ) -> Result<Claims, String> {
-        let claims = token::verify(token, &self.config.trusted_keys, &self.config.product, server_now.timestamp())
+    pub(crate) fn usable_claims(&self, state: &State, token: &str, server_now: Timestamp) -> Result<Claims, String> {
+        let claims = token::verify(token, &self.config.trusted_keys, &self.config.product, server_now.as_second())
             .map_err(|error| error.to_string())?;
         if Some(&claims.dev) != device_public_key(state).map(|key| device_hash(&key)).as_ref() {
             return Err("it belongs to another device".into());
@@ -166,9 +162,9 @@ pub(crate) fn signing_key(state: &State) -> Option<SigningKey> {
 }
 
 /// The time by the server's clock, from the system clock and the difference last measured.
-pub(crate) fn server_now(state: &State, now: DateTime<Utc>) -> DateTime<Utc> {
+pub(crate) fn server_now(state: &State, now: Timestamp) -> Timestamp {
     // a damaged offset (too large for a date) counts as none
-    TimeDelta::try_seconds(state.clock_offset_seconds).and_then(|offset| now.checked_add_signed(offset)).unwrap_or(now)
+    now.checked_add(SignedDuration::from_secs(state.clock_offset_seconds)).unwrap_or(now)
 }
 
 fn device_public_key(state: &State) -> Option<[u8; 32]> {
@@ -188,9 +184,7 @@ fn tokenless_outcome(state: &State) -> Outcome {
 
 /// The clock is behind the latest time seen by more than the tolerance, or was set back by more
 /// than that in all.
-fn clock_set_back(state: &State, now: DateTime<Utc>) -> bool {
-    let behind_latest = state
-        .latest_seen
-        .is_some_and(|latest| latest.checked_sub_signed(ROLLBACK_TOLERANCE).is_none_or(|earliest| now < earliest));
-    behind_latest || state.rewound_by(now) > ROLLBACK_TOLERANCE.num_seconds()
+fn clock_set_back(state: &State, now: Timestamp) -> bool {
+    let behind_latest = state.latest_seen.is_some_and(|latest| latest.duration_since(now) > ROLLBACK_TOLERANCE);
+    behind_latest || state.rewound_by(now) > ROLLBACK_TOLERANCE.as_secs()
 }

@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:11.244813
-//+ Revised: 	2026/11/22 00:10:40.362952
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:11.244813
++ Revised: 	2026/12/24 12:05:04.474555
+*/
 
 //! What going online shares: keeping a refusal, taking a token in, and reading the server's
 //! answers. The state lock is never held while waiting for the network, so [`Client::status`]
@@ -10,9 +10,10 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use clavren_protocol::time;
 use clavren_protocol::token;
 use clavren_protocol::wire::{ErrorCode, ErrorResponse};
+use jiff::Timestamp;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
@@ -52,17 +53,17 @@ impl Client {
     }
 
     /// The licence expiry the last token carried, for telling the user when it ended.
-    fn licence_expiry(&self) -> Option<DateTime<Utc>> {
+    fn licence_expiry(&self) -> Option<Timestamp> {
         let state = self.lock();
         let claims = token::unverified_claims(state.token.as_deref()?)?;
-        DateTime::from_timestamp(claims.lic_exp?, 0)
+        claims.lic_exp.map(time::from_unix_seconds)
     }
 }
 
 impl Client {
     /// Takes `token` into `state` when it can be run on, with the clock measured anew (see
     /// [`accept_clock`]); leaves `state` as it was when it can't.
-    pub(crate) fn accept_token(&self, state: &mut State, token: String, now: DateTime<Utc>) -> Result<(), String> {
+    pub(crate) fn accept_token(&self, state: &mut State, token: String, now: Timestamp) -> Result<(), String> {
         let issued_at = token::unverified_claims(&token).ok_or("it is not a token")?.iat;
         let mut accepted = state.clone();
         accept_clock(&mut accepted, now, issued_at);
@@ -78,12 +79,12 @@ impl Client {
 /// wrong works normally, and a clock set back before a check gains nothing, because tokens are
 /// judged by the server's time. The server's time is the token's signed issue time (`iat`), never
 /// the answer's unsigned `server_time`, which anything between the two could change.
-fn accept_clock(state: &mut State, now: DateTime<Utc>, issued_at: i64) {
+fn accept_clock(state: &mut State, now: Timestamp, issued_at: i64) {
     state.last_check = Some(now);
     state.latest_seen = Some(now);
     state.last_seen = Some(now);
     state.rewound_seconds = 0;
-    state.clock_offset_seconds = issued_at.saturating_sub(now.timestamp());
+    state.clock_offset_seconds = issued_at.saturating_sub(now.as_second());
 }
 
 /// The answer's body as `T`, the shape both sides share; `None` when it isn't one.

@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:05:22.749636
-//+ Revised: 	2026/11/14 12:05:22.749636
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:05:22.749636
++ Revised: 	2026/12/24 12:05:19.089026
+*/
 
 //! The saved state: unreadable, shared between two running copies, and when it is written.
 
@@ -28,22 +28,22 @@ fn status_never_saves_and_the_time_seen_is_saved_once_it_moved_on() {
     assert!(client.activate(KEY).unwrap().is_licensed());
     let after_activation = store.1.load(Ordering::SeqCst);
     for _ in 0..100 {
-        computer.advance(TimeDelta::seconds(1));
+        computer.advance(SignedDuration::from_secs(1));
         assert!(client.status().is_licensed());
     }
-    computer.advance(TimeDelta::hours(5));
+    computer.advance(SignedDuration::from_hours(5));
     client.status();
     assert_eq!(store.1.load(Ordering::SeqCst), after_activation, "status() saves nothing");
 
     client.save_time_seen().unwrap();
     assert_eq!(store.1.load(Ordering::SeqCst), after_activation + 1);
-    computer.advance(TimeDelta::minutes(9));
+    computer.advance(SignedDuration::from_mins(9));
     client.status();
     client.save_time_seen().unwrap();
     assert_eq!(store.1.load(Ordering::SeqCst), after_activation + 1, "under ten minutes more: nothing to save");
 
     // the saved time catches a clock set back between runs
-    computer.advance(TimeDelta::hours(-3));
+    computer.advance(SignedDuration::from_hours(-3));
     let restarted =
         computer.client_on(Box::new(store.clone()), Config::new(PRODUCT, FakeServer::trusted_keys(), "2.0.0"));
     assert_eq!(restarted.status(), Outcome::NeedsCheck);
@@ -122,12 +122,12 @@ fn a_running_copy_never_saves_over_a_licence_another_copy_activated() {
     let other = computer.start();
     assert!(other.activate(KEY).unwrap().is_licensed());
 
-    computer.advance(TimeDelta::minutes(30));
+    computer.advance(SignedDuration::from_mins(30));
     at_the_prompt.status();
     assert!(matches!(at_the_prompt.save_time_seen(), Err(StoreError::ChangedElsewhere)));
     assert!(computer.start().status().is_licensed(), "the licence is still saved");
     assert!(at_the_prompt.status().is_licensed(), "and this copy took it over");
-    computer.advance(TimeDelta::minutes(30));
+    computer.advance(SignedDuration::from_mins(30));
     at_the_prompt.status();
     at_the_prompt.save_time_seen().unwrap();
     assert!(computer.start().status().is_licensed());

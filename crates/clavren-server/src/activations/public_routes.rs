@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:12.829876
-//+ Revised: 	2026/11/22 00:10:41.137413
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:12.829876
++ Revised: 	2026/12/24 12:05:21.609823
+*/
 
 //! `/api/v1`: the endpoints applications call. Every answer, errors included, carries the server's
 //! time. Bodies are limited to 16 KiB; each client address is rate limited, and so are the checks
@@ -26,6 +26,7 @@ use crate::http::client_ip::{ClientIp, limit_key};
 use crate::http::error::ApiError;
 use crate::http::extract::{ApiJson, ApiPath};
 use crate::http::rate_limit::FailureLimiter;
+use crate::wire_time::to_wire;
 
 pub const MAX_BODY_BYTES: usize = 16 * 1024;
 
@@ -65,9 +66,9 @@ async fn answer_activation(
     let body = ActivationResponse {
         activation: activated.activation_id,
         token: activated.token.token,
-        token_expires_at: activated.token.expires_at,
-        licence_expires_at: activated.licence_expires_at,
-        server_time: now,
+        token_expires_at: to_wire(activated.token.expires_at),
+        licence_expires_at: activated.licence_expires_at.map(to_wire),
+        server_time: to_wire(now),
     };
     Ok((status, Json(body)).into_response())
 }
@@ -85,8 +86,8 @@ async fn challenge(
         Ok(Json(ChallengeResponse {
             challenge: challenge.id,
             nonce: encoding::encode(&challenge.nonce),
-            expires_at: challenge.expires_at,
-            server_time: now,
+            expires_at: to_wire(challenge.expires_at),
+            server_time: to_wire(now),
         }))
     };
     answer.await.map_err(|error| refused(error, "challenge", ip, now))
@@ -107,9 +108,9 @@ async fn check(
         tracing::info!(%activation, %ip, "check passed");
         Ok(Json(CheckResponse {
             token: checked.token.token,
-            token_expires_at: checked.token.expires_at,
-            licence_expires_at: checked.licence_expires_at,
-            server_time: now,
+            token_expires_at: to_wire(checked.token.expires_at),
+            licence_expires_at: checked.licence_expires_at.map(to_wire),
+            server_time: to_wire(now),
         }))
     };
     answer.await.map_err(|error| refused(error, "check", ip, now))
