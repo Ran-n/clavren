@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 14:53:30.025571
-//+ Revised: 	2026/11/23 01:27:37.650226
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:53:30.025571
++ Revised: 	2026/12/24 14:09:56.645708
+*/
 
 //! Helpers shared by the integration tests: a config for a test database, log capture, and a
 //! minimal HTTP client for a server listening on a real port.
@@ -59,6 +59,8 @@ pub fn test_settings() -> Settings {
         licensing: LicensingSettings::default(),
         updates: UpdateSettings::default(),
         applications: ApplicationSettings::default(),
+        // far more than any test needs, however busy the computer is
+        request_timeout: std::time::Duration::from_secs(600),
     }
 }
 

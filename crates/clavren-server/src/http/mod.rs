@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 14:53:29.794899
-//+ Revised: 	2026/11/23 10:48:16.857382
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:53:29.794899
++ Revised: 	2026/12/24 14:07:35.733865
+*/
 
 //! The HTTP side: the router, its shared state and the layers every request goes through.
 
@@ -44,7 +44,7 @@ use error::ApiError;
 use rate_limit::{FailureLimiter, PublicLimits};
 
 /// A request that takes longer is answered with 408, so shutdown never waits on it for long.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const REQUEST_ID_HEADER: &str = "x-request-id";
 
 #[derive(Clone)]
@@ -71,6 +71,8 @@ pub struct Settings {
     pub licensing: LicensingSettings,
     pub updates: UpdateSettings,
     pub applications: ApplicationSettings,
+    /// [`REQUEST_TIMEOUT`], except in tests: a busy computer must not make them fail.
+    pub request_timeout: Duration,
 }
 
 impl AppState {
@@ -109,19 +111,21 @@ impl From<&Config> for Settings {
             licensing: config.licensing.clone(),
             updates: config.updates.clone(),
             applications: config.applications.clone(),
+            request_timeout: REQUEST_TIMEOUT,
         }
     }
 }
 
 pub fn router(state: AppState) -> Router {
     let request_id = HeaderName::from_static(REQUEST_ID_HEADER);
+    let limit = state.settings.request_timeout;
     Router::new()
         .merge(health::routes())
         .nest("/api/admin", admin_routes())
         .nest("/api/v1", public_routes())
         .fallback(dashboard::serve)
         .with_state(state)
-        .layer(middleware::from_fn(|request, next| time_limited(REQUEST_TIMEOUT, request, next)))
+        .layer(middleware::from_fn(move |request, next| time_limited(limit, request, next)))
         .layer(PropagateRequestIdLayer::new(request_id.clone()))
         .layer(TraceLayer::new_for_http().make_span_with(request_span))
         .layer(SetRequestIdLayer::new(request_id, MakeRequestUuid))

@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/24 13:51:31.889103
++ Revised: 	2026/12/24 14:09:55.978779
 -->
 
 # Changelog
@@ -39,6 +39,7 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 - A fresh checkout on Windows keeps LF line ends, so the test that compares the Breren logo byte for byte passes there too
 - Tests that sign in no longer run into the request timeout on a busy computer: development and test builds optimise the password hashing
+- The tests give a request ten minutes instead of 30 seconds, so a busy computer no longer makes them fail; the server keeps the 30 seconds
 
 ### Security
 
