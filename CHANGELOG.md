@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/24 23:16:15.544479
++ Revised: 	2026/12/24 23:19:14.722970
 -->
 
 # Changelog
@@ -14,6 +14,7 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- `clavren-client` couldn't activate or check a licence on networks that inspect HTTPS (many schools and companies), because it trusted only its built-in certificates; it now trusts the ones the computer trusts
 - On Windows, the test that parses the deploy scripts uses Git's bash; it took WSL's, which fails while WSL is starting
 
 ## [0.8.0] — 2026-12-24

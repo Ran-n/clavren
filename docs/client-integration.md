@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.447469
-+ Revised: 	2026/12/24 18:33:21.109867
++ Revised: 	2026/12/24 22:16:20.844039
 -->
 
 # Client integration
@@ -42,6 +42,9 @@ protocol in [api.md](api.md#application-api).
   days. A clock that was ahead and is put right by more than an hour needs one online check.
 - **Talks HTTPS only**: `HttpTransport` refuses a plain `http://` server address unless it is
   this computer (`localhost`, `127.0.0.1`, `::1`), because the key travels in the activation.
+  The server's certificate is checked against the ones the operating system trusts, so it also
+  works on networks that inspect HTTPS with a certificate of their own
+  ([why, and what it costs](design-decisions.md#the-client-trusts-the-computers-certificates)).
 - **Keeps nothing it can't use**: an answer that isn't Clavren's (a proxy's page) or a token it
   can't verify changes nothing, and the check is retried with backoff.
 
@@ -334,7 +337,8 @@ percent-encoded, no doubled `/` after the server address), opened in the browser
    would be bound to a device this computer can't prove it is.
 3. `POST /api/v1/activations` with the product code, the canonical key, the device public key,
    the device name (cut to 200 characters, never empty), the platform and the application
-   version. Use HTTPS only (plain `http://` only to this computer), a 15-second timeout, and a
+   version. Use HTTPS only (plain `http://` only to this computer), trusting the operating
+   system's certificates, a 15-second timeout, and a
    `User-Agent` such as `<application>/<version>`.
 4. On `200` or `201`, save the `activation`, clear any refusal, and take the token (see
    [Taking a token](#taking-a-token)). A `200` is the same computer asking again, because the
