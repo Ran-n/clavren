@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/11/03 14:36:22.589520
-#+ Revised: 	2026/11/22 00:28:31.715369
+#+ Revised: 	2026/12/24 18:33:20.945208
 # ------------------------------------------------------------------------------
 
 # Installs or upgrades Clavren on a Debian-based server with systemd (Raspberry Pi OS Bookworm or
@@ -276,8 +276,9 @@ else
 fi
 
 if $upgrading; then
-    say "upgrade done. To roll back: put $BIN_DIR/clavren{,-admin}.previous back and restart clavren"
+    say "upgrade done. The dashboard is at $(env_value CLAVREN_PUBLIC_URL '')/admin. To roll back: put $BIN_DIR/clavren{,-admin}.previous back and restart clavren"
 else
     say "installation done. Next: put HTTPS in front of $listen (Cloudflare Tunnel or a reverse proxy,
-    see $DOC_DIR/deployment.md) so that $(env_value CLAVREN_PUBLIC_URL '') reaches it"
+    see $DOC_DIR/deployment.md) so that $(env_value CLAVREN_PUBLIC_URL '') reaches it,
+    and sign in at $(env_value CLAVREN_PUBLIC_URL '')/admin"
 fi

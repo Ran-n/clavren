@@ -66,16 +66,17 @@ function GuardedPage() {
   );
 }
 
-/** After signing in at the root, go back to the page the admin was last on. */
+/** After signing in at the dashboard's own address, go back to the page the admin was last on. */
 function RestoreLastPage() {
   const { preferences } = usePreferences();
+  const { path } = useLocation();
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current) return;
     restored.current = true;
     const last = preferences.last_page;
-    if (window.location.pathname === "/" && last && last !== "/") navigate(last, { replace: true });
-  }, [preferences.last_page]);
+    if (path === "/" && last && last !== "/") navigate(last, { replace: true });
+  }, [path, preferences.last_page]);
   return null;
 }
 

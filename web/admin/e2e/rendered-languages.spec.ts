@@ -1,9 +1,9 @@
-// Reviewed baselines of the public application pages in Galician and Spanish: the form, a
+// Reviewed baselines of the public pages in Galician and Spanish: the front page, the form, a
 // product's key page, and an application waiting, approved and rejected. The administrator's own
 // texts (the product's description and instructions, a rejection's reason) stay as typed.
 
 import { test } from "./fixtures";
-import { answerKeyPage, answerStatus, applicationStatus, keyPage } from "./rendered-apply-helpers";
+import { answerKeyPage, answerLogo, answerProducts, answerStatus, applicationStatus, frontProducts, keyPage } from "./rendered-apply-helpers";
 import { arrange, capture } from "./rendered-helpers";
 
 test.use({ server: "rendered" });
@@ -14,6 +14,11 @@ for (const lang of ["gl", "es"]) {
       await arrange(api, request, page);
     });
 
+    test("the front page", async ({ page }) => {
+      await answerLogo(page);
+      await answerProducts(page, frontProducts());
+      await capture(page, `front-${lang}`, `/?lang=${lang}`);
+    });
     test("the application form", async ({ page }) => capture(page, `apply-${lang}`, `/apply?lang=${lang}`));
     test("a product's key page, taking applications", async ({ page }) => {
       await answerKeyPage(page, 200, keyPage());

@@ -8,7 +8,7 @@ import { Device, expect, test } from "./fixtures";
 
 test("customers are created, edited and deleted in the table", async ({ admin, api }) => {
   const name = unique("Dora");
-  await admin.goto("/customers");
+  await admin.goto("/admin/customers");
   await admin.getByRole("button", { name: "New customer" }).click();
   await admin.getByLabel("New customer's name").fill(name);
   await admin.getByLabel("New customer's email").press("Enter");
@@ -36,7 +36,7 @@ test("customers are created, edited and deleted in the table", async ({ admin, a
 test("products are created, their message edited, and deactivated after a warning", async ({ admin, api }) => {
   const existing = await createProduct(api);
   const name = unique("Gamma");
-  await admin.goto("/products");
+  await admin.goto("/admin/products");
   await admin.getByRole("button", { name: "New product" }).click();
   await admin.getByLabel("New product's name").fill(name);
   await admin.getByLabel("New product's code").fill(name.toLowerCase());
@@ -74,7 +74,7 @@ test("products are created, their message edited, and deactivated after a warnin
 
 test("a product without licences is deleted after a plain confirmation", async ({ admin, api }) => {
   const product = await createProduct(api);
-  await admin.goto("/products");
+  await admin.goto("/admin/products");
   const row = admin.getByRole("row").filter({ hasText: product.name });
   await row.getByRole("button", { name: "Delete" }).click();
   const strip = admin.getByRole("group", { name: "Delete" });
@@ -88,7 +88,7 @@ test("a product with licences is deleted with them once its code is typed", asyn
   const product = await createProduct(api);
   const issued = (await issue(api, product.id, { quantity: 3 })).licences;
   await new Device("PRODUCT-DELETE-PC").activate(request, product.code, issued[0]!.key, "203.0.113.43");
-  await admin.goto("/products");
+  await admin.goto("/admin/products");
   const row = admin.getByRole("row").filter({ hasText: product.name });
   await row.getByRole("button", { name: "Delete" }).click();
   const strip = admin.getByRole("group", { name: "Delete" });
@@ -114,7 +114,7 @@ test("a product with licences is deleted with them once its code is typed", asyn
     );
     expect(gone).toBe(true);
   }
-  await admin.goto(`/licences?product=${product.id}`);
+  await admin.goto(`/admin/licences?product=${product.id}`);
   await expect(admin.getByText("No licence matches.")).toHaveCount(0); // the filter for a product that is gone is dropped
   await expect(admin.getByRole("row").filter({ hasText: product.name })).toHaveCount(0);
 });
@@ -122,7 +122,7 @@ test("a product with licences is deleted with them once its code is typed", asyn
 test("a product's offline days are edited in place, asking first only for fewer days", async ({ admin, api }) => {
   const product = await createProduct(api);
   const saved = async () => (await api.get<{ offline_days: number }>(`/products/${product.id}`)).offline_days;
-  await admin.goto("/products");
+  await admin.goto("/admin/products");
   const row = admin.getByRole("row").filter({ hasText: product.name });
   const badge = row.getByRole("button", { name: "Edit days offline" });
   await expect(badge).toHaveText("30 days");
@@ -169,7 +169,7 @@ test("a product's offline days are edited in place, asking first only for fewer 
 
 test("a product's price is set in place, shown in the currency, and cleared", async ({ admin, api }) => {
   const product = await createProduct(api);
-  await admin.goto("/products");
+  await admin.goto("/admin/products");
   const row = admin.getByRole("row").filter({ hasText: product.name });
   const price = row.getByRole("button", { name: "Edit price per key" });
   await expect(price).toHaveText("No price");

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:42:04.302841
-+ Revised: 	2026/12/24 12:05:20.581832
++ Revised: 	2026/12/24 18:33:19.572684
 */
 
 //! The messages of licence applications: the form, a product's key page, sending one and asking
@@ -46,7 +46,32 @@ pub struct KeyPageResponse {
     /// Whether the page offers to buy a key: the product sells online and a payment provider takes
     /// cards.
     pub sells_online: bool,
+    /// Where its logo is, on this server; `None` without one. For an `<img>` only.
+    #[serde(default)]
+    pub logo_url: Option<String>,
+    /// Its page on the seller's website.
+    #[serde(default)]
+    pub website_url: Option<String>,
     pub server_time: Timestamp,
+}
+
+/// `GET /api/v1/applications/products`: what the front page lists, the active products someone can
+/// apply for or buy, by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductListResponse {
+    pub products: Vec<ListedProduct>,
+    pub server_time: Timestamp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListedProduct {
+    pub code: String,
+    pub name: String,
+    pub description: Option<String>,
+    /// The price of one key; `None` without one.
+    pub price: Option<PurchasePrice>,
+    /// Where its logo is, on this server; `None` without one. For an `<img>` only.
+    pub logo_url: Option<String>,
 }
 
 /// `POST /api/v1/applications`

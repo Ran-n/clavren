@@ -20,7 +20,7 @@ async function failSaves(page: Page, reply: ReturnType<typeof answer>): Promise<
 
 /** Changes Rows; its save finds the session ended, which leaves the dashboard for the sign-in form. */
 async function leaveWithAnUnsavedChange(page: Page): Promise<void> {
-  await page.goto("/licences");
+  await page.goto("/admin/licences");
   await expect(page.getByLabel("Rows")).toBeVisible();
   await failSaves(page, SESSION_ENDED);
   await page.getByLabel("Rows").selectOption("25");
@@ -46,7 +46,7 @@ test("a change that couldn't be saved on signing out is saved at the next sign-i
   await signInAgain(admin, credentials);
   expect((await retried).ok()).toBe(true);
   await expect(admin.getByText("wasn't saved")).toHaveCount(0);
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await expect(admin.getByLabel("Rows")).toHaveValue("25");
 });
 
@@ -70,7 +70,7 @@ test("blocked browser storage still shows the dashboard, with one warning", asyn
   admin.on("console", (message) => {
     if (message.type() === "warning") warnings.push(message.text());
   });
-  await admin.goto("/");
+  await admin.goto("/admin");
   await expect(admin.getByRole("button", { name: /^Theme:/ })).toBeVisible();
   await admin.getByRole("button", { name: /^Theme:/ }).click();
   await admin.getByRole("button", { name: /^Theme:/ }).click();

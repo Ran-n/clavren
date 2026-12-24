@@ -10,7 +10,7 @@ import { expect, lastPageSaved, settingsSaved, test } from "./fixtures";
 import { savedPreferences, themeButton } from "./preferences-helpers";
 
 test("preferences are restored after signing in again", async ({ admin, api, credentials }) => {
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByLabel("State").selectOption("unused");
   await admin.getByLabel("Order").selectOption("expiry");
   await admin.getByLabel("Rows").selectOption("25");
@@ -24,7 +24,7 @@ test("preferences are restored after signing in again", async ({ admin, api, cre
 
   await admin.getByRole("button", { name: "Sign out" }).click();
   await expect(admin.getByRole("button", { name: "Sign in" })).toBeVisible();
-  await admin.goto("/");
+  await admin.goto("/admin");
   await admin.getByLabel("Username").fill(credentials.info.username);
   await admin.getByLabel("Password").fill(credentials.info.password);
   await admin.getByLabel("Code from the authenticator app").fill(credentials.recoveryCode());
@@ -41,7 +41,7 @@ test("preferences are restored after signing in again", async ({ admin, api, cre
 });
 
 test("the theme button cycles system, light, dark and back", async ({ admin, api }) => {
-  await admin.goto("/");
+  await admin.goto("/admin");
   await expect(themeButton(admin)).toHaveAccessibleName("Theme: System");
   await expect(themeButton(admin)).toHaveAttribute("title", "Theme: System (click for Light)");
   await lastPageSaved(api, "/"); // so the next save is the theme's
@@ -57,7 +57,7 @@ test("the theme button cycles system, light, dark and back", async ({ admin, api
 });
 
 test("the theme button works from the keyboard", async ({ admin }) => {
-  await admin.goto("/");
+  await admin.goto("/admin");
   await themeButton(admin).focus();
   await themeButton(admin).press("Enter");
   await expect(themeButton(admin)).toHaveAccessibleName("Theme: Light");
@@ -68,7 +68,7 @@ test("the theme button works from the keyboard", async ({ admin }) => {
 
 test("exclusions come back after a reload, but a key typed in the hide box doesn't", async ({ admin }) => {
   const saved = () => admin.waitForResponse((response) => response.url().endsWith("/api/admin/preferences") && response.request().method() === "PUT");
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   let put = saved();
   await admin.getByLabel("State").selectOption({ label: "Except revoked" });
   await put;
@@ -90,7 +90,7 @@ test("exclusions come back after a reload, but a key typed in the hide box doesn
 test("a remembered product filter is dropped once that product is deleted", async ({ admin, api }) => {
   const product = await createProduct(api);
   const saved = () => admin.waitForResponse((response) => response.url().endsWith("/api/admin/preferences") && response.request().method() === "PUT");
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   let put = saved();
   await admin.getByRole("combobox", { name: /^Product/ }).selectOption({ label: product.name });
   await put;
@@ -105,7 +105,7 @@ test("a remembered product filter is dropped once that product is deleted", asyn
 test("a remembered product filter on Activations is dropped once that product is deleted", async ({ admin, api }) => {
   const product = await createProduct(api);
   const saved = () => admin.waitForResponse((response) => response.url().endsWith("/api/admin/preferences") && response.request().method() === "PUT");
-  await admin.goto("/activations");
+  await admin.goto("/admin/activations");
   let put = saved();
   await admin.getByRole("combobox", { name: /^Product/ }).selectOption({ label: product.name });
   await put;
@@ -124,7 +124,7 @@ test("the Issue panel is remembered open, with its product, quantity and expiry,
     if (request.url().endsWith("/api/admin/preferences") && request.method() === "PUT") bodies.push(request.postData() ?? "");
   });
   const saved = () => admin.waitForResponse((response) => response.url().endsWith("/api/admin/preferences") && response.request().method() === "PUT");
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   await panel.getByLabel("Product").selectOption({ label: product.name });

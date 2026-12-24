@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.627908
-+ Revised: 	2026/12/24 17:30:04.735957
++ Revised: 	2026/12/24 18:33:21.192442
 -->
 
 # Deployment
@@ -425,7 +425,8 @@ would lock everyone out.
 
 ## Step 5: Final checks
 
-1. Open `https://licences.example.com` and sign in with your admin.
+1. Open `https://licences.example.com/admin` and sign in with your admin. The address without `/admin`
+   is the public front page, which lists the products people can get a key for.
 2. The **Overview** shows the last backup (or warns there is none).
 3. **Copy the first backup off the Pi.** Only `clavren` can read the backups, so first copy them
    to your home folder on the Pi:
@@ -485,6 +486,8 @@ installs it exactly as the script below does, and restarts; the dashboard follow
 version answers. Apps can't activate or check in for about a minute meanwhile; they keep working
 offline.
 
+- **From 0.7.0 or older**: the dashboard is at `/admin` afterwards. Old bookmarks lead there, except the
+  Overview's: its address, `/`, is the public front page now.
 - **The backup drive isn't mounted**: the confirmation adds "Update without a backup", and
   Confirm stays off until you tick it. Better: mount the drive first.
 - **It failed**: the notice says why and offers the button again. Nothing was installed when it
@@ -587,7 +590,7 @@ paths in `/etc/systemd/system/clavren-backup.service` to match (the install scri
 
 ### The application form's human check
 
-People can apply for a licence at `https://<your address>/apply`, for the products whose
+People can apply for a licence at `https://<your address>/`, which lists the products whose
 applications you open on the Products page. To keep bots off that form, give it Cloudflare
 Turnstile (free):
 

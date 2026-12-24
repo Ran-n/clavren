@@ -12,7 +12,7 @@ type Listed = { data: { id: string; is_test: boolean; active_computers: number }
 
 test("a new product shows its test licence's key, which copies and is stored as a test licence", async ({ admin, api }) => {
   const name = unique("Lab");
-  await admin.goto("/products");
+  await admin.goto("/admin/products");
   await admin.getByRole("button", { name: "New product" }).click();
   await admin.getByLabel("New product's name").fill(name);
   await admin.getByLabel("New product's name").press("Enter");
@@ -40,7 +40,7 @@ test("a new product shows its test licence's key, which copies and is stored as 
 test("test licences are issued with the panel's tick and kept or hidden by the Kind filter", async ({ admin, api }) => {
   const product = await createProduct(api);
   await api.call("POST", "/licences", { product: product.id });
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   await panel.getByLabel("Product").selectOption({ label: product.name });
@@ -73,7 +73,7 @@ test("test licences are issued with the panel's tick and kept or hidden by the K
 });
 
 test("the Overview's licence numbers open the list without test licences", async ({ admin }) => {
-  await admin.goto("/");
+  await admin.goto("/admin");
   await expect(admin.getByText("Test licences, their computers and their checks aren't counted here.")).toBeVisible();
   await admin.getByRole("link", { name: /Unused/ }).click();
   await expect(admin.getByLabel("State")).toHaveValue("unused");
@@ -90,9 +90,9 @@ test("revoking one computer of a test licence leaves its other computers", async
   await first.activate(request, product.code, licence.key, "203.0.113.71");
   await second.activate(request, product.code, licence.key, "203.0.113.72");
 
-  await admin.goto(`/licences/${licence.id}`);
+  await admin.goto(`/admin/licences/${licence.id}`);
   await expect(admin.getByText("In use on 2 computers")).toBeVisible();
-  await admin.goto("/activations");
+  await admin.goto("/admin/activations");
   await admin.getByLabel("Kind").selectOption({ label: "Test licences" });
   const row = admin.getByRole("row").filter({ hasText: first.name });
   await expect(row.getByText("Test", { exact: true })).toBeVisible();

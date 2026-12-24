@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.923033
-+ Revised: 	2026/12/24 17:30:03.718603
++ Revised: 	2026/12/24 18:33:19.492407
 -->
 
 <div align="center">
@@ -64,13 +64,14 @@ hands, on your own server, without a licensing company in the middle.
 - **Permanent or until a date.** Sell for good, or for a school year and extend it later.
 - **Prices on record.** Every key issued records what it was charged, or that it was free, and the Overview adds it up.
 - **People can apply.** Open a product to applications and people ask for a licence from inside your app or on a web form. An approved key activates in the app by itself.
+- **A front page for your apps.** Your address lists every app people can get a key for, with its logo and price, in English, Galician or Spanish.
 - **Test licences.** Every new product comes with a test key that works on as many of your own computers as you like, kept out of the numbers.
 
 ---
 
 ## A closer look
 
-Everything happens in one dashboard, served by the Pi at your own address:
+Everything happens in one dashboard, served by the Pi at your own address, under `/admin`:
 
 | Page | What it's for |
 |------|---------------|
@@ -179,8 +180,8 @@ nothing that doesn't verify.
 ## Getting started
 
 1. Install Clavren on the Pi and give it an HTTPS address ([above](#install-on-a-raspberry-pi)).
-2. Open that address, sign in with the admin account the script made, and scan the authenticator code with your phone.
-3. On **Products**, add your app: its name, its price per key and how many days it may stay offline.
+2. Open that address with `/admin` at the end, sign in with the admin account the script made, and scan the authenticator code with your phone.
+3. On **Products**, add your app: its name, logo, price per key and how many days it may stay offline.
 4. On **Licences**, press **Issue licences**, pick the product and a customer, and send the key with **Copy message**.
 5. Build the app with the client library ([client integration](docs/client-integration.md)), and the key activates on the customer's computer.
 
@@ -273,7 +274,7 @@ You need [Rust](https://rustup.rs/), [Node.js](https://nodejs.org/) 22 or newer 
 ```sh
 git clone https://github.com/Ran-n/clavren.git
 cd clavren
-cargo dev    # the server and dashboard, on http://localhost:8080
+cargo dev    # the server and dashboard, on http://localhost:8080/admin
 ```
 
 `cargo dev` starts a local, disposable database (never your own), builds the dashboard, sets up

@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.155237
-+ Revised: 	2026/12/24 17:30:04.797334
++ Revised: 	2026/12/24 18:33:21.270938
 -->
 
 # Design decisions
@@ -214,6 +214,27 @@ changes for every installed copy at once.
   as React elements (never `innerHTML`), so the text can't add markup to a public page.
 - **Unknown and inactive read the same** (`product_unavailable`, 404), as `invalid_key` never tells
   products apart.
+
+## The public front page is at `/`, the dashboard under `/admin`
+
+The address people would type used to open the administrator's sign-in. It is now a list of the products
+someone can get a key for, and the dashboard moved to `/admin` (decided 2026-12-24).
+
+- **The list only leads to key pages.** Screenshots and long texts stay on the website, so nothing is
+  written twice; an application and its page on the website link straight to the key page.
+- **Listed means obtainable.** A product is on it when it is active and takes applications or can be
+  paid for now, so no entry leads to "ask the seller".
+- **`/admin` is known in one place on each side:** `dashboard.rs` on the server and
+  `shared/router.tsx` in the dashboard. Pages keep their short names inside (`/licences`), so the last
+  page saved in an administrator's settings before the move still opens.
+- **Old addresses redirect for good**, from a fixed list of the pages that existed then: a bookmark or
+  an open tab from an earlier version still arrives, with its filters. Only the Overview's old address,
+  `/`, can't: it is the front page now. An update that ends there still opens the dashboard, because
+  the reload leaves its mark in the tab (`updateStorage.ts`).
+- **A logo is served from its own address and shown only through `<img>`.** An SVG can carry
+  scripts. An `<img>` never runs them, and the answer's `Content-Security-Policy` stops them when
+  someone opens the address itself. Cleaning the SVG instead would mean keeping up with every way to
+  hide a script in one.
 
 ## Prices are recorded per key
 
@@ -511,7 +532,7 @@ Each table's non-trivial functional dependencies have its key as the determinant
 
 | Table | Key | Notes |
 |-------|-----|-------|
-| `products` | `id`; `code` | Both candidate keys; the rest (`key_instructions`, `offline_days` and the price included) depends on either |
+| `products` | `id`; `code` | Both candidate keys; the rest (`key_instructions`, `logo_svg`, `website_url`, `offline_days` and the price included) depends on either |
 | `customers` | `id`; `email` when present | Name and email live here, not on each licence |
 | `licenses` | `id`; `key_lookup` | No stored state or redemption time (derived, see above); `is_test` depends on the licence alone; the price is what this key was charged, not a copy of the product's |
 | `license_key_secrets` | `license_id` | |

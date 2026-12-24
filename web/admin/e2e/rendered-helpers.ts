@@ -74,6 +74,13 @@ type Locators = (page: Page) => import("@playwright/test").Locator[];
 export const masked: (selector: string) => Locators = (selector) => (page) => [page.locator(selector)];
 export const LICENCE_ID = masked("code.licence-id");
 
+/** The pages take the first monospace font the computer has, and Cascadia Mono comes and goes with
+ * Windows Terminal; every Windows has Consolas. Set through the DOM: the pages' security policy
+ * refuses an added stylesheet. */
+async function useBaselineFont(page: Page): Promise<void> {
+  await page.evaluate(() => document.documentElement.style.setProperty("--font-mono", "Consolas, monospace"));
+}
+
 /** `path` at every size and scheme; `prepare` opens a state on the page before the capture. */
 export async function capture(page: Page, name: string, path: string, masks: Locators = () => [], prepare?: (page: Page) => Promise<void>) {
   for (const [size, viewport] of Object.entries(SIZES)) {
@@ -81,6 +88,7 @@ export async function capture(page: Page, name: string, path: string, masks: Loc
       await page.setViewportSize(viewport);
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto(path);
+      await useBaselineFont(page);
       await expect(page.locator("[aria-busy='true'], .loading")).toHaveCount(0);
       if (prepare) await prepare(page);
       await assertNothingPersonal(page, test.info());

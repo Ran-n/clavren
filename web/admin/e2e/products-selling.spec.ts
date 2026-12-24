@@ -11,7 +11,7 @@ type Selling = { sells_online: boolean };
 
 test("a product sells online once it has a price, and stops after asking", async ({ admin, api }) => {
   const product = await createProduct(api);
-  await admin.goto("/products");
+  await admin.goto("/admin/products");
   const row = admin.getByRole("row").filter({ hasText: product.name });
   const sell = row.getByRole("button", { name: "Sell online" });
   await expect(row.getByText("Not selling")).toBeVisible();
@@ -54,7 +54,7 @@ test("while a product sells, its price can't be cleared", async ({ admin, api })
   const product = await createProduct(api);
   await api.call("PATCH", `/products/${product.id}`, { price: { amount: 1999, currency: "EUR" } });
   await api.call("PATCH", `/products/${product.id}`, { sells_online: true });
-  await admin.goto("/products");
+  await admin.goto("/admin/products");
   const row = admin.getByRole("row").filter({ hasText: product.name });
   await row.getByRole("button", { name: "Edit price per key" }).click();
   await row.getByLabel("price per key", { exact: true }).fill("");

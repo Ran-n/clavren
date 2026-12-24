@@ -1,11 +1,12 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:16.059583
-//+ Revised: 	2026/11/23 01:27:35.960895
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:16.059583
++ Revised: 	2026/12/24 18:33:20.235071
+*/
 
 //! Database access for products.
 
+use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
@@ -19,7 +20,8 @@ macro_rules! select_products {
     ($rest:literal) => {
         concat!(
             "SELECT id, code, name, description, message_template, is_active, accepts_applications, key_instructions,
-                    offline_days, price_amount, price_currency, sells_online, created_at, updated_at
+                    website_url, (logo_svg IS NOT NULL) AS has_logo, offline_days, price_amount, price_currency,
+                    sells_online, created_at, updated_at
              FROM products ",
             $rest
         )
@@ -30,8 +32,8 @@ pub async fn insert(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     sqlx::query(
         "INSERT INTO products
              (id, code, name, description, message_template, is_active, accepts_applications, key_instructions,
-              offline_days, price_amount, price_currency, sells_online, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+              website_url, offline_days, price_amount, price_currency, sells_online, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
     )
     .bind(product.id)
     .bind(&product.code)
@@ -41,6 +43,7 @@ pub async fn insert(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     .bind(product.is_active)
     .bind(product.accepts_applications)
     .bind(&product.key_instructions)
+    .bind(&product.website_url)
     .bind(product.offline_days)
     .bind(product.price.price_amount)
     .bind(&product.price.price_currency)
@@ -64,8 +67,8 @@ pub async fn find_for_update(connection: &mut PgConnection, id: Uuid) -> Result<
 pub async fn update(executor: impl PgExecutor<'_>, product: &Product) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE products SET code = $2, name = $3, description = $4, message_template = $5, is_active = $6,
-         accepts_applications = $7, key_instructions = $8, offline_days = $9, price_amount = $10,
-         price_currency = $11, sells_online = $12, updated_at = $13 WHERE id = $1",
+         accepts_applications = $7, key_instructions = $8, website_url = $9, offline_days = $10,
+         price_amount = $11, price_currency = $12, sells_online = $13, updated_at = $14 WHERE id = $1",
     )
     .bind(product.id)
     .bind(&product.code)
@@ -75,6 +78,7 @@ pub async fn update(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     .bind(product.is_active)
     .bind(product.accepts_applications)
     .bind(&product.key_instructions)
+    .bind(&product.website_url)
     .bind(product.offline_days)
     .bind(product.price.price_amount)
     .bind(&product.price.price_currency)
@@ -105,6 +109,43 @@ pub async fn accepting_applications(executor: impl PgExecutor<'_>) -> Result<Vec
     sqlx::query_as(select_products!("WHERE is_active AND accepts_applications ORDER BY lower(name), id"))
         .fetch_all(executor)
         .await
+}
+
+/// The active products that take applications or are set to sell online, by name. Whether one that
+/// sells can be paid for now is the caller's to check (it needs a payment provider).
+pub async fn accepting_or_selling(executor: impl PgExecutor<'_>) -> Result<Vec<Product>, sqlx::Error> {
+    sqlx::query_as(select_products!(
+        "WHERE is_active AND (accepts_applications OR sells_online) ORDER BY lower(name), id"
+    ))
+    .fetch_all(executor)
+    .await
+}
+
+/// The product's logo; `None` without one, or without the product.
+pub async fn logo(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<String>, sqlx::Error> {
+    let found = sqlx::query_scalar("SELECT logo_svg FROM products WHERE id = $1").bind(id).fetch_optional(executor);
+    Ok(found.await?.flatten())
+}
+
+/// The logo of the active product with this code.
+pub async fn active_logo_by_code(executor: impl PgExecutor<'_>, code: &str) -> Result<Option<String>, sqlx::Error> {
+    let query = sqlx::query_scalar("SELECT logo_svg FROM products WHERE code = $1 AND is_active").bind(code);
+    Ok(query.fetch_optional(executor).await?.flatten())
+}
+
+pub async fn set_logo(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    svg: Option<&str>,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE products SET logo_svg = $2, updated_at = $3 WHERE id = $1")
+        .bind(id)
+        .bind(svg)
+        .bind(now)
+        .execute(executor)
+        .await?;
+    Ok(())
 }
 
 pub async fn code_exists(executor: impl PgExecutor<'_>, code: &str) -> Result<bool, sqlx::Error> {

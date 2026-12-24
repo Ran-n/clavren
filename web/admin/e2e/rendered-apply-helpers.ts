@@ -29,6 +29,8 @@ export function keyPage(extra: object = {}) {
     accepts_applications: true,
     price: null,
     sells_online: false,
+    logo_url: null,
+    website_url: null,
     server_time: "2027-03-01T09:30:00Z",
     ...extra,
   };
@@ -36,6 +38,32 @@ export function keyPage(extra: object = {}) {
 
 export async function answerKeyPage(page: Page, status: number, body: object): Promise<void> {
   await page.route("**/api/v1/applications/products/*", (route) => route.fulfill({ status, json: body }));
+}
+
+/** A made-up logo, as the server would serve it. */
+const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#2f54d6"/><path d="M17 34 27 44 47 22" fill="none" stroke="#fff" stroke-width="7"/></svg>`;
+const LOGO_URL = "/api/v1/applications/products/avalio-lite/logo?v=1";
+
+/** What a product with a logo and a website adds to its key page. */
+export const PICTURED = { logo_url: LOGO_URL, website_url: "https://example.com/avalio-lite/" };
+
+/** Answers every logo, public or in the dashboard, with the made-up one. */
+export async function answerLogo(page: Page): Promise<void> {
+  await page.route("**/api/**/products/*/logo?*", (route) => route.fulfill({ contentType: "image/svg+xml", body: LOGO }));
+}
+
+/** The front page's products: with a logo and a price, with neither, and free with a long text. */
+export function frontProducts() {
+  const row = (code: string, name: string, description: string | null, extra: object = {}) => ({ code, name, description, price: null, logo_url: null, ...extra });
+  return [
+    row("avalio-lite", "Avalio Lite", "Gradebook for one teacher", { price: { amount: 1999, currency: "EUR" }, logo_url: LOGO_URL }),
+    row("reixa", "Reixa", null),
+    row("timetable", "Timetable", "Builds a whole school's timetable from its teachers, rooms and groups, and says which wishes can't all be met at once and why", { price: { amount: 0, currency: "EUR" } }),
+  ];
+}
+
+export async function answerProducts(page: Page, products: object[]): Promise<void> {
+  await page.route("**/api/v1/applications/products", (route) => route.fulfill({ json: { products, server_time: "2027-03-01T09:30:00Z" } }));
 }
 
 export async function answerStatus(page: Page, body: object): Promise<void> {

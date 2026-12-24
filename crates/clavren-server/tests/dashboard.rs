@@ -1,11 +1,11 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:17.000102
-//+ Revised: 	2026/11/23 10:48:17.656363
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:17.000102
++ Revised: 	2026/12/24 18:33:20.465421
+*/
 
-//! The embedded dashboard: its files, `index.html` for every page path, security and cache
-//! headers, and API paths that stay JSON errors.
+//! The embedded pages: their files, the public ones at the top and the dashboard under `/admin`, the
+//! dashboard's old addresses, security and cache headers, and API paths that stay JSON errors.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a test that fails should panic
 
@@ -42,9 +42,9 @@ fn header(answer: &Answer, name: header::HeaderName) -> &str {
 }
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
-async fn every_page_path_gets_the_dashboard(pool: PgPool) {
+async fn every_path_under_admin_gets_the_dashboard(pool: PgPool) {
     let app = app(pool);
-    let root = send(&app, Method::GET, "/").await;
+    let root = send(&app, Method::GET, "/admin").await;
     let built = ASSETS.iter().any(|(path, _)| *path == "index.html");
     assert_eq!(root.status, if built { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE });
     assert_eq!(header(&root, header::CONTENT_TYPE), "text/html; charset=utf-8");
@@ -52,7 +52,8 @@ async fn every_page_path_gets_the_dashboard(pool: PgPool) {
     assert_eq!(header(&root, header::X_FRAME_OPTIONS), "DENY");
     assert_eq!(header(&root, header::CACHE_CONTROL), "no-cache", "a new build must show at once");
 
-    for page in ["/licences", "/licences/0190a3c2-0000-7000-8000-000000000000", "/account"] {
+    for page in ["/admin/", "/admin/licences", "/admin/licences/0190a3c2-0000-7000-8000-000000000000", "/admin/account"]
+    {
         let answer = send(&app, Method::GET, page).await;
         assert_eq!((answer.status, &answer.body), (root.status, &root.body), "{page}");
     }
@@ -73,7 +74,9 @@ async fn built_files_are_served_and_cached_for_good(pool: PgPool) {
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
 async fn missing_files_and_api_paths_are_not_pages(pool: PgPool) {
     let app = app(pool);
-    assert_eq!(send(&app, Method::GET, "/assets/missing-1234.js").await.status, StatusCode::NOT_FOUND);
+    for path in ["/assets/missing-1234.js", "/admin/assets/missing-1234.js"] {
+        assert_eq!(send(&app, Method::GET, path).await.status, StatusCode::NOT_FOUND, "{path}");
+    }
     for path in ["/api/admin/nothing", "/api/v1/nothing", "/api", "/health/secrets"] {
         let answer = send(&app, Method::GET, path).await;
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{path}");
@@ -131,12 +134,48 @@ async fn the_application_form_is_its_own_page_and_may_run_turnstile(pool: PgPool
         assert!(policy.contains("frame-src https://challenges.cloudflare.com"), "{policy}");
         assert!(policy.contains("frame-ancestors 'none'"), "{policy}");
         assert_eq!(header(&form, header::REFERRER_POLICY), "no-referrer", "the status link's secret stays put");
-        let dashboard = send(&app, Method::GET, "/").await;
+        let dashboard = send(&app, Method::GET, "/admin").await;
         assert!(!header(&dashboard, header::CONTENT_SECURITY_POLICY).contains("cloudflare"), "only the form runs it");
     }
-    for path in ["/apply/status", "/apply.html", "/buy", "/buy/status"] {
+    for path in ["/", "/apply/", "/apply/status", "/apply.html", "/buy", "/buy/status"] {
         let answer = send(&app, Method::GET, path).await;
         assert_eq!((answer.status, &answer.body), (form.status, &form.body), "{path}");
+    }
+}
+
+/// The dashboard was at the top until 0.8.0: links and bookmarks from then still lead there.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn the_dashboards_old_addresses_lead_to_admin(pool: PgPool) {
+    let app = app(pool);
+    for (old, new) in [
+        ("/licences", "/admin/licences"),
+        ("/licences?state=unused&not_test=true", "/admin/licences?state=unused&not_test=true"),
+        ("/licences/0190a3c2-0000-7000-8000-000000000000", "/admin/licences/0190a3c2-0000-7000-8000-000000000000"),
+        ("/customers", "/admin/customers"),
+        ("/products", "/admin/products"),
+        ("/activations", "/admin/activations"),
+        ("/applications", "/admin/applications"),
+        ("/purchases", "/admin/purchases"),
+        ("/audit", "/admin/audit"),
+        ("/account", "/admin/account"),
+        ("/index.html", "/admin/"),
+        ("//licences//example.com", "/admin/licences//example.com"),
+    ] {
+        let answer = send(&app, Method::GET, old).await;
+        assert_eq!(answer.status, StatusCode::PERMANENT_REDIRECT, "{old}");
+        assert_eq!(header(&answer, header::LOCATION), new, "{old}");
+    }
+}
+
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn an_address_with_no_page_is_a_404_the_public_pages_explain(pool: PgPool) {
+    let app = app(pool);
+    let front = send(&app, Method::GET, "/").await;
+    let built = ASSETS.iter().any(|(path, _)| *path == "apply.html");
+    for path in ["/nothing", "/administrator", "/licencesx", "/applying", "/apply/nothing", "/buy/nothing"] {
+        let answer = send(&app, Method::GET, path).await;
+        assert_eq!(answer.status, if built { StatusCode::NOT_FOUND } else { front.status }, "{path}");
+        assert_eq!(answer.body, front.body, "{path}");
     }
 }
 

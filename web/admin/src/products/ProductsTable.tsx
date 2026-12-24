@@ -20,7 +20,7 @@ type Props = {
 };
 
 export function ProductsTable({ paged, saves, question, newProduct }: Props) {
-  const { save, setActive, setApplications, startSelling } = saves;
+  const { save, saveLogo, setActive, setApplications, startSelling } = saves;
   const { pending, counting } = question;
   const paymentMethods = usePaymentMethods();
   const shown = columns({
@@ -30,6 +30,7 @@ export function ProductsTable({ paged, saves, question, newProduct }: Props) {
     setApplications,
     setOfflineDays: question.setOfflineDays,
     setPrice: (product, price) => save(product, "price", price),
+    setLogo: saveLogo,
     selling: { paymentMethods, start: startSelling, askStop: question.askStopSelling },
     counting,
   });

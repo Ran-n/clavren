@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 16:07:10.331288
-+ Revised: 	2026/12/24 17:30:03.807970
++ Revised: 	2026/12/24 18:33:22.179121
 -->
 
 # TODO
@@ -12,13 +12,12 @@ says otherwise. Ideas not planned yet live in `BACKLOG.md`.
 
 | To do | Backlog |
 |:-----:|:-------:|
-| **2** | **2** |
+| **1** | **2** |
 
 Next item number: 58
 
 ## Index
 
-- [56. List every product on a public front page](#56-list-every-product-on-a-public-front-page)
 - [57. Check selling with a real Stripe account, then release it](#57-check-selling-with-a-real-stripe-account-then-release-it)
 
 ## Adding an item
@@ -85,49 +84,6 @@ Next item number: 58
 
 ---
 
-## 56. List every product on a public front page
-
-**Why:** someone who wants a key has to know the address of the app's own key page
-(`/apply?product=<code>`). The address people would type, `clavren.breren.com/`, opens the administrator's sign-in.
-The owner wants a place where a visitor sees every app that needs a key and picks one (decided 2026-12-24).
-**Goal:** `/` lists the products, each with its logo, name, one line and price; picking one opens its key page, which
-carries the same logo. Coming from an app or from breren.com still goes straight to that app's key page.
-
-### Behaviour
-- `/` is public. It lists the active products that take applications or sell online, by name. None: "No app takes
-  key requests right now."
-- Each entry shows the logo, name, description and price ("€19.99 per key"; no price is shown when none is set) and
-  leads to `/apply?product=<code>`.
-- The key page shows the logo and a link to the app's page on breren.com. It stays small: **screenshots and long
-  texts live only on breren.com**, so nothing is written twice.
-- English, Galician and Spanish, `?lang=` and light/dark, as the other public pages.
-- The dashboard moves under `/admin`; its old addresses (`/licences`, `/products`…) redirect there.
-
-### Out of scope
-- A cart, accounts for buyers, and the payment provider (item 57).
-
-### Implementation
-1. `docs/spec.md` §1 says shops listing every product are out of scope: change it, and §2 and §8, first.
-2. `migrations/`: `products` gains `logo_svg` and `website_url` (both nullable), edited on the Products page. Serve a
-   logo from its own address with a strict `Content-Security-Policy` and show it only through `<img>`, because an SVG
-   can carry scripts.
-3. `crates/clavren-server/src/applications/public_routes.rs`: a public list of those products; add the two fields
-   and the price to the single-product answer.
-4. `crates/clavren-server/src/dashboard.rs`: serve `apply.html` for `/` and the dashboard under `/admin`.
-5. `web/admin/src/apply/`: the front page, and the logo and link on `KeyPage.tsx`; texts in every `locales/` file.
-
-### Tests
-- Server: only active, open or selling products are listed; an inactive one never is; a logo with a script is
-  served so it can't run; old dashboard addresses redirect.
-- `web/admin/e2e/`: list, empty list, picking a product, three languages, and baselines in light/dark, desktop/phone.
-
-### Docs
-- `docs/api.md`, `docs/client-integration.md`. Changelog: "A public front page lists the apps that need a key".
-
-### Done when
-- [ ] A visitor at `/` reaches any app's key page in one click, and no screenshot or long text is kept in Clavren.
-- [ ] The dashboard works under `/admin`, and its old addresses still lead there.
-
 ## 57. Check selling with a real Stripe account, then release it
 
 **[Blocked: needs the administrator's Stripe account]**
@@ -138,9 +94,6 @@ Some answers can only come from Stripe itself.
 
 ### Behaviour
 - As in `docs/spec.md` §2, Buying a key.
-
-### Out of scope
-- The public front page (item 56).
 
 ### Implementation
 1. The administrator creates the account and a sandbox key (`docs/deployment.md`, Selling keys with Stripe).

@@ -9,6 +9,13 @@ export const es: Messages = {
   "page.incompleteLink": "Este enlace está incompleto: debería terminar con # y un código largo. Abre el enlace completo que recibiste.",
   "page.failed": "Algo falló al mostrar esta página. Recárgala para intentarlo de nuevo.",
   "page.reload": "Recargar",
+  "page.notFound": "Aquí no hay ninguna página",
+  "page.toFront": "Ver todas las aplicaciones",
+
+  "front.choose": "Elige la aplicación para la que necesitas una clave.",
+  "front.none": "Ahora mismo ninguna aplicación admite solicitudes de clave.",
+  "front.price": "{price} por clave",
+  "front.free": "Gratis",
 
   "form.loading": "Cargando el formulario…",
   "form.productClosed": "Este producto no admite solicitudes en este momento.",
@@ -31,6 +38,7 @@ export const es: Messages = {
   "key.loading": "Cargando…",
   "key.askSeller": "Pide una clave de licencia a quien vende {product}.",
   "key.buy": "Comprar una clave — {price}",
+  "key.website": "Más sobre {product}",
 
   "status.looking": "Buscando tu solicitud…",
   "status.sent": "Se ha enviado tu solicitud. Guarda el enlace de esta página: es la única forma de ver cómo fue y de recoger tu clave.",

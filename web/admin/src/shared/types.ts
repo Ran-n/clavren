@@ -20,6 +20,10 @@ export type Product = {
   accepts_applications: boolean;
   /** How to get a key, shown on its key page at `/apply?product=<code>`. */
   key_instructions: string | null;
+  /** Its page on the website, linked from its key page. */
+  website_url: string | null;
+  /** Whether it has a logo, served from an address of its own. */
+  has_logo: boolean;
   /** How many days its applications keep working without reaching the server (2 to 3,650). */
   offline_days: number;
   /** Its price per key, filled in for each new licence. */

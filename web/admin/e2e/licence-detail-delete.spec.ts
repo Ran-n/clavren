@@ -21,7 +21,7 @@ test("a licence is deleted in any state, each with its own warning", async ({ ad
   });
 
   for (const [one, warning] of warnings) {
-    await admin.goto(`/licences/${one!.id}`);
+    await admin.goto(`/admin/licences/${one!.id}`);
     await admin.getByRole("button", { name: "Delete" }).click();
     const strip = admin.getByRole("group", { name: "Delete" });
     await expect(strip).toContainText(warning);

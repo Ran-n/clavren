@@ -1,11 +1,11 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:59:04.335065
-//+ Revised: 	2026/11/14 11:59:04.335065
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:59:04.335065
++ Revised: 	2026/12/24 18:33:19.962294
+*/
 
 //! The checks of a product's fields that have rules of their own: its code, message template,
-//! key instructions and offline days.
+//! key instructions, website and offline days.
 
 use super::{MAX_OFFLINE_DAYS, MIN_OFFLINE_DAYS, message_template};
 use crate::http::error::ApiError;
@@ -13,6 +13,8 @@ use crate::http::fields;
 use serde::Deserialize;
 
 pub(super) const MAX_KEY_INSTRUCTIONS: usize = 2000;
+
+pub(super) const MAX_WEBSITE_URL: usize = 500;
 
 pub(super) const MAX_TEMPLATE: usize = 10_000;
 
@@ -37,6 +39,21 @@ pub(super) fn offline_days(days: i32) -> Result<i32, ApiError> {
 /// The instructions trimmed, blank as none, at most 2,000 characters.
 pub(super) fn key_instructions(value: Option<&str>) -> Result<Option<String>, ApiError> {
     fields::optional("key_instructions", value, MAX_KEY_INSTRUCTIONS)
+}
+
+/// The website's address, blank as none: `https://` with a host, as it becomes a link on a public
+/// page.
+pub(super) fn website_url(value: Option<&str>) -> Result<Option<String>, ApiError> {
+    let Some(address) = fields::optional("website_url", value, MAX_WEBSITE_URL)? else { return Ok(None) };
+    // by hand rather than with `Uri`, which refuses accented domains
+    let has_host = address
+        .strip_prefix("https://")
+        .is_some_and(|rest| !rest.is_empty() && !rest.starts_with(['/', '?', '#', ':']));
+    if has_host && !address.contains(|c: char| c.is_whitespace() || c.is_control()) {
+        Ok(Some(address))
+    } else {
+        Err(ApiError::invalid_request("the website must be a whole address starting with https://"))
+    }
 }
 
 /// Another product already has the code, typed or made.

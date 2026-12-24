@@ -16,7 +16,7 @@ test("strips open on Cancel, and the keyboard gets its place back when they and 
   admin.on("request", (request) => {
     if (request.method() === "PATCH") patches += 1;
   });
-  await admin.goto(`/licences/${issued.id}`);
+  await admin.goto(`/admin/licences/${issued.id}`);
 
   await admin.getByRole("button", { name: "Delete" }).focus();
   await admin.keyboard.press("Enter");

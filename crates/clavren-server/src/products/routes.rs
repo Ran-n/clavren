@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:16.129982
-//+ Revised: 	2026/11/23 01:27:36.199926
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:16.129982
++ Revised: 	2026/12/24 18:33:20.312478
+*/
 
 //! `/api/admin/products`: list, create, read, edit, and delete products (with their licences), and
 //! what deleting one would take with it.
@@ -34,6 +34,7 @@ pub fn routes() -> Router<AppState> {
         .route("/products", get(list).post(create::create))
         .route("/products/{id}", get(read).patch(edit).delete(remove))
         .route("/products/{id}/usage", get(usage))
+        .merge(super::logo::routes())
 }
 
 /// The page fields are spelled out: `#[serde(flatten)]` breaks numbers in query strings.

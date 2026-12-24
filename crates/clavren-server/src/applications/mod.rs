@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/11 16:32:48.731360
-//+ Revised: 	2026/11/11 17:53:38.638338
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/11 16:32:48.731360
++ Revised: 	2026/12/24 18:33:19.651621
+*/
 
 //! Licence applications: someone asks for a licence for a product that accepts them, from inside
 //! the application (through the client) or from the web form at `/apply`. The administrator
@@ -15,6 +15,7 @@
 mod admin_routes;
 mod decide;
 pub mod human_check;
+mod key_pages;
 mod public_routes;
 pub mod repository;
 mod submit;

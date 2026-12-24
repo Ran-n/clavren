@@ -8,7 +8,7 @@ const LICENCE_LIST = /\/api\/admin\/licences(\?|$)/;
 
 test("a proxy's 502 page on the dashboard reads as a server fault", async ({ admin }) => {
   await admin.route(LICENCE_LIST, (route) => route.fulfill(PROXY_PAGE));
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await expect(admin.getByText("Something went wrong on the server.").first()).toBeVisible();
   await expect(admin.getByText("Bad Gateway")).toHaveCount(0);
   await admin.unroute(LICENCE_LIST);
@@ -16,7 +16,7 @@ test("a proxy's 502 page on the dashboard reads as a server fault", async ({ adm
 
 test("a successful answer that isn't JSON on the dashboard reads as a server fault too", async ({ admin }) => {
   await admin.route(LICENCE_LIST, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html>" }));
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await expect(admin.getByText("Something went wrong on the server.").first()).toBeVisible();
   await admin.unroute(LICENCE_LIST);
 });

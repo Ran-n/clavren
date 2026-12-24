@@ -12,13 +12,13 @@ const OUT_OF_DATE = "This page is out of date";
 
 /** The Overview, open and idle: its last page is saved, so Check now is the next change. */
 async function overviewOpen(admin: Page, api: AdminApi): Promise<void> {
-  await admin.goto("/");
+  await admin.goto("/admin");
   await expect(admin.getByRole("button", { name: "Check now" })).toBeEnabled();
   await lastPageSaved(api, "/");
 }
 
 test("signing in takes the right code, and signing out ends the session", async ({ page, credentials }) => {
-  await page.goto("/");
+  await page.goto("/admin");
   await page.getByLabel("Username").fill(credentials.info.username);
   await page.getByLabel("Password").fill(credentials.info.password);
   await page.getByLabel("Code from the authenticator app").fill("000000");
@@ -39,7 +39,7 @@ test("signing in takes the right code, and signing out ends the session", async 
 });
 
 test("a session that ends while the dashboard is open goes back to signing in", async ({ admin, api }) => {
-  await admin.goto("/");
+  await admin.goto("/admin");
   await expect(admin.getByRole("heading", { name: "Overview" })).toBeVisible();
   await api.call("DELETE", "/session"); // the same session, ended from elsewhere
   await admin.getByRole("link", { name: "Licences" }).click();
@@ -50,7 +50,7 @@ test("a session that ends while the dashboard is open goes back to signing in", 
 // Regression: signing out of a session that had already ended answered "Your session has ended"
 // and left the dashboard on screen, however often Sign out was pressed.
 test("signing out of a session that already ended goes back to signing in", async ({ admin, api }) => {
-  await admin.goto("/");
+  await admin.goto("/admin");
   await expect(admin.getByRole("heading", { name: "Overview" })).toBeVisible();
   await lastPageSaved(api, "/"); // nothing else asks the server from here on
   await api.call("DELETE", "/session");

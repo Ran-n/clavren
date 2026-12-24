@@ -15,7 +15,12 @@ export type KeyPage = {
   price: Price | null;
   /** Whether the product can be bought online now. */
   sells_online: boolean;
+  logo_url: string | null;
+  /** The application's own page on the seller's website. */
+  website_url: string | null;
 };
+/** A product on the front page. */
+export type ListedProduct = Pick<KeyPage, "code" | "name" | "description" | "price" | "logo_url">;
 export type Price = { amount: number; currency: string };
 export type Created = { application: string; secret: string };
 export type Status = {
@@ -92,6 +97,8 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
   return parsed;
 }
 
+export const loadProducts = () => call<{ products: ListedProduct[] }>("GET", "/applications/products");
+
 export const loadForm = () => call<Form>("GET", "/applications/form");
 
 export const loadKeyPage = (code: string) => call<KeyPage>("GET", `/applications/products/${encodeURIComponent(code)}`);
@@ -134,11 +141,20 @@ export const startPurchase = (product: string, quantity: number) =>
 
 export const askPurchase = (secret: string) => call<Purchase>("POST", "/purchases/status", { secret });
 
-/** The product's buy page. */
-export function buyLink(code: string): string {
+/** `page` for the product, in the language the address chose. */
+function productPage(page: string, code: string): string {
   const lang = langQuery();
-  return `/buy${lang ? `${lang}&` : "?"}product=${encodeURIComponent(code)}`;
+  return `${page}${lang ? `${lang}&` : "?"}product=${encodeURIComponent(code)}`;
 }
+
+/** The product's key page. */
+export const keyPageLink = (code: string) => productPage("/apply", code);
+
+/** The product's buy page. */
+export const buyLink = (code: string) => productPage("/buy", code);
+
+/** The list of every application. */
+export const frontPageLink = () => `/${langQuery()}`;
 
 /** The purchase's own page; the secret is in the fragment, so it never reaches any log. */
 export function purchaseStatusPath(secret: string): string {

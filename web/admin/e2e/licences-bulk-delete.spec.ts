@@ -10,7 +10,7 @@ test("bulk delete warns with the server's counts, for a selection and for everyt
   const product = await createProduct(api);
   const issued = (await issue(api, product.id, { quantity: 12 })).licences;
   await new Device("BULK-DELETE-PC").activate(request, product.code, issued[0]!.key, "203.0.113.42");
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByLabel("Rows").selectOption("10");
   await productFilter(admin).selectOption({ label: product.name });
   const rows = admin.getByRole("row").filter({ hasText: product.name });
@@ -42,7 +42,7 @@ test("bulk delete warns with the server's counts, for a selection and for everyt
 test("a bulk delete after signing in again in another tab deletes every selected licence", async ({ admin, api, request, credentials, baseURL }) => {
   const product = await createProduct(api);
   await issue(api, product.id, { quantity: 2 });
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await productFilter(admin).selectOption({ label: product.name });
   const rows = admin.getByRole("row").filter({ hasText: product.name });
   await expect(rows).toHaveCount(2);

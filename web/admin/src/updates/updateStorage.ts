@@ -18,6 +18,15 @@ export function takeUpdatedTo(): string | null {
   }
 }
 
+/** Whether this tab reloaded just now after an update; the message stays for `takeUpdatedTo`. */
+export function justUpdated(): boolean {
+  try {
+    return window.sessionStorage.getItem(UPDATED_KEY) !== null;
+  } catch {
+    return false; // storage blocked: `rememberUpdatedTo` said so before the reload
+  }
+}
+
 export function rememberUpdatedTo(version: string): void {
   try {
     window.sessionStorage.setItem(UPDATED_KEY, version);

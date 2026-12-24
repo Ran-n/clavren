@@ -93,9 +93,11 @@ export const test = base.extend<Fixtures>({
     await use(new AdminApi(context, session));
     await context.dispose();
   },
-  admin: async ({ page, session, api, baseURL }, use) => {
-    // Every test starts from the defaults; the preferences test changes them on purpose.
-    await api.call("PUT", "/preferences", DEFAULT_PREFERENCES);
+  admin: async ({ page, session, api, baseURL, server }, use) => {
+    // Every test starts from the defaults; the preferences test changes them on purpose. The flows
+    // share one database, whose products are more than one default page by the last tests.
+    const tables = server === "flows" ? { products: { page_size: 100 } } : {};
+    await api.call("PUT", "/preferences", { ...DEFAULT_PREFERENCES, tables });
     await signedInPage(page, session, baseURL as string);
     await use(page);
   },

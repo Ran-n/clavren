@@ -16,7 +16,7 @@ test("the customer is added, changed and removed in place", async ({ admin, api 
   admin.on("request", (request) => {
     if (request.method() === "PATCH") patches += 1;
   });
-  await admin.goto(`/licences/${issued.id}`);
+  await admin.goto(`/admin/licences/${issued.id}`);
   const editor = admin.getByRole("group", { name: "Customer" });
   const field = editor.getByRole("combobox", { name: "Customer (optional)" });
 
@@ -66,7 +66,7 @@ test("the customer is added, changed and removed in place", async ({ admin, api 
 test("a revoked licence's reason is edited in place; a live one has none to edit", async ({ admin, api }) => {
   const product = await createProduct(api);
   const issued = (await issue(api, product.id)).licences[0]!;
-  await admin.goto(`/licences/${issued.id}`);
+  await admin.goto(`/admin/licences/${issued.id}`);
   await expect(admin.getByRole("button", { name: "Edit revocation reason" })).toHaveCount(0);
   await api.call("POST", `/licences/${issued.id}/revoke`, { reason: "dup" });
   await admin.reload();

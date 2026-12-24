@@ -1,5 +1,5 @@
-// A product's "how to get a key" page at `/apply?product=<code>`: the administrator's
-// instructions, Buy a key when it sells online (the main action, on its own row), and the
+// A product's "how to get a key" page at `/apply?product=<code>`: its logo and a link to its page
+// on the website, the administrator's instructions, Buy a key when it sells online (the main action, on its own row), and the
 // application form when the product takes applications. Applications link
 // to it from their key prompt (`Client::get_key_url()`), so its text changes for every installed
 // copy at once. The instructions are plain text: line breaks are kept and `https://` addresses
@@ -9,6 +9,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Loading } from "../shared/components/Notice";
 import { ApplyForm } from "./ApplyForm";
 import { formatMoney, t } from "./i18n";
+import { ProductLogo } from "./ProductLogo";
 import { buyLink, explain, loadKeyPage, PublicError, type KeyPage as KeyPageData } from "./publicApi";
 
 const LINK = /(https:\/\/\S+)/g;
@@ -69,8 +70,18 @@ export function KeyPage({ code, onSent }: { code: string; onSent: (secret: strin
   if (!page) return <Loading label={t("key.loading")} />;
   return (
     <>
-      <h1>{headingFor(page)}</h1>
+      <header className="apply-key-page__header">
+        {page.logo_url && <ProductLogo name={page.name} url={page.logo_url} />}
+        <h1>{headingFor(page)}</h1>
+      </header>
       {page.description && <p className="apply-key-page__description">{page.description}</p>}
+      {page.website_url && (
+        <p className="apply-key-page__website">
+          <a href={page.website_url} target="_blank" rel="noopener noreferrer">
+            {t("key.website", { product: page.name })}
+          </a>
+        </p>
+      )}
       {page.key_instructions && <p className="apply-key-page__instructions">{linkify(page.key_instructions)}</p>}
       {page.sells_online && page.price && (
         <p className="apply-key-page__buy">

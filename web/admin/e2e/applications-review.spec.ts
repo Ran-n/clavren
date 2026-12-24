@@ -18,7 +18,7 @@ test("selected applications are deleted together", async ({ admin, api, request 
     });
     expect(response.status(), await response.text()).toBe(201);
   }
-  await admin.goto("/applications");
+  await admin.goto("/admin/applications");
   await admin.getByRole("combobox", { name: /^Product/ }).selectOption({ label: product.name });
   for (const name of names) await admin.getByRole("row").filter({ hasText: name }).getByLabel("Select this row").check();
   await admin.getByRole("group", { name: "Selected applications" }).getByRole("button", { name: "Delete" }).click();
@@ -35,7 +35,7 @@ test("the Overview says when applications are waiting", async ({ admin, api, req
     headers: { "cf-connecting-ip": "198.51.100.250" },
   });
   expect(response.status()).toBe(201);
-  await admin.goto("/");
+  await admin.goto("/admin");
   await admin.getByRole("link", { name: "Review applications" }).click();
   await expect(admin).toHaveURL(/\/applications$/);
   await expect(admin.getByRole("heading", { name: "Applications" })).toBeVisible();
@@ -51,7 +51,7 @@ test("applications are found by name or email, and the selected ones rejected to
     });
     expect(response.status(), await response.text()).toBe(201);
   }
-  await admin.goto("/applications");
+  await admin.goto("/admin/applications");
   const search = admin.getByLabel("Search by name or email");
   const rows = admin.getByRole("row").filter({ hasText: /Flo-|Gus-/ });
   try {
