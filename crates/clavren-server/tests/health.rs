@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 14:53:30.255367
-//+ Revised: 	2026/11/03 04:54:23.494207
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:53:30.255367
++ Revised: 	2026/12/24 20:45:16.212219
+*/
 
 //! `/health/live` and `/health/ready`: they answer, they report a lost database, and they never
 //! say more than up or down.
@@ -52,23 +52,25 @@ async fn ready_reports_a_lost_database_without_details(pool: PgPool) {
 }
 
 /// A database that doesn't answer in time (here: every connection busy) counts as unavailable,
-/// instead of leaving the health check hanging.
+/// instead of leaving the health check hanging. The log says which limit ended the wait, because a
+/// busy computer makes the elapsed time prove nothing.
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
 async fn ready_gives_up_on_a_database_that_does_not_answer(pool: PgPool) {
+    let (logs, _guard) = capture_logs();
     let options = (*pool.connect_options()).clone();
     let busy_pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
-        .acquire_timeout(std::time::Duration::from_secs(30))
+        .acquire_timeout(std::time::Duration::from_secs(3_600))
         .connect_with(options)
         .await
         .unwrap();
     let _held = busy_pool.acquire().await.unwrap();
-    let started = std::time::Instant::now();
 
     let (status, body, _) = get(busy_pool.clone(), "/health/ready").await;
 
     assert_eq!((status, body.as_str()), (StatusCode::SERVICE_UNAVAILABLE, r#"{"status":"unavailable"}"#));
-    assert!(started.elapsed() < std::time::Duration::from_secs(10), "waited {:?}", started.elapsed());
+    let logs = logs.text();
+    assert!(logs.contains("no answer within 2 seconds"), "{logs}");
 }
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
