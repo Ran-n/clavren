@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.155237
-+ Revised: 	2026/12/24 18:33:21.270938
++ Revised: 	2026/12/24 22:16:20.885574
 -->
 
 # Design decisions
@@ -356,6 +356,17 @@ row per hour with its total, rather than one row per check: the count is all the
 and a row per check would grow by one row per computer per day for nothing else. Hours older than
 30 days are deleted by the hourly clean-up. The 24-hour total is the current hour plus the 23
 before it.
+
+## The client trusts the computer's certificates
+
+`clavren-client` checks the server's certificate against the ones the operating system trusts
+(`ureq`'s platform verifier), not a list built into the application. Schools and companies often
+inspect HTTPS with a certificate of their own, installed on their computers; with a built-in list
+every activation and check failed there while the browser worked.
+
+The cost: such a network can read what the client sends, the licence key included. It can't forge
+a licence, because tokens are signed and checked against the keys built into the application. On
+Linux the system's certificate package (`ca-certificates`) must be installed.
 
 ## `jiff` in the protocol, `chrono` in the server
 

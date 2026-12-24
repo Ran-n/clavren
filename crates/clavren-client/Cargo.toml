@@ -19,7 +19,8 @@ tracing = { version = "0.1.44", default-features = false, features = ["std", "lo
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
-ureq = "3.5.1"
+# platform-verifier: trusts the certificates the computer trusts, a school's or company's own included
+ureq = { version = "3.5.1", features = ["platform-verifier"] }
 uuid = { version = "1.29.0", features = ["serde"] }
 zeroize = "1.9.1"
 

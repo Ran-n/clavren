@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:11.787103
-//+ Revised: 	2026/11/22 00:10:40.673227
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:11.787103
++ Revised: 	2026/12/24 22:16:20.801846
+*/
 
 //! Talking to the server: `POST` JSON, get a status and JSON back. Behind a trait so tests can
 //! answer without a network.
@@ -10,6 +10,7 @@
 use std::time::Duration;
 
 use serde_json::Value;
+use ureq::tls::{RootCerts, TlsConfig};
 
 pub struct Answer {
     pub status: u16,
@@ -51,7 +52,15 @@ pub const TIMEOUT: Duration = Duration::from_secs(15);
 impl HttpTransport {
     /// `base_url` is the service's address, e.g. `https://licences.example.com`.
     pub fn new(base_url: &str) -> Self {
-        let config = ureq::Agent::config_builder().timeout_global(Some(TIMEOUT)).http_status_as_error(false).build();
+        // The certificates the computer trusts, as its browser does: a network that inspects HTTPS
+        // (many schools and companies do) adds its own there. Such a network can read the licence key,
+        // but can't forge a licence: tokens are signed (docs/design-decisions.md).
+        let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build();
+        let config = ureq::Agent::config_builder()
+            .tls_config(tls)
+            .timeout_global(Some(TIMEOUT))
+            .http_status_as_error(false)
+            .build();
         let refused = (!secure_or_local(base_url)).then(|| {
             let reason = format!("the licence server's address must start with https:// (it is {base_url})");
             tracing::error!(%reason, "the licence server's address is refused");
@@ -132,6 +141,23 @@ mod tests {
             let url = HttpTransport::new(base).page_url("/apply?product=avalio-lite");
             assert_eq!(url, "https://licences.example.com/apply?product=avalio-lite", "{base}");
         }
+    }
+
+    #[test]
+    fn the_computers_certificates_are_the_trusted_ones() {
+        let transport = HttpTransport::new("https://licences.example.com");
+        assert!(matches!(transport.agent.config().tls_config().root_certs(), RootCerts::PlatformVerifier));
+    }
+
+    /// `ureq` panics on the first HTTPS request when its `platform-verifier` feature is missing.
+    #[test]
+    fn a_failed_https_connection_is_an_error() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || drop(listener.accept().unwrap()));
+        let answer = HttpTransport::new(&format!("https://{address}")).post("/api/v1/activations", &Value::Null);
+        assert!(answer.is_err());
+        server.join().unwrap();
     }
 
     #[test]
