@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.923033
-+ Revised: 	2026/12/23 23:17:27.056390
++ Revised: 	2026/12/24 17:30:03.718603
 -->
 
 <div align="center">
@@ -192,6 +192,7 @@ nothing that doesn't verify.
 - **What an app sends.** When a key is entered and at each daily check: the key, the computer's public key and name, the platform and the app's version, to your server only.
 - **Keys are kept encrypted.** Licence keys and authenticator secrets are encrypted in the database with a master key on the Pi; admin passwords are stored only as hashes.
 - **Update checks.** Once a day the server asks GitHub and GitLab for the newest release, sending nothing but its version. `CLAVREN_UPDATE_SOURCE=off` turns this off.
+- **Buying a key.** If you sell online, the buyer pays on Stripe's page: Stripe gets their name, email and card, and tells your server the name and email. Card numbers never reach your server.
 - **The application form.** It sends the applicant's name, email and message to your server. If you turn on Cloudflare Turnstile, Cloudflare sees the visitor while it checks they are a person.
 
 > [!WARNING]

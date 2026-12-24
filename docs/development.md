@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.213599
-+ Revised: 	2026/12/24 11:26:09.665208
++ Revised: 	2026/12/24 17:30:04.888418
 -->
 
 # Development
@@ -113,6 +113,7 @@ has a file of its own beside it. It is still one test binary, named after the fo
 | `tests/checks/` | Challenges and checks: signed tokens, the device signature, replayed and expired challenges, reset, revoked and deleted licences and products, per-activation limits |
 | `tests/applications/` | Licence applications from both sides: what the form offers, sending one, asking how it went with the secret, approving (which issues the licence whose key the applicant collects) and rejecting with a reason |
 | `tests/purchases/` | Keys sold online, with a stand-in payment provider: a paid purchase issues its keys to the buyer as a customer (the same one for the same email), once however often it is reported, for a product made inactive meanwhile, and none for one deleted; ending, the audit without an admin, which products may sell, and checkouts ended after 48 hours |
+| `tests/stripe/` | Stripe against a stand-in for its API: the exact request that opens a checkout, a page without Managed Payments refused, errors that leak nothing; its signed reports (paid now or days later, expired, refunded in full or in part, disputed), the ones that aren't Clavren's, and the unsigned ones |
 | `tests/application_rules/` | The rules around applications: the rate limits, the web form's human check (passing, failing, unable to run), bulk decisions, the list's filters, history, what deleting a customer or a product takes with it |
 | `tests/admin_console/` | Activations list and revoke, the overview and its backup warning, the audit log, backups, preferences |
 | `tests/dashboard.rs` | The embedded dashboard: its files, every page path, cache and security headers, API paths that stay JSON errors |
@@ -191,6 +192,8 @@ The server reads its configuration from environment variables:
 | `CLAVREN_SIGNING_KEY_VERSION` | no | `1` | Which token-signing key is in use; see `clavren-admin show-public-key` before changing it |
 | `CLAVREN_TURNSTILE_SITE_KEY`, `CLAVREN_TURNSTILE_SECRET` | no | none | The application form's Cloudflare Turnstile keys, both or neither. Cloudflare's test keys (`1x00000000000000000000AA` with `1x0000000000000000000000000000000AA`) always pass |
 | `CLAVREN_TURNSTILE_VERIFY_URL` | no | Cloudflare's `siteverify` | Where Turnstile answers are verified; for tests (`https://`, or `http://` to localhost) |
+| `CLAVREN_STRIPE_SECRET_KEY`, `CLAVREN_STRIPE_WEBHOOK_SECRET` | no | none | Stripe, which sells keys online: both or neither ([setup](deployment.md#selling-keys-with-stripe)) |
+| `CLAVREN_STRIPE_API_URL` | no | `https://api.stripe.com` | Where Stripe's API is; for tests (`https://`, or `http://` to localhost) |
 
 With an `http://` public URL (localhost only), the session cookie is sent without `Secure`, so the
 dashboard works on `http://localhost`.

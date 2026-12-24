@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:35.848432
-//+ Revised: 	2026/11/22 00:10:42.580575
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:35.848432
++ Revised: 	2026/12/24 17:30:04.094017
+*/
 
 //! Parsing and validating single configuration values. Each error names its variable.
 
@@ -16,7 +16,7 @@ use crate::money::Currency;
 
 use super::{ConfigError, DEFAULT_TURNSTILE_VERIFY_URL, TurnstileSettings};
 
-fn invalid(name: &'static str, reason: impl Into<String>) -> ConfigError {
+pub(super) fn invalid(name: &'static str, reason: impl Into<String>) -> ConfigError {
     ConfigError::Invalid { name, reason: reason.into() }
 }
 
@@ -72,7 +72,7 @@ pub(super) fn turnstile(
     (secret_name, secret): (&'static str, Option<String>),
     (url_name, url): (&'static str, Option<String>),
 ) -> Result<Option<TurnstileSettings>, ConfigError> {
-    let verify_url = verify_url(url_name, url)?;
+    let verify_url = service_url(url_name, url, DEFAULT_TURNSTILE_VERIFY_URL)?;
     match (site_key, secret) {
         (Some(site_key), Some(secret)) => {
             Ok(Some(TurnstileSettings { site_key: site_key.trim().into(), secret: secret.trim().into(), verify_url }))
@@ -83,11 +83,11 @@ pub(super) fn turnstile(
     }
 }
 
-/// The address that verifies Turnstile answers: the default, or the one set, which must be https://
-/// (or plain http:// to this computer, for tests).
-fn verify_url(name: &'static str, url: Option<String>) -> Result<String, ConfigError> {
+/// An outside service's address: `default`, or the one set, which must be https:// (or plain
+/// http:// to this computer, for tests).
+pub(super) fn service_url(name: &'static str, url: Option<String>, default: &str) -> Result<String, ConfigError> {
     let Some(url) = url.as_deref().map(str::trim) else {
-        return Ok(DEFAULT_TURNSTILE_VERIFY_URL.to_string());
+        return Ok(default.to_string());
     };
     let host = url.strip_prefix("https://").or_else(|| {
         url.strip_prefix("http://").filter(|rest| is_local_host(rest.split('/').next().unwrap_or_default()))

@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:42:03.486060
-//+ Revised: 	2026/11/14 11:42:03.486060
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:42:03.486060
++ Revised: 	2026/12/24 17:30:04.237192
+*/
 
 //! The names of the environment variables the server reads.
 
@@ -47,3 +47,11 @@ pub const TURNSTILE_SECRET_VAR: &str = "CLAVREN_TURNSTILE_SECRET";
 
 /// Where Turnstile answers are verified; only tests change it.
 pub const TURNSTILE_VERIFY_URL_VAR: &str = "CLAVREN_TURNSTILE_VERIFY_URL";
+
+/// Stripe, which sells keys online: both secrets, or neither (nothing sells online).
+pub const STRIPE_SECRET_KEY_VAR: &str = "CLAVREN_STRIPE_SECRET_KEY";
+
+pub const STRIPE_WEBHOOK_SECRET_VAR: &str = "CLAVREN_STRIPE_WEBHOOK_SECRET";
+
+/// Where Stripe's API is; only tests change it.
+pub const STRIPE_API_URL_VAR: &str = "CLAVREN_STRIPE_API_URL";

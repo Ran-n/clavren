@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:53:29.794899
-+ Revised: 	2026/12/24 14:07:35.733865
++ Revised: 	2026/12/24 17:30:04.334021
 */
 
 //! The HTTP side: the router, its shared state and the layers every request goes through.
@@ -33,12 +33,14 @@ use tracing::Span;
 
 use crate::applications::human_check::{HumanCheck, Turnstile};
 use crate::clock::Clock;
-use crate::config::{AdminAuthSettings, ApplicationSettings, Config, LicensingSettings, ProxySettings, UpdateSettings};
+use crate::config::{
+    AdminAuthSettings, ApplicationSettings, Config, LicensingSettings, PaymentSettings, ProxySettings, UpdateSettings,
+};
 use crate::crypto::key_ring::KeyRing;
 use crate::payments::Payments;
 use crate::{
     activations, admin_auth, admin_preferences, applications, audit, backups, customers, dashboard, licences, overview,
-    products, purchases, updates,
+    payments, products, purchases, updates,
 };
 use error::ApiError;
 use rate_limit::{FailureLimiter, PublicLimits};
@@ -71,6 +73,7 @@ pub struct Settings {
     pub licensing: LicensingSettings,
     pub updates: UpdateSettings,
     pub applications: ApplicationSettings,
+    pub payments: PaymentSettings,
     /// [`REQUEST_TIMEOUT`], except in tests: a busy computer must not make them fail.
     pub request_timeout: Duration,
 }
@@ -84,6 +87,7 @@ impl AppState {
             .turnstile
             .clone()
             .map(|turnstile| Arc::new(Turnstile::new(turnstile)) as Arc<dyn HumanCheck>);
+        let payments = Payments::from_settings(&settings.payments);
         Self {
             pool,
             keys: Arc::new(keys),
@@ -92,7 +96,7 @@ impl AppState {
             login_failures: Arc::new(login_failures),
             public_limits: Arc::new(PublicLimits::default()),
             human_check,
-            payments: Arc::new(Payments::default()),
+            payments: Arc::new(payments),
         }
     }
 
@@ -111,6 +115,7 @@ impl From<&Config> for Settings {
             licensing: config.licensing.clone(),
             updates: config.updates.clone(),
             applications: config.applications.clone(),
+            payments: config.payments.clone(),
             request_timeout: REQUEST_TIMEOUT,
         }
     }
@@ -154,6 +159,7 @@ fn public_routes() -> Router<AppState> {
     activations::public_routes::routes()
         .merge(applications::public_routes())
         .merge(purchases::public_routes())
+        .merge(payments::stripe::routes())
         .method_not_allowed_fallback(method_not_allowed)
         .layer(no_store())
 }

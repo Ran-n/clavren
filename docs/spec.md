@@ -1,8 +1,8 @@
-[//]: # ( ---------------------------------------------------------------------- )
-[//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
-[//]: # (+ Created: 	2026/11/02 14:18:55.098038 )
-[//]: # (+ Revised: 	2026/11/23 10:48:18.249612 )
-[//]: # ( ---------------------------------------------------------------------- )
+<!--
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:18:55.098038
++ Revised: 	2026/12/24 17:30:04.954500
+-->
 
 # Clavren — Specification
 
@@ -26,7 +26,7 @@ Clavren is the licensing server for Breren's own applications (avalio-lite first
 
 ### Out of scope
 
-- Taking money itself: card data, shops listing every product, carts, subscriptions billing. Keys can be **sold online through a payment provider**, which sells to the buyer and takes the money; Clavren records each purchase and issues its keys once the provider reports it paid (section 7, `purchases`). No provider is built in yet, so until one is configured no product sells online and the administrator issues keys by hand, as before. Clavren records prices either way: each product's price per key and what each key was charged (section 3), shown in the Licences table, the CSV and the Overview.
+- Taking money itself: card data, shops listing every product, carts, subscriptions billing. Keys can be **sold online through a payment provider**, which sells to the buyer and takes the money; Clavren records each purchase and issues its keys once the provider reports it paid (section 7, `purchases`). Stripe is built in; until it is configured no product sells online and the administrator issues keys by hand, as before. Clavren records prices either way: each product's price per key and what each key was charged (section 3), shown in the Licences table, the CSV and the Overview.
 - Sending email: the dashboard prepares the message, the administrator sends it.
 - Customer accounts or any page customers log into. Customers type a key into an app, or apply for one and follow their application through a private link (section 2).
 - Sending email, also for applications: the applicant sees the outcome in the application or on their application's page.
@@ -61,7 +61,7 @@ One application per address may wait for each product; each client address sends
 
 ### Buying a key
 
-Once a payment provider is configured (none is built in yet) and a product **sells online** (it needs a price above 0), buyers can pay for its keys. The provider sells to the buyer and takes the money; Clavren never sees card data.
+Once a payment provider is configured (Stripe, always as the seller: Stripe Managed Payments) and a product **sells online** (it needs a price above 0), buyers can pay for its keys. The provider sells to the buyer and takes the money; Clavren never sees card data.
 
 1. The product's key page shows **Buy a key — <price>** as its main action, above the application form (whose send button is then a normal one). It leads to the buy page, `/buy?product=<code>`: the number of keys (1 to 10, with − and +), the live total ("3 × 19,99 € = 59,97 €"), "Tax included", who sells and charges (the provider, whose name is on the receipt), and **Pay with card**. Clavren records a pending purchase at the product's current price, the browser keeps the purchase's random secret (`localStorage`), and the buyer goes to the provider's checkout page.
 2. The buyer pays and the provider sends them back to `/buy/status?purchase=<purchase>`; the page takes the secret kept for that purchase and moves to `/buy/status#<secret>`, the address to bookmark (the provider never sees the secret).
@@ -245,6 +245,14 @@ Request: `product` (code), `quantity` (1 to 10, default 1), `method` (default `c
 
 Request: `secret`. **200** `{ purchase, product, status, quantity, unit_price: { amount, currency }, created_at, paid_at, keys, server_time }`; `status` is `pending`, `paid` (`keys` are the licence keys still valid: revoked or deleted ones are left out) or `ended` (abandoned or expired unpaid); `product` is `null` once the product was deleted. The first answer with keys is audited. Error: `purchase_unknown` (404: wrong secret).
 
+### `POST /api/v1/payments/stripe`
+
+Where Stripe reports, configured with both `CLAVREN_STRIPE_*` secrets (404 without them). Only a body whose `Stripe-Signature` (HMAC-SHA-256, five minutes' tolerance) matches is read.
+
+- A paid checkout issues the keys; one completed but not paid yet waits for the later report. An expired checkout or a failed late payment ends the purchase.
+- A refund counts by the share of the charge that went back, because the buyer may have paid in another currency. An inquiry isn't a dispute.
+- Reports about payments that aren't Clavren's are accepted and ignored; one that may still apply later is refused, so Stripe sends it again.
+
 ### Activation token
 
 A JWT signed with Ed25519 (EdDSA), header `kid`. Claims: `iss` (public service URL), `aud` (product code), `sub` (licence ID), `act` (activation ID), `dev` (BLAKE3 of the device public key, base64url), `lic_exp` (licence expiry, if any), `test` (`true` for a test licence, absent otherwise), `iat`, `exp`, `jti`. `exp` = `min(now + the product's offline days, licence expiry)`; each product sets its offline days (2 to 3,650), and new products start at `CLAVREN_TOKEN_DAYS` (30).
@@ -396,7 +404,7 @@ Under `/api/admin`, authenticated by session cookie plus CSRF header; same-origi
 - **Master key**: 256 random bits, created on first start in the data directory (`/var/lib/clavren/master.key`, mode `0600`, directory `0700`, owned by `clavren`). Never in the repository, a release package or a log.
 - If `master.key` is missing but the database has licences or admin accounts (their keys and TOTP secrets depend on it), Clavren **refuses to start** with a clear message. It never creates a replacement in that situation.
 - **Subkeys** derived with `blake3::derive_key`, one fixed versioned context each: licence encryption, licence lookup, token signing (`v1`, `v2`… for rotation), TOTP secret encryption.
-- **Hashes are BLAKE3**, except Argon2id for passwords, HMAC-SHA-1 inside TOTP and SHA-512 inside Ed25519 (each required by its standard).
+- **Hashes are BLAKE3**, except Argon2id for passwords, HMAC-SHA-1 inside TOTP, SHA-512 inside Ed25519 and HMAC-SHA-256 on Stripe's reports (each required by its standard or service).
 - Use established crates (`blake3`, `chacha20poly1305`, `ed25519-dalek`, `argon2`, `rand`/OS RNG); no hand-written cryptography.
 
 ---
@@ -409,7 +417,7 @@ Under `/api/admin`, authenticated by session cookie plus CSRF header; same-origi
 - **Concurrency**: independent startup steps (loading the master key, connecting to the database) run in parallel; a batch inserts in one statement; list expansion is one query per field.
 - **Client IP**: forwarded headers are trusted only from configured proxies; behind Cloudflare Tunnel the header is `CF-Connecting-IP` (configurable). Otherwise every request would look like it came from `cloudflared`, and one customer could rate-limit everyone.
 - **Health**: `/health/live` (process up) and `/health/ready` (database reachable), revealing nothing else.
-- **Configuration** by environment variables (`/etc/clavren/clavren.env`): database URL, listen address (localhost by default), data directory, public service URL, the offline limit new products start with, the currency prices start in, check interval hint, rate limits, session lifetimes, trusted proxies and header, backup directory and retention, and the web application form's Cloudflare Turnstile site key and secret (both or neither; without them the form has no human check).
+- **Configuration** by environment variables (`/etc/clavren/clavren.env`): database URL, listen address (localhost by default), data directory, public service URL, the offline limit new products start with, the currency prices start in, check interval hint, rate limits, session lifetimes, trusted proxies and header, backup directory and retention, and the web application form's Cloudflare Turnstile site key and secret (both or neither; without them the form has no human check), and Stripe's secret key and webhook secret (both or neither; without them nothing sells online).
 
 ---
 
