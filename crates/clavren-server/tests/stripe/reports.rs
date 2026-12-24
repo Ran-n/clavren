@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 17:30:06.266479
-+ Revised: 	2026/12/24 17:30:06.266479
++ Revised: 	2026/12/24 19:44:22.058264
 */
 
 //! What Stripe reports: a payment issues the keys, whenever it comes; refunds and lost disputes
@@ -81,6 +81,31 @@ async fn a_refund_reported_before_its_payment_is_sent_again(pool: PgPool) {
     assert_eq!(shop.status(&secret).await["status"], "refunded");
 }
 
+/// Seen in Stripe's sandbox: the dispute came five seconds before the payment.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn a_dispute_reported_before_its_payment_is_sent_again(pool: PgPool) {
+    let shop = Shop::new(pool).await;
+    let (purchase, secret) = shop.bought(1).await;
+    let (status, body) = shop.report("charge.dispute.created", dispute(purchase, "needs_response")).await;
+    assert_eq!((status, body["error"].as_str()), (StatusCode::CONFLICT, Some("purchase_not_paid")));
+    shop.pay(purchase).await;
+    assert_eq!(shop.report("charge.dispute.created", dispute(purchase, "needs_response")).await.0, StatusCode::OK);
+    let open: bool =
+        sqlx::query_scalar("SELECT disputed_at IS NOT NULL FROM purchases").fetch_one(shop.pool()).await.unwrap();
+    assert_eq!((open, shop.status(&secret).await["status"].as_str()), (true, Some("paid")));
+}
+
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn a_dispute_of_a_payment_that_isnt_clavrens_is_taken_after_an_hour(pool: PgPool) {
+    let shop = Shop::new(pool).await;
+    let stranger = dispute(Uuid::now_v7(), "lost");
+    let now = shop.licensing.now().timestamp();
+    for (age, expected) in [(3_599, StatusCode::CONFLICT), (3_600, StatusCode::OK)] {
+        let answer = shop.report_of("charge.dispute.closed", stranger.clone(), now - age).await;
+        assert_eq!(answer.0, expected, "{age} seconds old");
+    }
+}
+
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
 async fn only_a_lost_dispute_revokes_the_keys(pool: PgPool) {
     let shop = Shop::new(pool).await;
@@ -120,7 +145,6 @@ async fn reports_that_arent_clavrens_are_taken_and_change_nothing(pool: PgPool) 
         ("charge.refunded", charge(stranger, PRICE, PRICE)),
         ("charge.refunded", unnamed_charge),
         ("charge.refunded", old_charge),
-        ("charge.dispute.closed", dispute(stranger, "lost")),
         ("customer.created", json!({ "id": "cus_1" })),
     ];
     for (kind, object) in reports {

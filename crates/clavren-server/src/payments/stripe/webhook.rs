@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 17:30:06.082408
-+ Revised: 	2026/12/24 17:30:06.082408
++ Revised: 	2026/12/24 19:44:21.757607
 */
 
 //! `POST /api/v1/payments/stripe`: where Stripe reports. Only a signed body is read. Stripe sends a
@@ -17,10 +17,9 @@ use axum::extract::{DefaultBodyLimit, State};
 use axum::http::HeaderMap;
 use axum::routing::post;
 use axum::{Json, Router};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use clavren_protocol::wire::ErrorCode;
 use serde_json::{Value, json};
-use uuid::Uuid;
 
 use super::events::{self, Refund, Report};
 use super::{NAME, signature};
@@ -31,6 +30,10 @@ use crate::purchases::{self, DisputeOutcome, Disputed, Refunded};
 
 /// Stripe's reports are a few kilobytes.
 const MAX_REPORT_BYTES: usize = 256 * 1024;
+
+/// How long a dispute of an unknown payment is refused, for Stripe to send it again: it can come
+/// seconds before the report of the payment itself, and unlike a refund it doesn't name the purchase.
+const PAYMENT_MAY_FOLLOW: TimeDelta = TimeDelta::hours(1);
 
 pub fn routes() -> Router<AppState> {
     Router::new().route("/payments/stripe", post(receive)).layer(DefaultBodyLimit::max(MAX_REPORT_BYTES))
@@ -99,7 +102,11 @@ async fn refunded(state: &AppState, refund: &Refund) -> Result<(), ApiError> {
 }
 
 async fn disputed(state: &AppState, payment: &str, outcome: DisputeOutcome, at: DateTime<Utc>) -> Result<(), ApiError> {
-    let purchase: Uuid =
-        repository::find_by_payment(&state.pool, NAME, payment).await?.ok_or_else(ApiError::purchase_unknown)?.id;
-    purchases::disputed(state, Disputed { purchase, provider: NAME, outcome, at }).await.map(drop)
+    let Some(purchase) = repository::find_by_payment(&state.pool, NAME, payment).await? else {
+        if state.clock.now() - at < PAYMENT_MAY_FOLLOW {
+            return Err(ApiError::conflict("purchase_not_paid", "no payment with this reference is known yet"));
+        }
+        return Err(ApiError::purchase_unknown());
+    };
+    purchases::disputed(state, Disputed { purchase: purchase.id, provider: NAME, outcome, at }).await.map(drop)
 }

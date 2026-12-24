@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.098038
-+ Revised: 	2026/12/24 18:33:21.441392
++ Revised: 	2026/12/24 19:44:21.704092
 -->
 
 # Clavren — Specification
@@ -263,7 +263,7 @@ Where Stripe reports, configured with both `CLAVREN_STRIPE_*` secrets (404 witho
 
 - A paid checkout issues the keys; one completed but not paid yet waits for the later report. An expired checkout or a failed late payment ends the purchase.
 - A refund counts by the share of the charge that went back, because the buyer may have paid in another currency. An inquiry isn't a dispute.
-- Reports about payments that aren't Clavren's are accepted and ignored; one that may still apply later is refused, so Stripe sends it again.
+- Reports about payments that aren't Clavren's are accepted and ignored; one that may still apply later is refused, so Stripe sends it again. A dispute can come before its payment and doesn't name the purchase, so one of an unknown payment is refused during its first hour.
 
 ### Activation token
 
