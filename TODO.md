@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 16:07:10.331288
-+ Revised: 	2026/12/24 19:44:21.426174
++ Revised: 	2026/12/24 23:17:50.839229
 -->
 
 # TODO
@@ -18,7 +18,7 @@ Next item number: 59
 
 ## Index
 
-- [57. Release selling with Stripe and set it up on the live server](#57-release-selling-with-stripe-and-set-it-up-on-the-live-server)
+- [57. Set up selling with Stripe on the live server](#57-set-up-selling-with-stripe-on-the-live-server)
 
 ## Adding an item
 
@@ -84,19 +84,20 @@ Next item number: 59
 
 ---
 
-## 57. Release selling with Stripe and set it up on the live server
+## 57. Set up selling with Stripe on the live server
 
 **[Blocked: needs the administrator's Stripe account activated, and prices]**
 
 **Why:** the Stripe code passed every check in Stripe's sandbox on 2026-12-24 (a purchase, partial and full refunds,
-an opened and a lost dispute, a buyer paying in dollars), but the live server runs 0.7.0, which can't sell.
+an opened and a lost dispute, a buyer paying in dollars) and is in 0.8.0, but on that day the live server ran 0.7.0,
+which can't sell.
 **Goal:** Reixa's and avalio lite's key pages on the live server offer **Buy a key**.
 
 ### Behaviour
 - As in `docs/spec.md` §2, Buying a key.
 
 ### Implementation
-1. Release (`docs/development.md`, Building a release) and update the server.
+1. Update the server to 0.8.0 or newer from its dashboard.
 2. The administrator activates the Stripe account and follows `docs/deployment.md`, Selling keys with Stripe. The live
    key is never handed over: it goes straight into the server's settings. Only a full-access key was tried in the
    sandbox: check that the first checkout opens with a key that has only **Checkout Sessions: Write**.
