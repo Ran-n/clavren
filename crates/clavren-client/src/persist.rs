@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:48:57.374613
-//+ Revised: 	2026/11/22 00:10:40.519509
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:48:57.374613
++ Revised: 	2026/12/24 12:05:06.788958
+*/
 
 //! Saving the state: what the store held when this program last read or wrote it, so two
 //! copies of the application never save over each other, and the time seen saved now and then.
@@ -10,13 +10,13 @@
 use crate::client::Client;
 use crate::state::State;
 use crate::store::StoreError;
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use std::sync::PoisonError;
 use zeroize::Zeroize;
 
 /// [`Client::save_time_seen`] saves the time seen once it moved this far: a few minutes are
 /// nothing next to [`ROLLBACK_TOLERANCE`].
-const SEEN_SAVE_STEP: TimeDelta = TimeDelta::minutes(10);
+const SEEN_SAVE_STEP: SignedDuration = SignedDuration::from_mins(10);
 
 /// What the store holds, as far as this program knows: a save only goes through while that still
 /// holds, so two copies of the application never save over each other's licence.
@@ -48,7 +48,7 @@ pub(crate) fn parse_state(bytes: &[u8]) -> State {
 /// What [`Client::save_time_seen`] compares with the state to decide whether to save.
 #[derive(Clone, Copy)]
 pub(crate) struct Seen {
-    latest: Option<DateTime<Utc>>,
+    latest: Option<Timestamp>,
     rewound_seconds: i64,
 }
 
@@ -67,7 +67,7 @@ impl Client {
         let mut state = self.lock();
         let saved = *self.saved_seen.lock().unwrap_or_else(PoisonError::into_inner);
         let moved = match (state.latest_seen, saved.latest) {
-            (Some(latest), Some(saved)) => latest - saved >= SEEN_SAVE_STEP,
+            (Some(latest), Some(saved)) => latest.duration_since(saved) >= SEEN_SAVE_STEP,
             (latest, saved) => latest.is_some() && saved.is_none(),
         };
         if !moved && state.rewound_seconds == saved.rewound_seconds {

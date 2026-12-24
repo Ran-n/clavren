@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 14:18:55.610808
-//+ Revised: 	2026/11/23 01:27:36.346799
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:18:55.610808
++ Revised: 	2026/12/24 12:05:22.360413
+*/
 
 //! The Clavren licensing service: licence generation and storage, atomic activation, device
 //! verification, token issuing, the admin API and dashboard, and the `clavren-admin` CLI.
@@ -34,3 +34,4 @@ pub mod purchases;
 pub mod startup;
 pub mod updates;
 pub mod version;
+pub mod wire_time;

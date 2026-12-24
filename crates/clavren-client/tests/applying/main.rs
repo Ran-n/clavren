@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/11 16:32:48.386270
-//+ Revised: 	2026/11/14 12:05:21.872151
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/11 16:32:48.386270
++ Revised: 	2026/12/24 12:05:10.489837
+*/
 
 //! Applying for a licence from the application: sending one, waiting (across restarts), the key
 //! activated by itself once approved, a rejection with its reason, every refusal of the sending,
@@ -19,11 +19,11 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta};
 use clavren_client::clock::{Clock as _, ManualClock};
 use clavren_client::store::MemoryStore;
 use clavren_client::{Applicant, Applied, Background, Client, Config, Outcome, Temporary};
-use fake_server::{APPLICATION, APPROVED_KEY, Decision, FakeServer, Mode, PRODUCT, Scripted};
+use fake_server::{APPLICATION, APPROVED_KEY, Decision, FakeServer, Mode, PRODUCT, Scripted, days};
+use jiff::{SignedDuration, Timestamp};
 
 struct Computer {
     clock: Arc<ManualClock>,
@@ -33,7 +33,7 @@ struct Computer {
 
 impl Computer {
     fn new() -> Self {
-        let clock = Arc::new(ManualClock::new(DateTime::from_timestamp(1_800_000_000, 0).unwrap()));
+        let clock = Arc::new(ManualClock::new(Timestamp::from_second(1_800_000_000).unwrap()));
         Self { server: FakeServer::new(clock.clone()), clock, store: Arc::new(MemoryStore::default()) }
     }
 
@@ -42,7 +42,7 @@ impl Computer {
         Client::new(config, Box::new(self.store.clone()), Box::new(self.server.clone()), Box::new(self.clock.clone()))
     }
 
-    fn advance(&self, by: TimeDelta) {
+    fn advance(&self, by: SignedDuration) {
         self.clock.set(self.clock.now() + by);
     }
 
@@ -97,9 +97,9 @@ fn a_waiting_application_is_asked_about_every_15_minutes() {
     let client = computer.applied();
     assert_eq!(client.check().unwrap(), Outcome::ApplicationPending);
     assert_eq!(client.time_until_due(), Duration::from_secs(15 * 60));
-    computer.advance(TimeDelta::minutes(14));
+    computer.advance(SignedDuration::from_mins(14));
     assert!(!client.needs_check());
-    computer.advance(TimeDelta::minutes(1));
+    computer.advance(SignedDuration::from_mins(1));
     assert!(client.needs_check());
     assert_eq!(computer.start().time_until_due(), Duration::ZERO, "the last question was saved too");
 }

@@ -1,13 +1,13 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 03:17:40.885512
-//+ Revised: 	2026/11/23 10:48:18.984824
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 03:17:40.885512
++ Revised: 	2026/12/24 12:05:20.940242
+*/
 
 //! The messages of buying keys online: starting a purchase, and asking with its secret how it
 //! went, which answers its keys once the payment provider reports it paid.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -41,7 +41,7 @@ pub struct PurchaseStarted {
     pub secret: String,
     /// The payment provider's page the buyer pays on.
     pub checkout_url: String,
-    pub server_time: DateTime<Utc>,
+    pub server_time: Timestamp,
 }
 
 /// `POST /api/v1/purchases/status`
@@ -84,9 +84,9 @@ pub struct PurchaseStatusResponse {
     pub quantity: u8,
     /// The price of one key, as agreed when the purchase started.
     pub unit_price: PurchasePrice,
-    pub created_at: DateTime<Utc>,
-    pub paid_at: Option<DateTime<Utc>>,
+    pub created_at: Timestamp,
+    pub paid_at: Option<Timestamp>,
     /// The licence keys, formatted, once paid; a key revoked or deleted since is left out.
     pub keys: Vec<String>,
-    pub server_time: DateTime<Utc>,
+    pub server_time: Timestamp,
 }

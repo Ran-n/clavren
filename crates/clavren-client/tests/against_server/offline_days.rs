@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:02:51.350079
-//+ Revised: 	2026/11/14 12:02:51.350079
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:02:51.350079
++ Revised: 	2026/12/24 12:05:09.753697
+*/
 
 //! How long a computer works offline follows its product's limit.
 
@@ -18,7 +18,7 @@ async fn set_offline_days(running: &Running, days: i32) {
 }
 
 /// When the computer's licence stops working offline.
-fn offline_until(outcome: &Outcome) -> chrono::DateTime<Utc> {
+fn offline_until(outcome: &Outcome) -> Timestamp {
     match outcome {
         Outcome::Licensed { offline_until, .. } => *offline_until,
         other => panic!("not licensed: {other:?}"),
@@ -33,13 +33,13 @@ async fn a_7_day_product_locks_after_8_days_offline_even_on_a_valid_licence(
     let running = start(options).await;
     let (_, key) = issue(&running).await;
     set_offline_days(&running, 7).await;
-    let clock = Arc::new(ManualClock::new(Utc::now()));
+    let clock = Arc::new(ManualClock::new(Timestamp::now()));
     let client = computer_with_clock(&running, clock.clone());
     let licensed = on_computer(&client, move |client| client.activate(&key).unwrap()).await;
     let until = offline_until(&licensed);
-    assert!((until - (clock.now() + TimeDelta::days(7))).num_seconds().abs() < 60, "{until}");
+    assert!((until - (clock.now() + days(7))).as_secs().abs() < 60, "{until}");
 
-    clock.set(clock.now() + TimeDelta::days(8));
+    clock.set(clock.now() + days(8));
     assert_eq!(on_computer(&client, |client| client.status()).await, Outcome::NeedsCheck, "offline too long");
     assert!(on_computer(&client, |client| client.check().unwrap()).await.is_licensed(), "online again, it runs");
 
@@ -51,14 +51,14 @@ async fn a_7_day_product_locks_after_8_days_offline_even_on_a_valid_licence(
 async fn a_lowered_limit_applies_at_the_next_check(_pool: PgPoolOptions, options: PgConnectOptions) {
     let running = start(options).await;
     let (_, key) = issue(&running).await;
-    let clock = Arc::new(ManualClock::new(Utc::now()));
+    let clock = Arc::new(ManualClock::new(Timestamp::now()));
     let client = computer_with_clock(&running, clock.clone());
     let first = offline_until(&on_computer(&client, move |client| client.activate(&key).unwrap()).await);
-    assert!((first - (clock.now() + TimeDelta::days(30))).num_seconds().abs() < 60, "{first}");
+    assert!((first - (clock.now() + days(30))).as_secs().abs() < 60, "{first}");
 
     set_offline_days(&running, 7).await;
     let checked = offline_until(&on_computer(&client, |client| client.check().unwrap()).await);
-    assert!((checked - (clock.now() + TimeDelta::days(7))).num_seconds().abs() < 60, "{checked}");
+    assert!((checked - (clock.now() + days(7))).as_secs().abs() < 60, "{checked}");
 
     running.stop.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(30), running.serving).await.unwrap().unwrap();

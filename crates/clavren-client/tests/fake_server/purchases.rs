@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 10:48:18.896977
-//+ Revised: 	2026/11/23 10:48:18.896977
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 10:48:18.896977
++ Revised: 	2026/12/24 12:05:16.188420
+*/
 
 //! What the fake server says about the purchase it started, as the test decided it.
 
@@ -35,7 +35,7 @@ pub fn purchase_secret() -> String {
 
 impl FakeServer {
     /// The answer to the purchase paths; `None` for any other.
-    pub(super) fn purchase_answer(&self, path: &str, body: &Value, now: DateTime<Utc>) -> Option<Answer> {
+    pub(super) fn purchase_answer(&self, path: &str, body: &Value, now: Timestamp) -> Option<Answer> {
         match path {
             "/api/v1/purchases" => {
                 assert_eq!((&body["product"], &body["method"]), (&json!(PRODUCT), &json!("card")));
@@ -58,7 +58,7 @@ impl FakeServer {
         }
     }
 
-    fn purchase_status(&self, now: DateTime<Utc>) -> Answer {
+    fn purchase_status(&self, now: Timestamp) -> Answer {
         let sale = self.sale.lock().unwrap().clone();
         let (status, keys) = match sale {
             Sale::Unknown => {

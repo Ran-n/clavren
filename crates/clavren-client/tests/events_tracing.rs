@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:48.882806
-//+ Revised: 	2026/11/22 00:10:48.882806
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:48.882806
++ Revised: 	2026/12/24 12:05:14.605931
+*/
 
 //! The library's events reach a `tracing` subscriber, under one target per module, and never
 //! carry the licence key.
@@ -16,11 +16,11 @@ mod fake_server;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, TimeDelta};
 use clavren_client::clock::{Clock, ManualClock};
 use clavren_client::store::MemoryStore;
 use clavren_client::{Client, Config};
-use fake_server::{FakeServer, Mode, PRODUCT};
+use fake_server::{FakeServer, Mode, PRODUCT, days};
+use jiff::Timestamp;
 use tracing_subscriber::fmt::MakeWriter;
 
 const KEY: &str = "BRN-79YN-44XQ-W025-377Z";
@@ -55,14 +55,14 @@ fn a_refused_check_is_an_event_of_its_module_without_the_key() {
         .with_max_level(tracing::Level::TRACE)
         .finish();
     tracing::subscriber::with_default(subscriber, || {
-        let clock = Arc::new(ManualClock::new(DateTime::from_timestamp(1_800_000_000, 0).unwrap()));
+        let clock = Arc::new(ManualClock::new(Timestamp::from_second(1_800_000_000).unwrap()));
         let server = FakeServer::new(clock.clone());
         let config = Config::new(PRODUCT, FakeServer::trusted_keys(), "2.0.0");
         let client =
             Client::new(config, Box::new(MemoryStore::default()), Box::new(server.clone()), Box::new(clock.clone()));
         assert!(client.activate(KEY).unwrap().is_licensed());
         server.set_mode(Mode::Refuse("licence_revoked", 403));
-        clock.set(clock.now() + TimeDelta::days(1));
+        clock.set(clock.now() + days(1));
         client.check().unwrap();
     });
     let text = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();

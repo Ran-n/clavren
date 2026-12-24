@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:11.545654
-//+ Revised: 	2026/11/23 10:48:12.891210
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:11.545654
++ Revised: 	2026/12/24 12:05:05.635707
+*/
 
 //! What the application is told about its licence, about sending a licence application, and
 //! about starting a purchase. It
@@ -11,14 +11,14 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     /// The licence is valid. `offline_until` is when the cached token runs out without a check;
     /// an application may warn when it is under 5 days away. `test` is a test licence (for trying
     /// the application, not a sale): an application may say so, or limit what it does.
-    Licensed { licence_expires_at: Option<DateTime<Utc>>, offline_until: DateTime<Utc>, test: bool },
+    Licensed { licence_expires_at: Option<Timestamp>, offline_until: Timestamp, test: bool },
     /// No licence on this computer yet: ask for a key.
     NeedsActivation,
     /// The key is malformed, unknown, or for another product: ask again.
@@ -28,7 +28,7 @@ pub enum Outcome {
     /// The licence was revoked, or this computer was reset: lock, show the support contact.
     Revoked,
     /// The licence has expired (at `at`, when known): lock, show the support contact.
-    Expired { at: Option<DateTime<Utc>> },
+    Expired { at: Option<Timestamp> },
     /// The product was withdrawn: lock.
     ProductUnavailable,
     /// The cached token ran out (the product's offline days without a check) or the clock was set

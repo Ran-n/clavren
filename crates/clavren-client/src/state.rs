@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:11.617928
-//+ Revised: 	2026/11/23 10:48:15.153904
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:11.617928
++ Revised: 	2026/12/24 12:05:07.526157
+*/
 
 //! What the client keeps between runs: the device key, the activation, the cached token, the
 //! latest and the previous time the system clock showed and how far it was set back in all since
@@ -12,7 +12,7 @@
 //! and a purchase it started (its secret while it waits, then its keys until the application
 //! reads them). All of it is stored protected (see [`crate::store`]).
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroize;
@@ -24,10 +24,10 @@ pub struct State {
     pub activation: Option<Uuid>,
     pub token: Option<String>,
     /// The latest time the system clock showed (system-clock time, so a wrong clock still works).
-    pub latest_seen: Option<DateTime<Utc>>,
+    pub latest_seen: Option<Timestamp>,
     /// The previous time the system clock showed, to add up how far it is set back.
     #[serde(default)]
-    pub last_seen: Option<DateTime<Utc>>,
+    pub last_seen: Option<Timestamp>,
     /// How far the system clock was set back in all since the last successful check, in seconds:
     /// many small steps back count like one big one.
     #[serde(default)]
@@ -37,7 +37,7 @@ pub struct State {
     /// check doesn't stretch the token past its offline days.
     #[serde(default)]
     pub clock_offset_seconds: i64,
-    pub last_check: Option<DateTime<Utc>>,
+    pub last_check: Option<Timestamp>,
     /// A definitive answer from the server, kept until a new activation succeeds.
     pub refusal: Option<Refusal>,
     /// A licence application sent from this computer, until its key is activated or the
@@ -59,8 +59,8 @@ pub struct Purchase {
     pub id: Uuid,
     /// Asks how it went.
     pub secret: String,
-    pub started_at: DateTime<Utc>,
-    pub last_check: Option<DateTime<Utc>>,
+    pub started_at: Timestamp,
+    pub last_check: Option<Timestamp>,
 }
 
 /// Never prints the secret.
@@ -81,7 +81,7 @@ impl std::fmt::Debug for Purchase {
 #[serde(rename_all = "snake_case", tag = "status")]
 pub enum Application {
     /// Waiting for the administrator: the secret asks how it went.
-    Pending { id: Uuid, secret: String, last_check: Option<DateTime<Utc>> },
+    Pending { id: Uuid, secret: String, last_check: Option<Timestamp> },
     /// Turned down (or withdrawn), with the administrator's reason when there is one.
     Rejected { reason: Option<String> },
 }
@@ -105,25 +105,28 @@ impl std::fmt::Debug for Application {
 #[serde(rename_all = "snake_case")]
 pub enum Refusal {
     Revoked,
-    Expired { at: Option<DateTime<Utc>> },
+    Expired {
+        #[serde(default, deserialize_with = "clavren_protocol::time::read_optional")]
+        at: Option<Timestamp>,
+    },
     ProductUnavailable,
 }
 
 impl State {
-    pub fn saw(&mut self, time: DateTime<Utc>) {
+    pub fn saw(&mut self, time: Timestamp) {
         self.rewound_seconds = self.rewound_seconds.saturating_add(self.step_back(time));
         self.last_seen = Some(time);
         self.latest_seen = Some(self.latest_seen.map_or(time, |latest| latest.max(time)));
     }
 
     /// How far the clock was set back in all, counting `now`.
-    pub fn rewound_by(&self, now: DateTime<Utc>) -> i64 {
+    pub fn rewound_by(&self, now: Timestamp) -> i64 {
         self.rewound_seconds.saturating_add(self.step_back(now))
     }
 
     /// The seconds `time` is behind the previous time seen (0 when it isn't).
-    fn step_back(&self, time: DateTime<Utc>) -> i64 {
-        self.last_seen.map_or(0, |last| last.timestamp().saturating_sub(time.timestamp()).max(0))
+    fn step_back(&self, time: Timestamp) -> i64 {
+        self.last_seen.map_or(0, |last| last.as_second().saturating_sub(time.as_second()).max(0))
     }
 }
 

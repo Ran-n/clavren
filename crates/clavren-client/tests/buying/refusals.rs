@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 10:48:18.703193
-//+ Revised: 	2026/11/23 10:48:18.703193
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 10:48:18.703193
++ Revised: 	2026/12/24 12:05:12.760172
+*/
 
 //! Purchases that are refused, not started, or left as they were, and paid keys that can't be
 //! activated.
@@ -61,7 +61,7 @@ fn a_purchase_replaces_a_revoked_licence() {
     let client = computer.start();
     assert!(client.activate("BRN-79YN-44XQ-W025-377Z").unwrap().is_licensed());
     computer.server.set_mode(Mode::Refuse("licence_revoked", 403));
-    computer.advance(TimeDelta::days(1));
+    computer.advance(days(1));
     assert_eq!(client.check().unwrap(), Outcome::Revoked);
     computer.server.set_mode(Mode::Normal);
     assert!(matches!(client.buy(1).unwrap(), Bought::Started { .. }));
@@ -134,7 +134,7 @@ fn a_key_typed_while_waiting_stays_and_the_paid_keys_are_still_collected() {
     assert!(client.check().unwrap().is_licensed(), "waiting never shows on a licensed computer");
     assert_eq!(client.time_until_due(), Duration::from_secs(15 * 60), "with a licence check each, so not every minute");
     computer.sell(Sale::Paid(2));
-    computer.advance(TimeDelta::minutes(15));
+    computer.advance(SignedDuration::from_mins(15));
     assert!(client.check().unwrap().is_licensed());
     assert_eq!(computer.server.activated_keys.lock().unwrap().len(), 1, "the paid key wasn't activated too");
     assert_eq!(client.time_until_due(), Duration::from_secs(24 * 3600), "only the licence is left to check");
@@ -154,7 +154,7 @@ fn a_purchase_that_ends_or_fails_never_touches_a_licence_typed_meanwhile() {
         if let Some(scripted) = scripted {
             computer.server.script("/purchases/status", scripted);
         }
-        computer.advance(TimeDelta::days(1));
+        computer.advance(days(1));
         assert!(client.check().unwrap().is_licensed(), "{sale:?}");
         assert!(!client.needs_check(), "{sale:?}: a failing question waits its interval too");
     }
@@ -167,7 +167,7 @@ fn keys_nobody_read_yet_survive_the_next_purchase() {
     computer.sell(Sale::Paid(1));
     assert!(client.check().unwrap().is_licensed());
     computer.server.set_mode(Mode::Refuse("licence_revoked", 403));
-    computer.advance(TimeDelta::days(1));
+    computer.advance(days(1));
     assert_eq!(client.check().unwrap(), Outcome::Revoked);
     computer.server.set_mode(Mode::Normal);
     assert!(matches!(client.buy(1).unwrap(), Bought::Started { .. }));

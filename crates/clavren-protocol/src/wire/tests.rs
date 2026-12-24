@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:36:31.986016
-//+ Revised: 	2026/11/23 10:48:16.305122
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:36:31.986016
++ Revised: 	2026/12/24 12:05:21.220120
+*/
 
 use super::*;
 
@@ -43,7 +43,7 @@ fn a_purchase_request_defaults_to_one_key_by_card() {
 
 #[test]
 fn a_purchase_status_reads_back_as_written() {
-    let now = DateTime::parse_from_rfc3339("2026-11-23T10:00:00Z").unwrap().with_timezone(&Utc);
+    let now = "2026-11-23T10:00:00Z".parse::<Timestamp>().unwrap();
     let response = PurchaseStatusResponse {
         purchase: Uuid::nil(),
         product: None,
@@ -72,4 +72,44 @@ fn a_purchase_status_from_a_newer_server_reads_as_unknown() {
     ] {
         assert_eq!(serde_json::from_value::<PurchaseStatus>(serde_json::json!(text)).unwrap(), status, "{text}");
     }
+}
+
+/// Servers built with chrono write 0, 3, 6 or 9 fractional digits.
+#[test]
+fn answers_written_with_chrono_are_read() {
+    let base = "2026-11-23T10:00:00Z".parse::<Timestamp>().unwrap().as_second();
+    for (fraction, nanoseconds) in
+        [("", 0), (".120", 120_000_000), (".123450", 123_450_000), (".123456700", 123_456_700)]
+    {
+        let time = format!("2026-11-23T10:00:00{fraction}Z");
+        let answer: CheckResponse = serde_json::from_value(serde_json::json!({
+            "token": "t", "token_expires_at": time, "licence_expires_at": time, "server_time": time,
+        }))
+        .unwrap();
+        let at = Timestamp::new(base, nanoseconds).unwrap();
+        assert_eq!(
+            (answer.token_expires_at, answer.licence_expires_at, answer.server_time),
+            (at, Some(at), at),
+            "{time}"
+        );
+    }
+}
+
+#[test]
+fn times_are_written_in_utc_with_a_z() {
+    let at: Timestamp = "2026-11-23T11:00:00.5+01:00".parse().unwrap();
+    let error = ErrorResponse { error: "e".into(), message: "m".into(), server_time: Some(at) };
+    assert_eq!(serde_json::to_value(error).unwrap()["server_time"], "2026-11-23T10:00:00.5Z");
+}
+
+/// A licence "until 9999-12-31", from a server built with chrono, must not fail the whole answer.
+#[test]
+fn a_licence_end_past_the_calendar_is_read_as_its_last_time() {
+    let time = "2026-11-23T10:00:00Z";
+    let answer: ActivationResponse = serde_json::from_value(serde_json::json!({
+        "activation": Uuid::nil(), "token": "t", "token_expires_at": time,
+        "licence_expires_at": "9999-12-31T23:59:59Z", "server_time": time,
+    }))
+    .unwrap();
+    assert_eq!(answer.licence_expires_at, Some(Timestamp::MAX));
 }

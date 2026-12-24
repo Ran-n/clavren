@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 14:18:55.550022
-//+ Revised: 	2026/11/03 04:54:17.806225
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:18:55.550022
++ Revised: 	2026/12/24 12:05:19.714446
+*/
 
 //! Everything the Clavren server and its clients must agree on: wire types, error codes, the
 //! licence-key format and its normalization, the signed challenge message, and the activation
@@ -13,5 +13,6 @@ pub mod check;
 pub mod crockford;
 pub mod encoding;
 pub mod licence_key;
+pub mod time;
 pub mod token;
 pub mod wire;

@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 03:17:41.395079
-//+ Revised: 	2026/11/23 10:48:19.454169
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 03:17:41.395079
++ Revised: 	2026/12/24 12:05:22.573611
+*/
 
 //! `/api/v1/purchases`: starting a purchase, and asking with its secret how it went.
 //! Like the rest of `/api/v1`, every answer carries the server's time and nothing is cached.
@@ -23,6 +23,7 @@ use crate::http::client_ip::ClientIp;
 use crate::http::error::ApiError;
 use crate::http::extract::ApiJson;
 use crate::http::public::{limit, refused};
+use crate::wire_time::to_wire;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -46,7 +47,7 @@ async fn create(
             purchase: started.id,
             secret: started.secret,
             checkout_url: started.checkout_url,
-            server_time: now,
+            server_time: to_wire(now),
         };
         Ok((StatusCode::CREATED, Json(body)))
     };
@@ -70,10 +71,10 @@ async fn ask(
             status: wire_status(&purchase),
             quantity: u8::try_from(purchase.quantity).map_err(ApiError::internal)?,
             unit_price: purchase.unit_price().to_wire(),
-            created_at: purchase.created_at,
-            paid_at: purchase.paid_at,
+            created_at: to_wire(purchase.created_at),
+            paid_at: purchase.paid_at.map(to_wire),
             keys: found.keys,
-            server_time: now,
+            server_time: to_wire(now),
         }))
     };
     answer.await.map_err(|error| refused(error, "purchase status", ip, now))
