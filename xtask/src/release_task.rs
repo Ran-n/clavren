@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:54.487902
-//+ Revised: 	2026/11/22 00:10:54.487902
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:54.487902
++ Revised: 	2026/12/24 21:16:09.918975
+*/
 
 //! `cargo xtask release` and `cargo xtask release-notes <version>`: gathers what the release steps
 //! in `xtask::release` need from git, the machine and the build, and runs them in order.
@@ -60,7 +60,8 @@ fn found(root: &Path) -> Result<preflight::Found, String> {
         changelog_version: notes::top_version(&read_text(&root.join("CHANGELOG.md"))?).map(str::to_string),
         head: git::text(root, &["rev-parse", "HEAD"])?,
         tag_commit: git::tag_commit(root, &format!("v{VERSION}")),
-        zigbuild: runs(Command::new(process::cargo()).args(["zigbuild", "--version"])),
+        // `--help`, because 0.24 refuses `--version` after the subcommand
+        zigbuild: runs(Command::new(process::cargo()).args(["zigbuild", "--help"])),
         zig: zig_found(),
     })
 }
