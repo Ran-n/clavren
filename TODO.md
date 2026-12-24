@@ -1,8 +1,8 @@
-[//]: # ( ---------------------------------------------------------------------- )
-[//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
-[//]: # (+ Created: 	2026/11/03 16:07:10.331288 )
-[//]: # (+ Revised: 	2026/11/23 10:48:12.525348 )
-[//]: # ( ---------------------------------------------------------------------- )
+<!--
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 16:07:10.331288
++ Revised: 	2026/12/24 16:35:03.207867
+-->
 
 # TODO
 
@@ -12,13 +12,13 @@ says otherwise. Ideas not planned yet live in `BACKLOG.md`.
 
 | To do | Backlog |
 |:-----:|:-------:|
-| **0** | **3** |
+| **1** | **3** |
 
-Next item number: 56
+Next item number: 57
 
 ## Index
 
-(none yet)
+- [56. List every product on a public front page](#56-list-every-product-on-a-public-front-page)
 
 ## Adding an item
 
@@ -83,3 +83,46 @@ Next item number: 56
 ```
 
 ---
+
+## 56. List every product on a public front page
+
+**Why:** someone who wants a key has to know the address of the app's own key page
+(`/apply?product=<code>`). The address people would type, `clavren.breren.com/`, opens the administrator's sign-in.
+The owner wants a place where a visitor sees every app that needs a key and picks one (decided 2026-12-24).
+**Goal:** `/` lists the products, each with its logo, name, one line and price; picking one opens its key page, which
+carries the same logo. Coming from an app or from breren.com still goes straight to that app's key page.
+
+### Behaviour
+- `/` is public. It lists the active products that take applications or sell online, by name. None: "No app takes
+  key requests right now."
+- Each entry shows the logo, name, description and price ("€19.99 per key"; no price is shown when none is set) and
+  leads to `/apply?product=<code>`.
+- The key page shows the logo and a link to the app's page on breren.com. It stays small: **screenshots and long
+  texts live only on breren.com**, so nothing is written twice.
+- English, Galician and Spanish, `?lang=` and light/dark, as the other public pages.
+- The dashboard moves under `/admin`; its old addresses (`/licences`, `/products`…) redirect there.
+
+### Out of scope
+- A cart, accounts for buyers, and the payment provider (`BACKLOG.md` B1).
+
+### Implementation
+1. `docs/spec.md` §1 says shops listing every product are out of scope: change it, and §2 and §8, first.
+2. `migrations/`: `products` gains `logo_svg` and `website_url` (both nullable), edited on the Products page. Serve a
+   logo from its own address with a strict `Content-Security-Policy` and show it only through `<img>`, because an SVG
+   can carry scripts.
+3. `crates/clavren-server/src/applications/public_routes.rs`: a public list of those products; add the two fields
+   and the price to the single-product answer.
+4. `crates/clavren-server/src/dashboard.rs`: serve `apply.html` for `/` and the dashboard under `/admin`.
+5. `web/admin/src/apply/`: the front page, and the logo and link on `KeyPage.tsx`; texts in every `locales/` file.
+
+### Tests
+- Server: only active, open or selling products are listed; an inactive one never is; a logo with a script is
+  served so it can't run; old dashboard addresses redirect.
+- `web/admin/e2e/`: list, empty list, picking a product, three languages, and baselines in light/dark, desktop/phone.
+
+### Docs
+- `docs/api.md`, `docs/client-integration.md`. Changelog: "A public front page lists the apps that need a key".
+
+### Done when
+- [ ] A visitor at `/` reaches any app's key page in one click, and no screenshot or long text is kept in Clavren.
+- [ ] The dashboard works under `/admin`, and its old addresses still lead there.
