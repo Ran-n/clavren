@@ -1,14 +1,15 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:11.926414
-//+ Revised: 	2026/11/14 18:09:54.724971
+//+ Revised: 	2026/11/23 11:54:54.796473
 // -----------------------------------------------------------------------------
 
 //! A licence server in memory: answers the public API as Clavren does, with tokens signed by a
-//! test key, and can be told to refuse, fail or go offline. It takes licence applications too,
-//! and answers how one went as the test decides.
+//! test key, and can be told to refuse, fail or go offline. It takes licence applications and
+//! purchases too, and answers how one went as the test decides.
 
 mod applications;
+mod purchases;
 mod scripted;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,6 +25,8 @@ use ed25519_dalek::{Signature, SigningKey, VerifyingKey};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+#[allow(unused_imports)] // only the buying tests buy
+pub use purchases::{PURCHASE, PURCHASED_KEYS, Sale, purchase_secret};
 #[allow(unused_imports)] // not every test binary scripts an answer
 pub use scripted::Scripted;
 
@@ -72,10 +75,14 @@ pub struct FakeServer {
     /// Added to the unsigned `server_time` of every answer (something in between changing it).
     pub server_time_shift: Mutex<chrono::Duration>,
     pub decision: Mutex<Decision>,
+    /// How the purchase went, as the server will say.
+    pub sale: Mutex<Sale>,
     /// What the paths ending in a suffix answer instead of the usual: see [`Self::script`].
     scripted: Mutex<Vec<(&'static str, Scripted)>>,
     /// The applications sent: their bodies.
     pub applications: Mutex<Vec<Value>>,
+    /// The purchases started: their bodies.
+    pub purchases: Mutex<Vec<Value>>,
     /// The keys activated, in order.
     pub activated_keys: Mutex<Vec<String>>,
     signing: SigningKey,
@@ -93,8 +100,10 @@ impl FakeServer {
             test_licence: Mutex::new(false),
             server_time_shift: Mutex::new(chrono::Duration::zero()),
             decision: Mutex::new(Decision::Pending),
+            sale: Mutex::new(Sale::Pending),
             scripted: Mutex::new(Vec::new()),
             applications: Mutex::new(Vec::new()),
+            purchases: Mutex::new(Vec::new()),
             activated_keys: Mutex::new(Vec::new()),
             signing: SigningKey::from_bytes(&[42; 32]),
             device: Mutex::new(None),
@@ -182,6 +191,9 @@ impl Transport for FakeServer {
         if path == "/api/v1/applications/status" {
             assert_eq!(body["secret"], application_secret());
             return Ok(self.application_status(now));
+        }
+        if let Some(answer) = self.purchase_answer(path, body, now) {
+            return Ok(answer);
         }
         if path == "/api/v1/activations" {
             assert_eq!(body["product"], PRODUCT);

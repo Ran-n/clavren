@@ -13,8 +13,9 @@ chrono = { version = "0.4.45", default-features = false, features = ["serde", "s
 clavren-protocol = { path = "../clavren-protocol" }
 ed25519-dalek = "3.0.0"
 getrandom = "0.4.3"
-# a library logs through the facade; the application picks the logger
-log = { version = "0.4.28", features = ["std"] }
+# a library emits events; the application picks the subscriber, and with `log` an application
+# that only has a `log` logger still receives them
+tracing = { version = "0.1.44", default-features = false, features = ["std", "log"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
@@ -35,3 +36,6 @@ clavren-server = { path = "../clavren-server" }
 sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "migrate", "macros"] }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt", "macros", "sync", "time"] }
+# the two ways an application receives the library's events (tests/events_*.rs)
+log = { version = "0.4.28", features = ["std"] }
+tracing-subscriber = { version = "0.3.23", features = ["fmt"] }

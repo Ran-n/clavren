@@ -1,10 +1,12 @@
-[//]: # ( ---------------------------------------------------------------------- )
-[//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
-[//]: # (+ Created: 	2026/11/02 14:18:55.213599 )
-[//]: # (+ Revised: 	2026/11/15 13:33:23.722357 )
-[//]: # ( ---------------------------------------------------------------------- )
+<!--
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:18:55.213599
++ Revised: 	2026/12/24 11:26:09.665208
+-->
 
 # Development
+
+[README](../README.md) · [Spec](spec.md) · [API](api.md) · [Client integration](client-integration.md) · [Deployment](deployment.md) · [Backup and recovery](backup-and-recovery.md) · **Development** · [Design decisions](design-decisions.md)
 
 How to build, check and work on Clavren. What it must do is in [spec.md](spec.md); why it is
 built this way is in [design-decisions.md](design-decisions.md).
@@ -18,6 +20,14 @@ built this way is in [design-decisions.md](design-decisions.md).
 - [Node.js](https://nodejs.org/) 22 or newer, for the admin dashboard.
 - [PostgreSQL](https://www.postgresql.org/) 17, for running the server and the integration tests.
 
+The same repository is on two forges; clone from either, over HTTPS (no account needed) or
+SSH (with your key added to that forge):
+
+```sh
+git clone https://github.com/Ran-n/clavren.git    # or git@github.com:Ran-n/clavren.git
+git clone https://gitlab.com/Ran-n/clavren.git    # or git@gitlab.com:Ran-n/clavren.git
+```
+
 ## Layout
 
 | Path | What it holds |
@@ -25,8 +35,9 @@ built this way is in [design-decisions.md](design-decisions.md).
 | `crates/clavren-protocol/` | Everything server and clients must agree on: wire types, error codes, key format, challenge message, token claims |
 | `crates/clavren-server/` | The service: public API, admin API, dashboard serving, background tasks, and the `clavren-admin` CLI |
 | `crates/clavren-client/` | The library Breren applications use to activate, check and renew a licence |
-| `xtask/` | Repository tasks, run as `cargo xtask <task>`: `dev` (`cargo dev`) sets up and runs everything locally |
-| `web/admin/` | The admin dashboard (React, TypeScript, Vite) and the public licence application form (`apply.html`, `src/apply/`), both embedded in the server binary. `npm run dev` serves the form at `/apply` too |
+| `crates/clavren-sign/` | Signs release files in minisign's format and checks them against the release keys |
+| `xtask/` | Repository tasks, run as `cargo xtask <task>`: `dev` (`cargo dev`) sets up and runs everything locally; `release` builds the release bundle; `check-links` and `check-changelog` check the Markdown |
+| `web/admin/` | The admin dashboard (React, TypeScript, Vite) and the public licence application form (`src/apply/`), both embedded in the server binary. Their HTML entry pages are in `pages/` (`index.html`, `apply.html`), apart from the project's own files, and build to the top of `dist/`. `npm run dev` serves the form at `/apply` too |
 | `docs/` | Specification, design decisions and the guides |
 
 Inside each crate, folders are named after the domain (`licences/`, `products/`,
@@ -43,13 +54,29 @@ cargo test
 .\scripts\coverage.ps1   # the full suite under coverage, with the line gate
 ```
 
-**On every push** the same checks run on GitHub (`.github/workflows/checks.yml`) and GitLab
-(`.gitlab-ci.yml`). Codeberg runs none: its hosted runners stop every job after 10 minutes, less
-than the build and tests take, and are meant for free/libre-licensed projects. Both run
-`scripts/ci-setup.sh` (Node.js 22 and the PostgreSQL 17 client on Debian or Ubuntu) and then
-`scripts/ci.sh`: the dashboard's `npm ci`, type check and build, then `cargo fmt --check`, clippy
-and `cargo test --workspace` against a PostgreSQL 17 service. The end-to-end tests and the coverage
+The gate is 97% of lines (`$MinLines`). Branch coverage would be reported beside it, but
+`cargo llvm-cov --branch` is unstable and needs a nightly compiler, while the repository pins
+stable 1.99: the script says "branch coverage needs a nightly toolchain" and gates on lines only.
+On a nightly toolchain it measures branches too; the first figure, rounded down, becomes
+`$MinBranches`.
+
+The maintainer's PC runs `scripts/ci.sh` before every push to `main`. GitHub runs it for pull requests
+(`.github/workflows/checks.yml`), not on every push; start it by hand for a change only
+Linux can check: `gh workflow run checks.yml --ref <branch>`. GitLab runs nothing. GitHub runs
+`scripts/ci-setup.sh` (Node.js 22, the PostgreSQL 17 client and cargo-audit on Debian or Ubuntu) and then
+`scripts/ci.sh`: the dashboard's `npm ci`, type check and build, then `cargo fmt --check`, the
+Markdown checks, `cargo audit`, clippy and `cargo test --workspace` against a PostgreSQL 17 service. The end-to-end tests and the coverage
 gate stay local: run them before a release.
+
+**Before pushing**, run the same checks locally with `bash scripts/ci.sh`. It needs
+`DATABASE_URL` pointing at a PostgreSQL 17 server where that user may create databases (the
+tests create and drop their own). Git Bash on Windows runs it too, with PostgreSQL 17 installed
+from postgresql.org: the script puts `C:\Program Files\PostgreSQL\17\bin` first on `PATH` and
+stops when `pg_dump` is not version 17. `scripts/ci-setup.sh` is only for the Debian/Ubuntu CI
+runners and is not needed locally. On Windows the update script tests (`tests/update_scripts/`)
+pass without running; GitHub runs them for pull requests and releases. It also needs
+`cargo install cargo-audit --locked`. Use a scratch database server or
+role for this, not the one that holds data you keep.
 
 ## Tests
 
@@ -67,7 +94,7 @@ has a file of its own beside it. It is still one test binary, named after the fo
 | File | What it covers |
 |------|----------------|
 | `src/**` (`#[cfg(test)]`) | Unit and property tests next to the code: configuration, master key file, key derivation (with golden values cross-checked with `b3sum`), encryption, passwords, TOTP, recovery codes, cookies, CSRF tokens, client addresses, the rate limiter, error shapes |
-| `tests/migrations/` | Migrations apply, undo and apply again; re-running keeps data |
+| `tests/migrations/` | Migrations apply, undo and apply again; re-running keeps data; undoing single migrations keeps what was there; and `stepping.rs` walks every migration in `migrations/` up and back down one at a time with a row in every table, failing when one loses or changes data it doesn't list in `EXPECTED_LOSSES` (a migration added later is walked without touching the test) |
 | `tests/schema/` | The rules the database enforces itself, and the pinned column list of every table |
 | `tests/startup.rs` | Startup against a real database: master key created or reused or refused, errors, clean shutdown, no secrets in logs |
 | `tests/health.rs` | The health endpoints, request IDs, and what request logs contain |
@@ -85,11 +112,15 @@ has a file of its own beside it. It is still one test binary, named after the fo
 | `tests/test_licences/` | Test licences: one with every new product, issued, listed and exported as such, on several computers, the `test` token claim, ending one computer or all, revoking, left out of the Overview |
 | `tests/checks/` | Challenges and checks: signed tokens, the device signature, replayed and expired challenges, reset, revoked and deleted licences and products, per-activation limits |
 | `tests/applications/` | Licence applications from both sides: what the form offers, sending one, asking how it went with the secret, approving (which issues the licence whose key the applicant collects) and rejecting with a reason |
+| `tests/purchases/` | Keys sold online, with a stand-in payment provider: a paid purchase issues its keys to the buyer as a customer (the same one for the same email), once however often it is reported, for a product made inactive meanwhile, and none for one deleted; ending, the audit without an admin, which products may sell, and checkouts ended after 48 hours |
 | `tests/application_rules/` | The rules around applications: the rate limits, the web form's human check (passing, failing, unable to run), bulk decisions, the list's filters, history, what deleting a customer or a product takes with it |
 | `tests/admin_console/` | Activations list and revoke, the overview and its backup warning, the audit log, backups, preferences |
 | `tests/dashboard.rs` | The embedded dashboard: its files, every page path, cache and security headers, API paths that stay JSON errors |
 | `tests/updates/` | Updates: what the scripts' files say (newer only, failed checks, unreadable files), Check now, the install request and its refusals, audit and rollback, session and CSRF |
 | `tests/backup_restore.rs` | A `pg_dump` archive restores into an empty database and everything still works with the same master key; the deploy scripts parse |
+| `tests/golden/` | Formats that outlive a version, against checked-in files: the licences CSV byte for byte, and every kept `backup-vN.dump` restoring with the restore script's flags and migrating to today's schema (a fresh dump must list the same objects as the newest one). After a deliberate change: `CLAVREN_UPDATE_GOLDEN=1 cargo test --test golden`, keeping the old dump as the next `backup-vN.dump` |
+| `tests/update_scripts/` | The real `deploy/clavren-update-check.sh` and `clavren-update.sh` against a fake forge on 127.0.0.1, with releases signed by `clavren-sign`: signed, unsigned and tampered releases, GitHub or GitLab down, redirects, size and time limits, and the saved answers of both forges in `tests/golden/releases/`. They need bash, curl, jq, OpenSSL 3, b3sum and flock, so on Windows they say so and pass without running; CI runs them |
+| `tests/live_turnstile.rs` | Only with `cargo test -p clavren-server --features live`: the human check against Cloudflare's real Turnstile service, with its published always-pass and always-fail test keys. Offline it says "skipped: offline". Never run by `scripts/ci.sh` or the coverage gate |
 | `crates/clavren-client/tests/offline_and_online/` | The client against a fake server: offline days, refusals, clock rollback, the background checker |
 | `crates/clavren-client/tests/applying/` | Applying from the application against a fake server: sending, waiting across restarts, the approved key activated by itself, a rejection with its reason, every refusal |
 | `crates/clavren-client/tests/against_server/` | The client against the real server over HTTP: activate, check, reset, a second computer, revoke, a deleted licence or product |
@@ -191,15 +222,21 @@ the dashboard first. Without it the server still builds, and its pages say how t
 dashboard.
 
 **End-to-end tests** (`web/admin/e2e`, Playwright, headless Chromium; nothing touches the real
-mouse or keyboard). `npm run e2e` builds the dashboard, then starts two servers from
+mouse or keyboard). `CLAVREN_SHOW_TEST_WINDOW=1 npm run e2e` shows the browser, to watch a
+failing test; any other value, or none, keeps it hidden. `npm run e2e` builds the dashboard, then starts two servers from
 `crates/clavren-server/examples/e2e_server.rs` on ports 8091 and 8092, each with its own fresh
 database in the local cluster (`.\scripts\local-db.ps1` must be running) and a clock frozen at
 2027-03-01 09:30 UTC; the `flows` one also has a second admin (`--other-admin`), for the tests
-where another admin signs in in another tab. The `flows` project signs in, issues, copies, reveals, exports, edits in
+where another admin signs in in another tab, and sells keys through a stand-in payment provider
+(`--fake-payments`) whose checkout page is the purchase's own return page, so no network is
+needed; the `rendered` one has no provider, so its screenshots show selling as not set up. The `flows` project signs in, issues, copies, reveals, exports, edits in
 place, resets, revokes, deletes, works in bulk, and checks every result through the API. The `rendered`
 project compares every page, light and dark, at desktop and phone width, with the reviewed
 baselines in `web/admin/e2e/baselines`, and checks that no page scrolls sideways and that disabled
-actions are dimmed. After a deliberate visual change, run
+actions are dimmed. Before every capture a guard (`e2e/personalGuard.ts`) fails the test when the
+page's text shows the machine's account name or home folder, read at run time and never written
+in the repository (names shorter than 3 letters and `runner`, `root` and `user` are not checked:
+they are CI defaults or ordinary words). After a deliberate visual change, run
 `npm run e2e -- --project=rendered --update-snapshots`, look at every changed image, and commit
 the ones that are right.
 
@@ -207,30 +244,84 @@ the ones that are right.
 
 The release is one bundle for the Raspberry Pi, `clavren-X.Y.Z-aarch64-linux.tar.gz`, cross-compiled
 from Windows with [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) (no Docker).
-Before building it, run the end-to-end tests, the coverage gate and the dependency audits:
-`cargo audit` (advisories that can't affect Clavren are listed with the reason in
-`.cargo/audit.toml`) and `npm audit` in `web/admin`. The version in `web/admin/package.json`
+Before building it, run the end-to-end tests, the coverage gate and `npm audit` in
+`web/admin`; `scripts/ci.sh` already ran `cargo audit` (advisories that can't affect Clavren are listed with the reason in
+`.cargo/audit.toml`). The version in `web/admin/package.json`
 follows the workspace version; `tests/dashboard.rs` fails when they differ.
 
-1. Build the dashboard: `npm run build` in `web/admin` (the binary embeds `web/admin/dist`).
-2. Once: `cargo install cargo-zigbuild --locked` and `python -m pip install --user ziglang`.
+1. Once: `cargo install cargo-zigbuild --locked` and `python -m pip install --user ziglang`.
    cargo-zigbuild doesn't find that zig by itself: set `CARGO_ZIGBUILD_ZIG_PATH` to
    `<site-packages>/ziglang/zig.exe`.
-3. Build against glibc 2.31, so it runs on Raspberry Pi OS Bookworm and newer:
+2. Commit the release (version bumped, changelog section written) and tag it `vX.Y.Z`.
+   Pushing the tag runs only the tests Windows skips (the update scripts, the master key file's
+   permissions) on GitHub, then drafts the release there (`release.yml`),
+   with the tag's changelog section (`cargo xtask release-notes X.Y.Z`) as the notes. GitLab
+   runs no pipeline: its release is made by hand in step 4.
+3. Run `cargo xtask release`. It refuses to start, naming every reason, when the work tree has
+   uncommitted changes, when the workspace, `web/admin/package.json` and the top `CHANGELOG.md`
+   versions differ, when the tag `vX.Y.Z` isn't on `HEAD`, or when cargo-zigbuild or zig is
+   missing. Then it:
+   - builds the dashboard from a clean `npm ci` (the binary embeds `web/admin/dist`);
+   - cross-builds `clavren` and `clavren-admin` for `aarch64-unknown-linux-gnu.2.31` (glibc
+     2.31, so they run on Raspberry Pi OS Bookworm and newer), with the home `.cargo` and
+     `.rustup` folders and the repository remapped out of the binaries (panic messages name the
+     source file of every dependency, which would publish the home folder, and with it the
+     account name);
+   - fails if either binary still names the home folder or has the account name as a path
+     component;
+   - packs `target/dist/clavren-X.Y.Z-aarch64-linux.tar.gz`: one folder
+     `clavren-X.Y.Z-aarch64-linux/` with `bin/`, `deploy/`, `docs/`, `LICENSE`, `README.md` and
+     `CHANGELOG.md` taken from the commit (never the work tree), binaries and `deploy/*.sh` mode
+     755 and the rest 644, owner and group 0, LF endings in the scripts, units and examples, and
+     the commit's date on every member;
+   - writes the `.b3` next to it naming the bare file (the dashboard's updater refuses any other
+     form), and signs it when `CLAVREN_RELEASE_KEY` names the key (step 4).
+4. Sign the bundle, from Git Bash (PowerShell 5.1 re-encodes a pipe), with the release key
+   decrypted straight into the pipe, never to disk. Either in the same run, which also checks
+   the signature against the built-in keys:
 
    ```sh
-   cargo zigbuild --release --target aarch64-unknown-linux-gnu.2.31 --bin clavren --bin clavren-admin
+   gpg --batch -q --pinentry-mode error -d ~/.release-keys/clavren-release-signing.key.gpg | CLAVREN_RELEASE_KEY=- cargo xtask release
    ```
 
-4. In `target/dist/`, put together `bin/clavren` and `bin/clavren-admin` (from
-   `target/aarch64-unknown-linux-gnu/release/`), `deploy/*`, `docs/`, `LICENSE`, `README.md` and
-   `CHANGELOG.md`. Binaries and `deploy/*.sh` are mode 755, everything else 644, and the `.sh`
-   files must have LF line endings. Archive it as `clavren-X.Y.Z-aarch64-linux.tar.gz` (one
-   folder `clavren-X.Y.Z-aarch64-linux/` inside) with a BLAKE3 checksum next to it, made from
-   the archive's own folder so the line names the bare file (`b3sum clavren-X.Y.Z-aarch64-linux.tar.gz > clavren-X.Y.Z-aarch64-linux.tar.gz.b3`):
-   the dashboard's updater refuses any other name.
+   or afterwards, from the tag's checkout (`clavren-sign` refuses a file of another version):
+
+   ```sh
+   gpg --batch -q --pinentry-mode error -d ~/.release-keys/clavren-release-signing.key.gpg | cargo run -q -p clavren-sign -- sign - target/dist/clavren-X.Y.Z-aarch64-linux.tar.gz
+   cargo run -q -p clavren-sign -- verify target/dist/clavren-X.Y.Z-aarch64-linux.tar.gz
+   ```
+
+   A maintainer with the key in KeePassXC pipes it the same way:
+   `keepassxc-cli show -s -a Password <database> "Clavren release signing key" | cargo run -q -p clavren-sign -- sign - …`.
+   Attach the bundle, its `.b3` and its `.minisig` to the draft on GitHub and publish it, then
+   make GitLab's with the same notes and files
+   (`glab release create vX.Y.Z --name "Clavren X.Y.Z" --notes-file <notes> <files>`): servers
+   only offer a release whose three files are there and whose signature verifies.
+
+A release carries three files, the same on every forge:
+
+| File | What it is | How to check it |
+|------|------------|-----------------|
+| `clavren-X.Y.Z-aarch64-linux.tar.gz` | The bundle: both binaries, `deploy/` (the installer and its units), `docs/`, `LICENSE`, `README.md`, `CHANGELOG.md` | The two files below |
+| `clavren-X.Y.Z-aarch64-linux.tar.gz.b3` | Its BLAKE3 checksum, naming the bare file | `b3sum --check clavren-X.Y.Z-aarch64-linux.tar.gz.b3` |
+| `clavren-X.Y.Z-aarch64-linux.tar.gz.minisig` | Its minisign signature by a release key, whose trusted comment names the version, the file and its BLAKE3 hash | `minisign -Vm clavren-X.Y.Z-aarch64-linux.tar.gz -P <key>`, with each key of [Release keys](#release-keys) |
 
 How it is installed from there is in [deployment.md](deployment.md).
+
+### Release keys
+
+`clavren-sign keys` prints the two public keys every installed Clavren trusts (they are in
+`crates/clavren-sign/src/keys.rs`, `deploy/clavren-release-verify.sh` and the README, and a test
+keeps the three equal). The first signs every release; its secret is kept encrypted to the
+maintainer's GPG key in `~/.release-keys/clavren-release-signing.key.gpg`, with a copy in their
+password manager. The second is a backup whose secret is only in the password manager. Neither
+secret ever goes in the repository, CI or a forge.
+
+If the signing key is lost or stolen, sign the next release with the backup (pipe it in the same
+way), and in that same release replace the two keys with the backup and a newly made one
+(`clavren-sign keygen <file>`, then encrypt it as above). Ship it at once: until servers install
+it, a stolen key can still sign for them. Losing both keys means every server has to be upgraded
+by hand.
 
 ## Backlog
 
@@ -242,11 +333,13 @@ it, as light items written up in full only when promoted.
 
 - Every `.rs` and `.md` file starts with the author header, maintained with the `metadata` tool
   (`metadata -c` on a new file, `metadata -m` after each edit).
+- Dashboard components (`web/admin/src`) are measured against about 60 lines of JSX and logic together, hooks and helpers against the usual 20, because splitting markup below that hurts reading.
 - No source file over about 200 lines and no function over about 20 lines without a strong
   reason. A file that grows past it is split by what changes together: a module's unit tests go
   to `tests.rs` beside it (`foo/tests.rs` for `foo.rs`), an integration test file becomes a
   folder (above), a stylesheet a file per component under `web/admin/src/shared/styles/`. The
   strong reason exists for `deploy/install.sh` and `deploy/clavren-update.sh`: each must work as
   the one file that is copied and run (see `design-decisions.md`).
-- Logging goes through `tracing`, one target per module; secrets are never logged.
+- Logging goes through `tracing`, one target per module, in the server, `clavren-admin` (to standard
+  error, as its standard output is the conversation) and the client library; secrets are never logged.
 - Every change comes with tests of every applicable kind (see the spec, section 15).

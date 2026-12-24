@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:12.712018
-//+ Revised: 	2026/11/14 22:41:06.747737
+//+ Revised: 	2026/11/22 00:10:41.060665
 // -----------------------------------------------------------------------------
 
 //! The daily check: the application asks for a challenge, signs it with its device key, and gets a
@@ -17,6 +17,7 @@ use clavren_protocol::encoding;
 use clavren_protocol::wire::{CheckRequest, ErrorCode};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde_json::json;
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::RevocationReason;
@@ -24,7 +25,7 @@ use super::activate::MAX_TEXT;
 use super::check_repository::{self, CheckTarget};
 use super::repository;
 use super::tokens::{self, Subject};
-use crate::audit::{self, AuditEntry};
+use crate::audit::{self, AuditAction, AuditEntry};
 use crate::crypto::random::random_bytes;
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -69,51 +70,91 @@ pub async fn check(
     now: DateTime<Utc>,
 ) -> Result<Checked, ApiError> {
     let app_version = fields::required("app_version", &request.app_version, MAX_TEXT)?;
-    let invalid =
-        || ApiError::refused(ErrorCode::ChallengeInvalid, "the challenge is unknown, used, expired or wrongly signed");
-    let nonce_hash = check_repository::consume_challenge(&state.pool, request.challenge, activation_id, now)
-        .await?
-        .ok_or_else(invalid)?;
-    // Counted only once a challenge this activation asked for is used: made-up activation IDs
-    // never reach here, so they add no counters (the limiter keeps one per ID in memory).
-    state.public_limits.checks_per_activation.hit(&activation_id.to_string(), now).map_err(ApiError::rate_limited)?;
-    let nonce = encoding::decode_array::<NONCE_LENGTH>(&request.nonce).ok_or_else(invalid)?;
-    if blake3::hash(&nonce).as_bytes().as_slice() != nonce_hash.as_slice() {
-        return Err(invalid());
-    }
+    let nonce = consume_challenge_for(state, request, activation_id, now).await?;
     let mut transaction = state.pool.begin().await?;
-    let target = check_repository::check_target(&mut transaction, activation_id).await?.ok_or_else(invalid)?;
-    let device_public_key: [u8; 32] = target.device_public_key.as_slice().try_into().map_err(|_| invalid())?;
-    if !signature_matches(
-        &device_public_key,
-        &check_message(activation_id, request.challenge, &nonce),
-        &request.signature,
-    ) {
-        return Err(invalid());
-    }
+    let target =
+        check_repository::check_target(&mut transaction, activation_id).await?.ok_or_else(challenge_invalid)?;
+    let device_public_key = signed_device_key(&target, activation_id, request, &nonce)?;
     if let Err(refusal) = refuse_unusable(&target, now) {
-        let entry = AuditEntry::by_application("check.refused", "activation", activation_id, ip, now)
-            .with_metadata(json!({ "reason": refusal.code() }));
-        audit::record(&mut *transaction, entry).await?;
+        audit::record(&mut *transaction, refusal_entry(activation_id, ip, now, &refusal)).await?;
         transaction.commit().await?;
         return Err(refusal);
     }
     check_repository::record_check(&mut *transaction, activation_id, &app_version, now).await?;
-    // the Overview's numbers leave test licences out
-    if !target.licence_is_test {
-        check_repository::count_check(&mut *transaction, now).await?;
-    }
+    count_unless_test(&mut transaction, &target, now).await?;
     transaction.commit().await?;
-    let subject = Subject {
+    let subject = subject_for(&target, activation_id, &device_public_key);
+    Ok(Checked { token: tokens::issue(state, &subject, now), licence_expires_at: target.licence_expires_at })
+}
+
+/// Counts the check for the Overview, which leaves test licences out.
+async fn count_unless_test(
+    transaction: &mut Transaction<'_, Postgres>,
+    target: &CheckTarget,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    if !target.licence_is_test {
+        check_repository::count_check(&mut **transaction, now).await?;
+    }
+    Ok(())
+}
+
+fn challenge_invalid() -> ApiError {
+    ApiError::refused(ErrorCode::ChallengeInvalid, "the challenge is unknown, used, expired or wrongly signed")
+}
+
+/// Uses up the challenge the request names and returns the nonce it must match; any failure is
+/// the same refusal, so a probe learns nothing from which check failed.
+async fn consume_challenge_for(
+    state: &AppState,
+    request: &CheckRequest,
+    activation_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<[u8; NONCE_LENGTH], ApiError> {
+    let nonce_hash = check_repository::consume_challenge(&state.pool, request.challenge, activation_id, now)
+        .await?
+        .ok_or_else(challenge_invalid)?;
+    // Counted only once a challenge this activation asked for is used: made-up activation IDs
+    // never reach here, so they add no counters (the limiter keeps one per ID in memory).
+    state.public_limits.checks_per_activation.hit(&activation_id.to_string(), now).map_err(ApiError::rate_limited)?;
+    let nonce = encoding::decode_array::<NONCE_LENGTH>(&request.nonce).ok_or_else(challenge_invalid)?;
+    if blake3::hash(&nonce).as_bytes().as_slice() != nonce_hash.as_slice() {
+        return Err(challenge_invalid());
+    }
+    Ok(nonce)
+}
+
+/// The device key the target stores, once the request is signed with it for this challenge.
+fn signed_device_key(
+    target: &CheckTarget,
+    activation_id: Uuid,
+    request: &CheckRequest,
+    nonce: &[u8; NONCE_LENGTH],
+) -> Result<[u8; 32], ApiError> {
+    let device_public_key: [u8; 32] =
+        target.device_public_key.as_slice().try_into().map_err(|_| challenge_invalid())?;
+    let message = check_message(activation_id, request.challenge, nonce);
+    if !signature_matches(&device_public_key, &message, &request.signature) {
+        return Err(challenge_invalid());
+    }
+    Ok(device_public_key)
+}
+
+fn refusal_entry(activation_id: Uuid, ip: IpAddr, now: DateTime<Utc>, refusal: &ApiError) -> AuditEntry {
+    AuditEntry::by_application(AuditAction::CheckRefused, activation_id, ip, now)
+        .with_metadata(json!({ "reason": refusal.code() }))
+}
+
+fn subject_for<'a>(target: &'a CheckTarget, activation_id: Uuid, device_public_key: &'a [u8; 32]) -> Subject<'a> {
+    Subject {
         licence_id: target.licence_id,
         activation_id,
         product_code: &target.product_code,
-        device_public_key: &device_public_key,
+        device_public_key,
         licence_expires_at: target.licence_expires_at,
         offline_days: target.product_offline_days,
         test: target.licence_is_test,
-    };
-    Ok(Checked { token: tokens::issue(state, &subject, now), licence_expires_at: target.licence_expires_at })
+    }
 }
 
 fn signature_matches(device_public_key: &[u8; 32], message: &str, signature: &str) -> bool {

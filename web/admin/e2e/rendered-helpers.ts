@@ -4,7 +4,8 @@
 
 import type { Page } from "@playwright/test";
 import { issue } from "./data";
-import { Device, expect, type AdminApi } from "./fixtures";
+import { assertNothingPersonal } from "./personalGuard";
+import { Device, expect, test, type AdminApi } from "./fixtures";
 
 const SIZES = { desktop: { width: 1280, height: 860 }, phone: { width: 390, height: 844 } } as const;
 const SCHEMES = ["light", "dark"] as const;
@@ -56,7 +57,7 @@ async function seed(api: AdminApi, request: import("@playwright/test").APIReques
 export const NO_UPDATE = {
   running_version: "1.0.0",
   checking: "on",
-  last_check: { checked_at: "2027-03-01T06:12:00Z", error: null },
+  last_check: { checked_at: "2027-03-01T06:12:00Z", error: null, note: null },
   available: null,
   backup_drive_mounted: true,
   update: null,
@@ -82,6 +83,7 @@ export async function capture(page: Page, name: string, path: string, masks: Loc
       await page.goto(path);
       await expect(page.locator("[aria-busy='true'], .loading")).toHaveCount(0);
       if (prepare) await prepare(page);
+      await assertNothingPersonal(page, test.info());
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, `${name} scrolls sideways at ${size} width`).toBeLessThanOrEqual(0);
       await expect(page).toHaveScreenshot(`${name}-${size}-${scheme}.png`, { fullPage: true, mask: masks(page) });

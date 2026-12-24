@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/10 17:59:23.290454
-//+ Revised: 	2026/11/14 12:05:28.167061
+//+ Revised: 	2026/11/22 00:10:45.825776
 // -----------------------------------------------------------------------------
 
 //! Test licences: one comes with every new product, more are issued like any licence; they work on
@@ -67,7 +67,7 @@ async fn a_new_product_comes_with_a_test_licence(pool: PgPool) {
     assert_eq!(revealed.body["key"], key, "stored like any key");
 
     let audit: Vec<(String, Value)> = sqlx::query_as(
-        "SELECT action, metadata FROM audit_logs WHERE entity_type IN ('product', 'licence') ORDER BY created_at, id",
+        "SELECT action, metadata FROM audit_logs WHERE action LIKE 'product.%' OR action LIKE 'licence.%' ORDER BY created_at, id",
     )
     .fetch_all(admin.pool())
     .await

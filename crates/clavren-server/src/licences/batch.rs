@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 11:42:03.141761
-//+ Revised: 	2026/11/14 11:42:03.141761
+//+ Revised: 	2026/11/23 01:27:36.673185
 // -----------------------------------------------------------------------------
 
 //! Inserting a batch of new licences with their keys: each key hashed for lookup and stored
@@ -10,7 +10,7 @@
 use super::issue::KeySource;
 use super::secrets;
 use super::writes::{self, NewLicences};
-use crate::audit::{self, Actor};
+use crate::audit::{self, Actor, AuditAction};
 use crate::customers::Customer;
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -32,56 +32,51 @@ pub(super) struct Batch<'a> {
     pub(super) notes: Option<&'a str>,
     pub(super) is_test: bool,
     pub(super) price: Option<&'a Price>,
+    /// The purchase that paid for them, for keys sold online.
+    pub(super) purchase: Option<Uuid>,
+}
+
+/// One issue to mint: the batch the licences share, who asked for them, and how many to mint.
+pub(super) struct Minting<'a> {
+    pub(super) batch: &'a Batch<'a>,
+    pub(super) actor: &'a Actor,
+    pub(super) quantity: usize,
 }
 
 /// [`insert_licences`], with one `licence.issued` audit entry per licence.
 pub(super) async fn insert_audited(
     state: &AppState,
     connection: &mut PgConnection,
-    actor: &Actor,
-    batch: &Batch<'_>,
-    quantity: usize,
+    minting: &Minting<'_>,
     generate: KeySource<'_>,
 ) -> Result<Vec<(Uuid, LicenceKey)>, ApiError> {
-    let keys = insert_licences(state, connection, actor, batch, quantity, generate).await?;
+    let keys = insert_licences(state, connection, minting, generate).await?;
     let ids: Vec<Uuid> = keys.iter().map(|(id, _)| *id).collect();
-    let metadata = json!({
+    let batch = minting.batch;
+    let mut metadata = json!({
         "product": batch.product.id,
         "customer": batch.customer.map(|customer| customer.id),
         "test": batch.is_test,
     });
-    audit::record_for_each(&mut *connection, actor, "licence.issued", "licence", &ids, metadata).await?;
+    if let Some(purchase) = batch.purchase {
+        metadata["purchase"] = json!(purchase);
+    }
+    audit::record_for_each(&mut *connection, minting.actor, AuditAction::LicenceIssued, &ids, metadata).await?;
     Ok(keys)
 }
 
 pub(super) async fn insert_licences(
     state: &AppState,
     connection: &mut PgConnection,
-    actor: &Actor,
-    batch: &Batch<'_>,
-    quantity: usize,
+    minting: &Minting<'_>,
     generate: KeySource<'_>,
 ) -> Result<Vec<(Uuid, LicenceKey)>, ApiError> {
-    let mut pending: Vec<Uuid> = (0..quantity).map(|_| Uuid::now_v7()).collect();
-    let mut issued = Vec::with_capacity(quantity);
+    let mut pending: Vec<Uuid> = (0..minting.quantity).map(|_| Uuid::now_v7()).collect();
+    let mut issued = Vec::with_capacity(minting.quantity);
     for _ in 0..KEY_ATTEMPTS {
-        let keys: Vec<LicenceKey> =
-            pending.iter().map(|_| generate()).collect::<Result<_, _>>().map_err(ApiError::internal)?;
-        let hashes: Vec<Vec<u8>> = keys.iter().map(|key| secrets::lookup_hash(&state.keys, key).to_vec()).collect();
-        let new = NewLicences {
-            ids: &pending,
-            key_hashes: &hashes,
-            product_id: batch.product.id,
-            customer_id: batch.customer.map(|customer| customer.id),
-            created_at: actor.at,
-            expires_at: batch.expires_at,
-            internal_notes: batch.notes,
-            is_test: batch.is_test,
-            price: batch.price,
-        };
-        let inserted = writes::insert(&mut *connection, &new).await?;
-        let (done, retry): (Vec<_>, Vec<_>) = pending.into_iter().zip(keys).partition(|(id, _)| inserted.contains(id));
-        store_keys(state, connection, batch.product.id, &done).await?;
+        let keys = draw_keys(pending.len(), generate)?;
+        let attempt: Vec<(Uuid, LicenceKey)> = pending.iter().copied().zip(keys).collect();
+        let (done, retry) = insert_attempt(state, connection, minting, attempt).await?;
         issued.extend(done);
         if retry.is_empty() {
             return Ok(issued);
@@ -90,6 +85,40 @@ pub(super) async fn insert_licences(
         pending = retry.into_iter().map(|(id, _)| id).collect();
     }
     Err(ApiError::internal("licence keys kept colliding with existing ones"))
+}
+
+/// `count` fresh keys, drawn from `generate`.
+fn draw_keys(count: usize, generate: KeySource<'_>) -> Result<Vec<LicenceKey>, ApiError> {
+    (0..count).map(|_| generate()).collect::<Result<_, _>>().map_err(ApiError::internal)
+}
+
+/// Inserts the licences of one attempt and stores the keys of those that went in. Returns those,
+/// and those whose keys were already taken (to draw again).
+async fn insert_attempt(
+    state: &AppState,
+    connection: &mut PgConnection,
+    minting: &Minting<'_>,
+    attempt: Vec<(Uuid, LicenceKey)>,
+) -> Result<(Vec<(Uuid, LicenceKey)>, Vec<(Uuid, LicenceKey)>), ApiError> {
+    let batch = minting.batch;
+    let ids: Vec<Uuid> = attempt.iter().map(|(id, _)| *id).collect();
+    let hashes: Vec<Vec<u8>> = attempt.iter().map(|(_, key)| secrets::lookup_hash(&state.keys, key).to_vec()).collect();
+    let new = NewLicences {
+        ids: &ids,
+        key_hashes: &hashes,
+        product_id: batch.product.id,
+        customer_id: batch.customer.map(|customer| customer.id),
+        created_at: minting.actor.at,
+        expires_at: batch.expires_at,
+        internal_notes: batch.notes,
+        is_test: batch.is_test,
+        price: batch.price,
+        purchase_id: batch.purchase,
+    };
+    let inserted = writes::insert(&mut *connection, &new).await?;
+    let (done, retry): (Vec<_>, Vec<_>) = attempt.into_iter().partition(|(id, _)| inserted.contains(id));
+    store_keys(state, connection, batch.product.id, &done).await?;
+    Ok((done, retry))
 }
 
 pub(super) async fn store_keys(

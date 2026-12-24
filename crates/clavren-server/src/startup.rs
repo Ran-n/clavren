@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 14:53:29.912555
-//+ Revised: 	2026/11/03 04:54:22.917215
+//+ Revised: 	2026/11/23 10:48:17.432814
 // -----------------------------------------------------------------------------
 
 //! Starting and stopping the server: connect and migrate, load (or create) the master key, listen,
@@ -24,6 +24,7 @@ use crate::crypto::master_key::{self, MasterKey, MasterKeyError, MasterKeyFile};
 use crate::database::{self, DatabaseError};
 use crate::http::{self, AppState, Settings};
 use crate::maintenance;
+use crate::payments::Payments;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StartupError {
@@ -59,6 +60,11 @@ impl Server {
             .await
             .map_err(|source| StartupError::Listen { address: config.listen_address, source })?;
         Ok(Self { listener, state: AppState::new(pool, keys, clock, Settings::from(config)) })
+    }
+
+    /// Sells keys online through `payments` (none by default).
+    pub fn with_payments(self, payments: Payments) -> Self {
+        Self { state: self.state.with_payments(payments), ..self }
     }
 
     pub fn local_address(&self) -> io::Result<SocketAddr> {
@@ -132,29 +138,39 @@ async fn resolve_master_key(file: MasterKeyFile, pool: &PgPool, data_dir: &Path)
 
 /// Completes on Ctrl+C, or on SIGTERM (systemd stopping the service) on Unix.
 pub async fn shutdown_signal() {
-    let interrupt = async {
-        if let Err(error) = tokio::signal::ctrl_c().await {
-            tracing::error!(%error, "could not listen for Ctrl+C");
-            std::future::pending::<()>().await;
-        }
-    };
-    #[cfg(unix)]
-    let terminate = async {
-        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            Ok(mut signal) => {
-                signal.recv().await;
-            }
-            Err(error) => {
-                tracing::error!(%error, "could not listen for SIGTERM");
-                std::future::pending::<()>().await;
-            }
-        }
-    };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
+    let interrupt = interrupt();
+    let terminate = terminate();
     tokio::select! {
         () = interrupt => {}
         () = terminate => {}
     }
     tracing::info!("shutdown requested");
+}
+
+/// Completes on Ctrl+C. When Ctrl+C can't be listened for, it never completes, and says so.
+async fn interrupt() {
+    if let Err(error) = tokio::signal::ctrl_c().await {
+        tracing::error!(%error, "could not listen for Ctrl+C");
+        std::future::pending::<()>().await;
+    }
+}
+
+/// Completes on SIGTERM. When it can't be listened for, it never completes, and says so.
+#[cfg(unix)]
+async fn terminate() {
+    match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        Ok(mut signal) => {
+            signal.recv().await;
+        }
+        Err(error) => {
+            tracing::error!(%error, "could not listen for SIGTERM");
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+/// There is no SIGTERM to wait for on this system.
+#[cfg(not(unix))]
+async fn terminate() {
+    std::future::pending::<()>().await;
 }

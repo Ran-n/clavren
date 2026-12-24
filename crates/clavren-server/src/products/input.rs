@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 11:42:03.889848
-//+ Revised: 	2026/11/14 11:59:04.443014
+//+ Revised: 	2026/11/23 01:27:36.125675
 // -----------------------------------------------------------------------------
 
 //! What a request may say about a product, new or changed, and the checks every field goes
@@ -65,6 +65,7 @@ pub struct ProductChanges {
     #[serde(deserialize_with = "whole_days")]
     pub offline_days: Option<i32>,
     pub price: Patch<Price>,
+    pub sells_online: Option<bool>,
 }
 
 impl NewProduct {
@@ -99,6 +100,7 @@ impl NewProduct {
             key_instructions: key_instructions(self.key_instructions.as_deref())?,
             offline_days: offline_days(self.offline_days.unwrap_or(default_offline_days))?,
             price: PriceColumns::from(self.price),
+            sells_online: false,
             created_at: now,
             updated_at: now,
         })
@@ -110,35 +112,63 @@ impl ProductChanges {
     pub fn apply(self, product: Product, now: DateTime<Utc>) -> Result<(Product, Vec<&'static str>), ApiError> {
         let changed = Product {
             code: self.code.as_deref().map(code).transpose()?.unwrap_or_else(|| product.code.clone()),
-            name: self
-                .name
-                .as_deref()
-                .map(|name| fields::required("name", name, MAX_NAME))
-                .transpose()?
-                .unwrap_or_else(|| product.name.clone()),
-            description: match self.description {
-                Patch::Set(text) => fields::optional("description", Some(&text), MAX_DESCRIPTION)?,
-                other => other.apply(product.description.clone()),
-            },
-            message_template: self
-                .message_template
-                .as_deref()
-                .map(template_text)
-                .transpose()?
-                .unwrap_or_else(|| product.message_template.clone()),
+            name: patched_name(self.name.as_deref(), &product.name)?,
+            description: patched_description(self.description, product.description.clone())?,
+            message_template: patched_template(self.message_template.as_deref(), &product.message_template)?,
             is_active: self.is_active.unwrap_or(product.is_active),
             accepts_applications: self.accepts_applications.unwrap_or(product.accepts_applications),
-            key_instructions: match self.key_instructions {
-                Patch::Set(text) => key_instructions(Some(&text))?,
-                other => other.apply(product.key_instructions.clone()),
-            },
+            key_instructions: patched_instructions(self.key_instructions, product.key_instructions.clone())?,
             offline_days: self.offline_days.map(offline_days).transpose()?.unwrap_or(product.offline_days),
             price: PriceColumns::from(self.price.apply(product.price.price())),
+            sells_online: self.sells_online.unwrap_or(product.sells_online),
             updated_at: now,
             ..product.clone()
         };
+        sale_priced(&changed)?;
         let fields = changed_fields(&product, &changed);
         Ok((if fields.is_empty() { product } else { changed }, fields))
+    }
+}
+
+/// A product that sells online has a price above 0: buyers must be charged something, and a free
+/// key needs no payment provider.
+fn sale_priced(product: &Product) -> Result<(), ApiError> {
+    let priced = product.price.price().is_some_and(|price| price.amount > 0);
+    if product.sells_online && !priced {
+        return Err(ApiError::invalid_request("a product sells online only with a price above 0"));
+    }
+    Ok(())
+}
+
+/// The name after a change: a new one is checked, none keeps the current one.
+fn patched_name(name: Option<&str>, current: &str) -> Result<String, ApiError> {
+    match name {
+        Some(name) => fields::required("name", name, MAX_NAME),
+        None => Ok(current.to_string()),
+    }
+}
+
+/// The message template after a change: a new one is checked, none keeps the current one.
+fn patched_template(template: Option<&str>, current: &str) -> Result<String, ApiError> {
+    match template {
+        Some(template) => template_text(template),
+        None => Ok(current.to_string()),
+    }
+}
+
+/// The description after a patch: a new text is checked, a clear or a keep applies as it is.
+fn patched_description(patch: Patch<String>, current: Option<String>) -> Result<Option<String>, ApiError> {
+    match patch {
+        Patch::Set(text) => fields::optional("description", Some(&text), MAX_DESCRIPTION),
+        other => Ok(other.apply(current)),
+    }
+}
+
+/// The key instructions after a patch: a new text is checked, a clear or a keep applies as it is.
+fn patched_instructions(patch: Patch<String>, current: Option<String>) -> Result<Option<String>, ApiError> {
+    match patch {
+        Patch::Set(text) => key_instructions(Some(&text)),
+        other => Ok(other.apply(current)),
     }
 }
 
@@ -153,6 +183,7 @@ pub(super) fn changed_fields(before: &Product, after: &Product) -> Vec<&'static 
         ("key_instructions", before.key_instructions != after.key_instructions),
         ("offline_days", before.offline_days != after.offline_days),
         ("price", before.price != after.price),
+        ("sells_online", before.sells_online != after.sells_online),
     ]
     .into_iter()
     .filter_map(|(field, changed)| changed.then_some(field))

@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/09 09:57:45.672709
-//+ Revised: 	2026/11/14 11:36:30.429684
+//+ Revised: 	2026/11/22 00:10:44.367059
 // -----------------------------------------------------------------------------
 
 //! The files the server shares with the update scripts in `CLAVREN_DATA_DIR/updates`:
@@ -22,6 +22,9 @@ use serde::{Deserialize, Serialize};
 
 use super::version::Version;
 
+mod staging;
+pub use staging::{Staged, discard, stage};
+
 pub const LATEST: &str = "latest.json";
 pub const CHECK_REQUEST: &str = "check-request";
 pub const INSTALL_REQUEST: &str = "request.json";
@@ -33,13 +36,40 @@ pub struct LatestCheck {
     pub version: Option<Version>,
     pub release_url: Option<ReleaseUrl>,
     pub published_at: Option<DateTime<Utc>>,
-    /// Both bundle files are uploaded.
+    /// The bundle, its `.b3` and its `.minisig` are uploaded, and the signature verifies.
     #[serde(default)]
     pub installable: bool,
+    /// Why the release can't be installed; `None` when it can (or with files written before 0.8,
+    /// which didn't say).
+    #[serde(default)]
+    pub reason: Option<NotInstallable>,
     #[serde(default)]
     pub backup_drive_mounted: bool,
+    /// How each forge answered the last check, GitHub first.
+    #[serde(default)]
+    pub sources: Vec<SourceAnswer>,
     /// Why the last check failed, in one English sentence.
     pub error: Option<String>,
+}
+
+/// Why a newer release can't be installed from the dashboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotInstallable {
+    /// Its bundle, checksum or signature isn't uploaded yet.
+    NotUploaded,
+    /// Its signature doesn't verify against Clavren's release keys.
+    Unsigned,
+}
+
+/// One forge's answer to the last check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceAnswer {
+    /// `github` or `gitlab`.
+    pub name: String,
+    pub ok: bool,
+    /// Why it couldn't be used, in plain English.
+    pub reason: Option<String>,
 }
 
 /// A release page: always https://, since the dashboard links to it.
@@ -125,50 +155,6 @@ pub async fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, FileErr
 /// none of it.
 pub async fn write(dir: &Path, name: &str, contents: &[u8]) -> Result<(), FileError> {
     stage(dir, name, contents).await?.publish().await
-}
-
-/// A file written whole under a temporary name, not yet under its own: nothing reading `name`
-/// sees it until [`Staged::publish`].
-pub struct Staged {
-    temporary: PathBuf,
-    path: PathBuf,
-}
-
-/// Writes `contents` next to `name`, ready to [`Staged::publish`] in one step.
-pub async fn stage(dir: &Path, name: &str, contents: &[u8]) -> Result<Staged, FileError> {
-    let path = dir.join(name);
-    let failed = |source| FileError::Write { path: path.clone(), source };
-    tokio::fs::create_dir_all(dir).await.map_err(failed)?;
-    let temporary = dir.join(format!("{name}.new"));
-    tokio::fs::write(&temporary, contents).await.map_err(failed)?;
-    Ok(Staged { temporary, path })
-}
-
-impl Staged {
-    /// Puts the file under its own name, replacing the previous one in one step.
-    pub async fn publish(self) -> Result<(), FileError> {
-        let result = tokio::fs::rename(&self.temporary, &self.path).await;
-        result.map_err(|source| FileError::Write { path: self.path.clone(), source })
-    }
-
-    /// Removes the temporary file, leaving the one under its own name as it was.
-    pub async fn discard(self) -> Result<(), FileError> {
-        remove(&self.temporary).await
-    }
-}
-
-/// Removes what [`stage`] left for `name` and never published.
-pub async fn discard(dir: &Path, name: &str) -> Result<(), FileError> {
-    remove(&dir.join(format!("{name}.new"))).await
-}
-
-async fn remove(path: &Path) -> Result<(), FileError> {
-    match tokio::fs::remove_file(path).await {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            Err(FileError::Write { path: path.to_path_buf(), source: error })
-        }
-        _ => Ok(()),
-    }
 }
 
 /// How long ago the file at `path` was last written, by the system clock; `None` when it doesn't

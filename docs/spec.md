@@ -1,10 +1,12 @@
 [//]: # ( ---------------------------------------------------------------------- )
 [//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
 [//]: # (+ Created: 	2026/11/02 14:18:55.098038 )
-[//]: # (+ Revised: 	2026/11/14 00:38:46.375728 )
+[//]: # (+ Revised: 	2026/11/23 10:48:18.249612 )
 [//]: # ( ---------------------------------------------------------------------- )
 
 # Clavren — Specification
+
+[README](../README.md) · **Spec** · [API](api.md) · [Client integration](client-integration.md) · [Deployment](deployment.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · [Design decisions](design-decisions.md)
 
 Why each decision was made is in [design-decisions.md](design-decisions.md).
 
@@ -24,7 +26,7 @@ Clavren is the licensing server for Breren's own applications (avalio-lite first
 
 ### Out of scope
 
-- Selling: payments, shops, carts, subscriptions billing, shop webhooks. Sales happen elsewhere; the administrator issues keys by hand. Clavren does record prices: each product's price per key and what each key was charged (section 3), shown in the Licences table, the CSV and the Overview.
+- Taking money itself: card data, shops listing every product, carts, subscriptions billing. Keys can be **sold online through a payment provider**, which sells to the buyer and takes the money; Clavren records each purchase and issues its keys once the provider reports it paid (section 7, `purchases`). No provider is built in yet, so until one is configured no product sells online and the administrator issues keys by hand, as before. Clavren records prices either way: each product's price per key and what each key was charged (section 3), shown in the Licences table, the CSV and the Overview.
 - Sending email: the dashboard prepares the message, the administrator sends it.
 - Customer accounts or any page customers log into. Customers type a key into an app, or apply for one and follow their application through a private link (section 2).
 - Sending email, also for applications: the applicant sees the outcome in the application or on their application's page.
@@ -47,13 +49,28 @@ Clavren is the licensing server for Breren's own applications (avalio-lite first
 
 Each product has one page that says how to get a key: `/apply?product=<code>` (the Products page copies the link as **Copy key page link**, open or closed). It shows the product's description and the administrator's **How to get a key** text (written on the Products page; line breaks kept, `https://` addresses as links), then the application form when the product takes applications. Closed and without text, it says "Ask the seller of <name> for a licence key."; an inactive or unknown product reads "This product isn't available." Applications link to it from their key prompt (**How to get a key**, the client's `get_key_url()`) instead of carrying instructions of their own, so changing the text changes it for every installed copy at once.
 
-1. The administrator opens applications for a product (**Open** in its Applications column on the Products page). Closed is the default.
+The key page, the form and the status page are in English, Galician or Spanish: the first of them in the browser's languages, English otherwise; `?lang=en|gl|es` in the address forces one (a product can link to a fixed language), and the status link keeps it. Dates follow the language. What the administrator typed (names, descriptions, the How to get a key text, a rejection's reason) is shown as typed. Adding a language is one file in `web/admin/src/apply/locales/`.
+
+1. The administrator opens applications for a product (**Open** in its Getting a key column on the Products page). Closed is the default.
 2. Someone applies with their name, email and an optional message: in the application (the client's `apply`), on the product's key page, or on the web form at `/apply` (with a product picker over the products that take applications). The web form shows Cloudflare Turnstile's check when the server has Turnstile keys.
 3. They get a random secret: the application keeps it; the web form moves to the application's private page, `/apply/status#<secret>`, to bookmark.
 4. On the **Applications** page the administrator approves it (the issue fields inline: the customer is the existing one with that email, or a new one from the name and email; optional expiry, notes and price, empty by default), which issues one licence, or rejects it with an optional reason the applicant is shown.
 5. Once approved, the application asks (every 15 minutes while waiting) and activates the key by itself; the status page shows the key with **Copy**. A rejection shows the reason.
 
 One application per address may wait for each product; each client address sends at most five an hour. Decided applications are kept as history until the administrator deletes them.
+
+### Buying a key
+
+Once a payment provider is configured (none is built in yet) and a product **sells online** (it needs a price above 0), buyers can pay for its keys. The provider sells to the buyer and takes the money; Clavren never sees card data.
+
+1. The product's key page shows **Buy a key — <price>** as its main action, above the application form (whose send button is then a normal one). It leads to the buy page, `/buy?product=<code>`: the number of keys (1 to 10, with − and +), the live total ("3 × 19,99 € = 59,97 €"), "Tax included", who sells and charges (the provider, whose name is on the receipt), and **Pay with card**. Clavren records a pending purchase at the product's current price, the browser keeps the purchase's random secret (`localStorage`), and the buyer goes to the provider's checkout page.
+2. The buyer pays and the provider sends them back to `/buy/status?purchase=<purchase>`; the page takes the secret kept for that purchase and moves to `/buy/status#<secret>`, the address to bookmark (the provider never sees the secret).
+3. The provider reports the payment: Clavren issues the keys, permanent licences at the agreed price, to the customer with the buyer's email (or a new one).
+4. The purchase's page asks every 5 seconds for 2 minutes, then every minute, until it is paid: then it shows each key with **Copy** (and **Copy all**), and "Bookmark this page". An ended purchase reads "This purchase wasn't paid. Nothing was charged."; a refunded one says the money went back and its keys no longer work. The first answer with keys is audited. The pages are in English, Galician and Spanish, as the application pages.
+
+A checkout the buyer gives up on ends, reported by the provider or after 48 hours. Each client address starts at most ten purchases an hour.
+
+The application can buy too, through the client crate (`Client::buy`): it opens the provider's checkout page in the browser and keeps the purchase's secret in its protected state; the browser page it returns to has no secret, so it says to go back to the application. The client asks every minute for the first 30 minutes, then every 15, activates the first key once paid, and gives the application every key once, to show for other computers. A purchase that ends or is refunded is forgotten; a purchase and a licence application never wait on one computer together.
 
 ### Activating
 
@@ -204,7 +221,7 @@ clavren-check-v1
 
 ### `GET /api/v1/applications/products/{code}`
 
-A product's key page: `{ code, name, description, key_instructions, accepts_applications, server_time }`, for an active product. An inactive or unknown code is **404** `product_unavailable`, the same for both. No rate limit (one indexed read, no secrets).
+A product's key page: `{ code, name, description, key_instructions, accepts_applications, price, sells_online, server_time }`, for an active product; `price` is `{ amount, currency }` or `null`, and `sells_online` is true while the product sells online and a payment provider takes cards (the buy page uses the same answer). An inactive or unknown code is **404** `product_unavailable`, the same for both. No rate limit (one indexed read, no secrets).
 
 ### `POST /api/v1/applications`
 
@@ -217,6 +234,17 @@ Request: `product` (code), `name` (up to 200), `email`, `message` (optional, up 
 
 Request: `secret`. **200** `{ application, product, status, created_at, decided_at, reason, key, licence_expires_at, server_time }`; `status` is `pending`, `approved` (`key` is the licence key while the licence has one), `rejected` (`reason`, when given) or `withdrawn` (approved, but the licence was revoked or deleted since). The first answer with the key is audited. Error: `application_unknown` (404: wrong secret, or deleted).
 
+### `POST /api/v1/purchases`
+
+Request: `product` (code), `quantity` (1 to 10, default 1), `method` (default `card`). The product must be active and sell online, and a configured provider must take the method.
+
+- **201** `{ purchase, secret, checkout_url, server_time }`: the buyer pays at `checkout_url`; `secret` is 32 random bytes, shown this once; the server keeps its BLAKE3 hash.
+- Errors: `invalid_request` (quantity outside 1 to 10), `product_unavailable` (404: unknown, inactive, not selling online, or a method no provider takes; the same for all), `payments_unavailable` (503: the provider couldn't open a checkout; the purchase ends and the log says why).
+
+### `POST /api/v1/purchases/status`
+
+Request: `secret`. **200** `{ purchase, product, status, quantity, unit_price: { amount, currency }, created_at, paid_at, keys, server_time }`; `status` is `pending`, `paid` (`keys` are the licence keys still valid: revoked or deleted ones are left out) or `ended` (abandoned or expired unpaid); `product` is `null` once the product was deleted. The first answer with keys is audited. Error: `purchase_unknown` (404: wrong secret).
+
 ### Activation token
 
 A JWT signed with Ed25519 (EdDSA), header `kid`. Claims: `iss` (public service URL), `aud` (product code), `sub` (licence ID), `act` (activation ID), `dev` (BLAKE3 of the device public key, base64url), `lic_exp` (licence expiry, if any), `test` (`true` for a test licence, absent otherwise), `iat`, `exp`, `jti`. `exp` = `min(now + the product's offline days, licence expiry)`; each product sets its offline days (2 to 3,650), and new products start at `CLAVREN_TOKEN_DAYS` (30).
@@ -225,11 +253,11 @@ Applications embed a **list** of trusted public keys by `kid`. Each signing key 
 
 ### Errors
 
-Every error is `{ "error": "<code>", "message": "<English, for logs>" }`; 429 adds `Retry-After`. A method an address doesn't take is `method_not_allowed` (405) and a request cut off after 30 seconds `request_timeout` (408), in the same shape. Codes: `invalid_key`, `already_activated`, `licence_revoked`, `licence_expired`, `product_unavailable`, `activation_revoked`, `challenge_invalid`, `application_pending`, `application_unknown`, `human_check_failed`, `rate_limited`, `invalid_request`, `internal_error`. An unknown key and a key for another product share `invalid_key`, so the server never reveals that a key exists for another product. Other refusals say why, because "already in use" is exactly when the customer needs to ask for a reset, and 80-bit keys with rate limits make guessing pointless.
+Every error is `{ "error": "<code>", "message": "<English, for logs>" }`; 429 adds `Retry-After`. A method an address doesn't take is `method_not_allowed` (405) and a request cut off after 30 seconds `request_timeout` (408), in the same shape. Codes: `invalid_key`, `already_activated`, `licence_revoked`, `licence_expired`, `product_unavailable`, `activation_revoked`, `challenge_invalid`, `application_pending`, `application_unknown`, `human_check_failed`, `purchase_unknown`, `payments_unavailable`, `rate_limited`, `invalid_request`, `internal_error`. An unknown key and a key for another product share `invalid_key`, so the server never reveals that a key exists for another product. Other refusals say why, because "already in use" is exactly when the customer needs to ask for a reset, and 80-bit keys with rate limits make guessing pointless.
 
 ### Limits
 
-- Rate limits per client IP: activations 10/hour; challenges and checks 120/hour; applications sent 5/hour (refused ones count too); application status questions 120/hour. Per activation: 30 checks/hour. Counted in memory (single instance).
+- Rate limits per client IP: activations 10/hour; challenges and checks 120/hour; applications sent 5/hour (refused ones count too); application status questions 120/hour; purchases started 10/hour (refused ones count too); purchase status questions 120/hour. Per activation: 30 checks/hour. Counted in memory (single instance).
 - Request bodies up to 16 KiB; text fields up to 200 characters.
 - No CORS (desktop applications don't need it).
 
@@ -242,7 +270,7 @@ Every error is `{ "error": "<code>", "message": "<English, for logs>" }`; 429 ad
 SQL migrations embedded in the binary and run at startup. All timestamps `TIMESTAMPTZ` in UTC. Every table is in BCNF; the check per table is in `docs/design-decisions.md`.
 
 ### `products`
-`id` UUID PK · `code` text unique (immutable once it has licences, because tokens carry it) · `name` · `description` nullable · `message_template` text (placeholders `{customer_name}`, `{product_name}`, `{key}`) · `is_active` boolean · `accepts_applications` boolean (false by default) · `key_instructions` text nullable (up to 2,000 characters) · `offline_days` integer 2 to 3,650 (30 by default: how long its tokens last) · `price_amount` bigint nullable and `price_currency` text nullable (both or neither: the price per key in minor units, 0 to 99,999,999, and an ISO 4217 code) · `created_at` · `updated_at`.
+`id` UUID PK · `code` text unique (immutable once it has licences, because tokens carry it) · `name` · `description` nullable · `message_template` text (placeholders `{customer_name}`, `{product_name}`, `{key}`) · `is_active` boolean · `accepts_applications` boolean (false by default) · `key_instructions` text nullable (up to 2,000 characters) · `offline_days` integer 2 to 3,650 (30 by default: how long its tokens last) · `price_amount` bigint nullable and `price_currency` text nullable (both or neither: the price per key in minor units, 0 to 99,999,999, and an ISO 4217 code) · `sells_online` boolean (false by default; only with a price above 0, and turned on only while a payment provider is configured) · `created_at` · `updated_at`.
 
 ### `customers`
 `id` UUID PK · `name` text · `email` nullable text, unique case-insensitively when present · `notes` nullable · `created_at` · `updated_at`.
@@ -250,7 +278,7 @@ SQL migrations embedded in the binary and run at startup. All timestamps `TIMEST
 Deleting a customer erases their personal data: their licences keep working and lose the link (`customer_id` set to NULL). Audit entries reference customers by ID only, never by name or email, so deletion really removes them.
 
 ### `licenses`
-`id` UUID PK · `product_id` FK · `customer_id` nullable FK · `key_lookup` BYTEA unique (keyed BLAKE3) · `created_at` · `expires_at` nullable (NULL = permanent) · `revoked_at` nullable · `revocation_reason` nullable · `internal_notes` nullable · `is_test` boolean (never changes once issued) · `price_amount` and `price_currency` as on `products` (what this key was charged; never on a test licence).
+`id` UUID PK · `product_id` FK · `customer_id` nullable FK · `key_lookup` BYTEA unique (keyed BLAKE3) · `created_at` · `expires_at` nullable (NULL = permanent) · `revoked_at` nullable · `revocation_reason` nullable · `internal_notes` nullable · `is_test` boolean (never changes once issued) · `price_amount` and `price_currency` as on `products` (what this key was charged; never on a test licence) · `purchase_id` nullable FK (the purchase that paid for it; NULL once that purchase is gone, which never happens today).
 
 There is no stored state and no redemption time; both would copy facts held elsewhere. The view `license_states` derives the state: **revoked** if `revoked_at` is set, else **redeemed** if it has an activation with `revoked_at IS NULL`, else **unused**. The redemption time is that activation's `activated_at` (the latest one's, for a test licence on several computers), and `active_computers` counts them.
 
@@ -258,6 +286,11 @@ There is no stored state and no redemption time; both would copy facts held else
 `id` UUID PK · `product_id` FK (deleted with the product) · `name` · `email` · `message` nullable · `source` (`app` or `web`) · `secret_hash` BYTEA unique (BLAKE3 of the secret) · `created_at` · `decided_at` nullable · `decision` nullable (`approved` or `rejected`, set with `decided_at`) · `license_id` nullable unique FK (only when approved; NULL once that licence is deleted) · `rejection_reason` nullable (only when rejected) · `key_collected_at` nullable (only when approved).
 
 One waiting application per product and email, ignoring case (a partial unique index). Deleting a customer deletes the applications whose licence is theirs and the ones sent from their email address (waiting ones too), so their name and email go too. Decided applications are kept as history until the administrator deletes them.
+
+### `purchases`
+`id` UUID PK · `product_id` nullable FK (NULL once the product is deleted: payment records outlive products) · `quantity` 1 to 10 · `unit_amount` (1 to 99,999,999) and `currency`: the price per key the buyer agreed to, a fact of the sale · `method` (`card`…) and `provider` (which payment provider took it) · `checkout_ref` and `payment_ref` nullable (the provider's references; one payment is one purchase) · `secret_hash` BYTEA unique (BLAKE3 of the buyer's secret) · `customer_id` nullable FK (who the keys went to once paid; NULL once that customer is deleted) · `created_at` · `paid_at` nullable · `ended_at` nullable (abandoned or expired unpaid) · `keys_collected_at` nullable (only once paid) · `refunded_amount` (0 to quantity × `unit_amount`: the total the provider refunded so far) and `refunded_at` (when it last grew; set exactly when the amount is above 0) · `disputed_at` nullable (an open or lost dispute; a won one clears it) and `dispute_lost_at` nullable (needs `disputed_at`); all four only once paid.
+
+No buyer name or email is stored here: they live on the customer, so deleting the customer erases them. A paid purchase issues `quantity` permanent licences at the agreed price to the customer with the buyer's email (ignoring case), or a new one, even if the product was made inactive since; one whose product was deleted is recorded paid with no licences, logged for a refund. A payment reported twice issues once, and one reported after the purchase ended still issues. Refunds and disputes are made at the provider, which reports them: when all the money goes back (a full refund, or a lost dispute) the purchase's licences still working are revoked with the reason "Refunded" or "Dispute lost", by the system (audited without an admin), and the buyer's page says the money went back; a partial refund or an open dispute revokes nothing. A repeated report, or a refund total lower than the one known, changes nothing; a lost dispute is final.
 
 ### `license_key_secrets`
 `license_id` UUID PK/FK · `ciphertext` · `nonce` · `encryption_version` (1 for every key so far; written so that keys encrypted another way later can be told from these, and not read until then). Deleted when the licence is revoked.
@@ -283,9 +316,9 @@ A trigger keeps at most one active activation per licence, except test licences 
 `admin_user_id` UUID PK/FK · `preferences` JSONB (theme, per-table filters, search, sort, page size, visible columns, last page), validated against a versioned schema; never contains a licence key (a search or filter that reads as one is refused), while a remembered search may name a customer · `updated_at`.
 
 ### `audit_logs`
-`id` UUID PK · `admin_user_id` nullable FK · `action` · `entity_type` · `entity_id` nullable UUID · `metadata` JSONB · `ip_address` nullable INET · `created_at`.
+`id` UUID PK · `admin_user_id` nullable FK · `action` · `entity_id` nullable UUID · `metadata` JSONB · `ip_address` nullable INET · `created_at`. The kind of record an entry is about (`entity_type` in the API) isn't stored: each action is always about the same kind (`licence.issued` a licence, `check.refused` an activation), so it is worked out from the action in one place in the code; an action the running version doesn't know reads as `unknown`.
 
-Recorded: licences issued, key revealed, copied as message or exported, licence edited (the names of the fields changed), reset, revoked, deleted (with the state it was in), activation created, refused checks (revoked, expired, unavailable), product and customer changes, licence applications (received, approved, rejected, deleted, key collected), admin login, failed login, logout, password and TOTP changes. Successful checks are not audited (they update `last_checked_at`). Kept indefinitely. Never contains keys, passwords, tokens, or customer names and emails.
+Recorded: licences issued, key revealed, copied as message or exported, licence edited (the names of the fields changed), reset, revoked, deleted (with the state it was in), activation created, refused checks (revoked, expired, unavailable), product and customer changes, licence applications (received, approved, rejected, deleted, key collected), purchases (started, paid, which also records each licence issued with no admin, ended, keys collected), admin login, failed login, logout, password and TOTP changes. Successful checks are not audited (they update `last_checked_at`). Kept indefinitely. Never contains keys, passwords, tokens, or customer names and emails.
 
 ### `backup_runs`
 `id` UUID PK · `finished_at` · `archive_name` · `size_bytes` BIGINT.
@@ -294,13 +327,13 @@ Recorded: licences issued, key revealed, copied as message or exported, licence 
 `hour` TIMESTAMPTZ PK (a whole hour) · `checks` BIGINT (> 0): successful checks in that hour, for the Overview (test licences' checks aren't counted). One row per hour, not per check.
 
 ### Housekeeping
-An hourly background task deletes used or expired challenges, expired or revoked sessions, and check counts older than 30 days. Licence applications are never cleaned up: they are history.
+An hourly background task deletes used or expired challenges, expired or revoked sessions, and check counts older than 30 days, and ends purchases still unpaid 48 hours after they started. Licence applications and purchases are never deleted: they are history.
 
 ---
 
 ## 8. Admin dashboard
 
-A polished, responsive web application (React, TypeScript, Vite) embedded in the server binary, for administrators only. English only.
+A polished, responsive web application (React, TypeScript, Vite) embedded in the server binary, for administrators only. English only (the public application pages are translated: section 2).
 
 ### Interaction rules (every page)
 
@@ -309,23 +342,24 @@ A polished, responsive web application (React, TypeScript, Vite) embedded in the
 - **No modal dialogs**: a destructive action (revoke, reset, deactivate, delete licence, delete product, delete customer) turns its button into an inline confirmation strip: what will happen in plain words, an optional reason, a red **Confirm** and **Cancel**. Escape cancels; the strip opens with the keyboard on its reason or on **Cancel**, never on **Confirm**, and closing it (or an inline editor) gives the keyboard its place back. Deleting a product that has licences also needs its code typed before **Confirm** is enabled.
 - **Disabled actions look disabled**: dimmed background and label, with a tooltip saying why (e.g. Reset on a licence that isn't in use).
 - **One primary action per page**, large and on its own line (e.g. **Issue licences**); secondary actions smaller.
-- **Everything is remembered**: theme, filters, search, sort, page size, visible columns and last page are saved in `admin_preferences` and restored at the next login, on any browser. Defaults (theme follows the system) apply until the admin picks something.
+- **Everything is remembered**: theme, filters, search, sort, page size, visible columns, last page and the **Issue licences** panel's draft (product, quantity, expiry, the customer by ID only and the notes, until the keys are issued; a past expiry is dropped) are saved in `admin_preferences` and restored at the next login, on any browser. Deleting a customer removes them from every admin's draft. Defaults (theme follows the system) apply until the admin picks something.
 - **Selection and bulk actions**: row checkboxes and "select all matching the filter"; bulk actions use bulk endpoints.
-- **Never frozen, never silent**: requests run in the background with a visible loading state; errors are shown in plain English with what to do. Raw codes, HTTP statuses and stack traces never reach the screen.
+- **Never frozen, never silent**: requests run in the background with a visible loading state; errors are shown in plain English with what to do. Raw codes, HTTP statuses and stack traces never reach the screen. A settings change that couldn't be saved because the session ended is retried at the next sign-in in that tab, which says "Your last settings change wasn't saved" if it fails again; one still waiting when the tab closes is sent as the page goes away.
 - **Light and dark themes**, switched with an icon button in the header that cycles System, Light and Dark.
 
 ### Pages
 
-- **Overview**: products, licences by state, what keys were charged (last 30 days and in total, one figure per currency; how many keys have no recorded price; deleted licences aren't counted), active computers, computers that checked in and checks made in the last 24 hours (all without test licences, which the page says), last successful backup (warning if over 48 hours old), and the server: its version, the last check for a newer release (or why it failed) and **Check now**.
+- **Overview**: products, licences by state, what keys were charged less the money that went back (last 30 days and in total, one figure per currency; how many keys have no recorded price; deleted licences aren't counted), active computers, computers that checked in and checks made in the last 24 hours (all without test licences, which the page says), last successful backup (warning if over 48 hours old), and the server: its version, the last check for a newer release (or why it failed) and **Check now**.
 - **Every page**: when a newer release is out, a notice with the version, **What's new** (the release page) and **Update to X.Y.Z**, which turns into an inline confirmation (with "Update without a backup" to tick when the backup drive isn't mounted), then shows the update's progress and, after the dashboard reloads itself, "Updated to X.Y.Z".
-- **Licences**: table with key (hidden, **Reveal** / **Copy**), product, customer, state, issued, redeemed, last check, customer, expiry, price (an optional column, hidden by default; read-only on test licences) and notes (inline; revocation reason inline on revoked licences); the product, key, state and the issued, redeemed and last-check dates are read-only. Search by key (normalized and looked up by hash), customer name or email, licence ID. Filters by product, state, expiry (permanent, expiring within 30 days, expired), kind (test licences), each of which can also exclude ("Except revoked"), plus a hide box for key, customer or licence ID. Test licences carry a **Test** badge. Primary action **Issue licences**: inline panel with product, customer (picked from a searchable list of every customer, or typed as a new one), quantity (up to 1,000), optional expiry and notes, **Price per key** (filled in from the product, changeable, empty for none; empty and off while **Test licences** is ticked), and a **Test licences** tick (never remembered); the new keys appear there, already on the clipboard, with **Copy key(s)** (and **Copy** per key when there are several), **Copy message** (one customer) and **Download CSV**. Bulk: set customer, edit expiry, edit notes, edit price (test licences keep none, and the result says how many), edit reason, export CSV, revoke, delete (with the server's count of what goes).
+- **Licences**: table with key (hidden, **Reveal** / **Copy**), product, customer, state, issued, redeemed, last check, customer, expiry, price (an optional column, hidden by default; read-only on test licences) and notes (inline; revocation reason inline on revoked licences); the product, key, state and the issued, redeemed and last-check dates are read-only. Search by key (normalized and looked up by hash), customer name or email, licence ID. Filters by product, state, expiry (permanent, expiring within 30 days, expired), kind (test licences), each of which can also exclude ("Except revoked"), plus a hide box for key, customer or licence ID. Test licences carry a **Test** badge. Primary action **Issue licences**: inline panel with product, customer (picked from a searchable list of every customer, or typed as a new one), quantity (up to 1,000), optional expiry and notes, **Price per key** (filled in from the product, changeable, empty for none; empty and off while **Test licences** is ticked), and a **Test licences** tick (never remembered: a tick left from last time would issue free keys by mistake); the new keys appear there, already on the clipboard, with **Copy key(s)** (and **Copy** per key when there are several), **Copy message** (one customer) and **Download CSV**. Bulk: set customer, edit expiry, edit notes, edit price (test licences keep none, and the result says how many), edit reason, export CSV, revoke, delete (with the server's count of what goes).
 - **Licence detail**: all fields (a test licence also how many computers it is on), Reveal/Copy, **Copy message**, Reset (only when in use; every computer of a test licence), Revoke (unless revoked), Delete (any state), and the activation history (every computer it was on, with reasons).
 - **Customers**: table (inline editing and creation), search by name or email, each with their licences; delete with inline confirmation ("their licences keep working; their name and email are erased").
 - **Applications**: table of licence applications, newest first: received, applicant (name and email), product, message, from (application or web form), state (waiting, approved, rejected) and outcome (the licence and whether its key was collected, or the reason); filters by state (waiting by default) and product, search by name or email. **Approve** unfolds the issue fields below the row (customer prefilled: the existing customer with that email, or a new one from the name and email; expiry; notes); **Reject** and **Delete** turn into inline confirmation strips (Reject with a reason for the applicant). Bulk: reject or delete a selection, or every application matching the filter. The Overview says when applications are waiting, with a link here.
-- **Products**: table (inline editing and creation, the code made from the name when left empty; a new product's test licence key is shown with **Copy key** until the page is left), activate/deactivate (inline confirmation warning that every computer of that product locks at its next check), a **How to get a key** column (multi-line, up to 2,000 characters, shown on the product's key page), a **Price** column (per key, edited in place: an amount typed as `19.99` or `19,99` and a currency, preselected from `CLAVREN_CURRENCY`; empty for none), an **Offline** column (days its applications work without a check, 2 to 3,650, edited in place; fewer days asks first in an inline strip, more days saves at once), open or close licence applications, **Copy key page link** (open or closed), delete with its licences (the strip shows how many and how many are in use), link to its licences.
+- **Products**: table (inline editing and creation, the code made from the name when left empty; a new product's test licence key is shown with **Copy key** until the page is left), activate/deactivate (inline confirmation warning that every computer of that product locks at its next check), a **How to get a key** column (multi-line, up to 2,000 characters, shown on the product's key page), a **Price** column (per key, edited in place: an amount typed as `19.99` or `19,99` and a currency, preselected from `CLAVREN_CURRENCY`; empty for none), an **Offline** column (days its applications work without a check, 2 to 3,650, edited in place; fewer days asks first in an inline strip, more days saves at once), a **Getting a key** column: open or close licence applications with **Copy key page link** (open or closed), and **Sell online** / **Stop selling** with **Copy buy link** while it sells (Sell online is dimmed, with the reason, until a payment provider is set up, the price is above 0 and the product is active; Stop selling asks first in an inline strip), delete with its licences (the strip shows how many and how many are in use), link to its licences.
 - **Activations**: table of computers: product, licence (with a **Test** badge), customer, device name, platform, app version, activated, last check, state; filters by state, product and kind. Revoking an activation here ends that computer's activation: the same as resetting its licence, except that a test licence's other computers go on.
+- **Purchases**: every purchase of keys online, newest first: started, state (pending, paid, ended; "Paid, no keys" flags a purchase paid after its product was deleted, to refund at the provider; "Partly refunded" with the amount, "Refunded", "Disputed" and "Dispute lost" show what came back), product, customer (once paid), keys, price per key, total, a link to each key's licence and whether the buyer collected them, and the provider with its payment reference; filter by state and search by the customer's name or email, both remembered. Read only. A licence bought online says **Bought online** on its page, linking here.
 - **Audit log**: who did what, when, from which IP; filters by action, admin, entity, date.
-- **Account**: change password, re-enrol TOTP, regenerate recovery codes, sign out everywhere else.
+- **Account**: change password, re-enrol TOTP, regenerate recovery codes, sign out everywhere else; and, last, **About**: Clavren and what it is, the version and whether it is an installed release or built from source, the author, Breren with its logo (linking to breren.com), the licence, and links to the source, releases, changelog and issue tracker (each opens in a new tab). The Account page is the dashboard's settings, so About lives there rather than on a page of its own. Both binaries answer `--version` with `Clavren X.Y.Z`.
 
 ### Keys in the browser
 
@@ -385,7 +419,7 @@ Under `/api/admin`, authenticated by session cookie plus CSRF header; same-origi
 - Clavren is one `aarch64` binary with the dashboard embedded, plus `clavren-admin`. Migrations run at startup.
 - `clavren` system user without a login shell; `clavren.service` (systemd) runs as it with `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `ReadWritePaths=/var/lib/clavren`, restart on failure.
 - `cloudflared` exposes Clavren over HTTPS; Clavren itself listens on localhost. Nothing in Clavren depends on Cloudflare.
-- **Upgrade**: replace the binary, restart; keep the previous binary to roll back, and a fresh backup before every upgrade. From the dashboard: the server only writes request files in `/var/lib/clavren/updates`; `clavren-update-check` (clavren user, timer every 6 hours and on request) finds new releases on GitHub (`CLAVREN_UPDATE_SOURCE`, `off` to stop), and the root `clavren-update` (on request, through a path unit) re-checks the request and the forge, verifies the bundle's BLAKE3 checksum and runs its `install.sh`. Requests are audited as `server.update_requested`.
+- **Upgrade**: replace the binary, restart; keep the previous binary to roll back, and a fresh backup before every upgrade. From the dashboard: the server only writes request files in `/var/lib/clavren/updates`; `clavren-update-check` (clavren user, timer every 6 hours and on request) finds new releases on GitHub and GitLab at once (`CLAVREN_UPDATE_SOURCE`, `CLAVREN_UPDATE_SOURCE_GITLAB`; `off` to stop; the newer wins, a failing forge is skipped), and the root `clavren-update` (on request, through a path unit) re-checks the request and the forges, checks the release's minisign signature against Clavren's two release keys before downloading the bundle, verifies the bundle against the signed BLAKE3 hash and runs its `install.sh`. A release without a valid signature is never offered (design-decisions.md, Signed releases). Requests are audited as `server.update_requested`.
 
 ### Backups
 
@@ -409,21 +443,25 @@ clavren/
 │   ├── clavren-protocol/   # shared by server and client: key format and normalization,
 │   │                       # wire types, error codes, check message, token claims, test vectors
 │   ├── clavren-server/     # library + binaries `clavren` and `clavren-admin`
-│   │   ├── src/            # products/ customers/ licences/ activations/ applications/ admin_auth/
+│   │   ├── src/            # products/ customers/ licences/ activations/ applications/ purchases/
+│   │   │                   # payments/ admin_auth/
 │   │   │                   # admin_cli/ admin_preferences/ audit/ backups/ updates/ crypto/ http/
 │   │   │                   # config/ maintenance.rs overview.rs money.rs logging.rs bin/
 │   │   └── tests/          # integration tests against a real database
-│   └── clavren-client/     # activation, checks, offline validation, outcomes,
-│                           # store.rs (protected state file) + dpapi.rs (Windows);
-│                           # tests/: against a fake server and the real one
-├── xtask/                  # repository tasks (`cargo dev`)
+│   ├── clavren-client/     # activation, checks, offline validation, outcomes,
+│   │                       # store.rs (protected state file) + dpapi.rs (Windows);
+│   │                       # tests/: against a fake server and the real one
+│   └── clavren-sign/       # signs release files (minisign format) and checks them
+│                           # against the built-in release keys
+├── xtask/                  # repository tasks: `cargo dev`, `cargo xtask release`
 ├── migrations/
-├── web/admin/              # public/ (served as-is), src/ by page: login/ overview/ licences/
-│                           # customers/ products/ activations/ applications/ audit/ account/,
-│                           # shell/ (the frame around them), shared/, and apply/: the public
-│                           # application form (apply.html); e2e/: the Playwright tests
+├── web/admin/              # pages/ (the two HTML entry pages), public/ (served as-is), src/ by
+│                           # page: login/ overview/ licences/ customers/ products/ activations/
+│                           # applications/ audit/ account/, shell/ (the frame around them),
+│                           # updates/ (the updater), shared/, and apply/: the public application
+│                           # form (pages/apply.html); e2e/: the Playwright tests
 ├── deploy/                 # clavren.service, the backup, update and install scripts and units,
-│                           # clavren.env.example
+│                           # the release-check library, clavren.env.example
 └── docs/                   # spec, design-decisions, development, api, client-integration,
                             # deployment, backup-and-recovery
 ```
@@ -444,7 +482,8 @@ Every step ships with its tests; none are left for the end.
 - **Lifecycle**: issue → activate → check → reset → activate elsewhere (old device refused) → revoke (checks refused, key gone, cannot be reset or activated); expiry edit picked up at the next check; token `exp` capped at licence expiry; product deactivation; delete in each state; product deletion; same-device retry is idempotent; deleting a customer keeps their licences working and leaves no name or email anywhere (including audit).
 - **Security**: tampered ciphertext and wrong key rejected; replayed, expired or foreign challenges rejected; wrong signature rejected; tokens with bad signature, wrong product, tampered claims or expired rejected; missing master key with existing licences refuses to start; logs never contain keys, passwords, tokens or customer data.
 - **Admin**: every admin endpoint refuses anonymous requests and missing CSRF; login with wrong password, wrong or reused TOTP, recovery code used twice, all give the same answer; rate limits; bulk endpoints are all-or-nothing; `expand` without per-row queries; preferences saved, restored, invalid ones rejected.
-- **Contract**: pinned JSON for every public response and error, the token claim set, the CSV columns, and golden test vectors (normalization, check message, fingerprint).
+- **Contract**: pinned JSON for every public response and error, the token claim set, the CSV export byte for byte against a golden file, every kept golden backup still restoring, and golden test vectors (normalization, check message, fingerprint).
+- **Live** (`--features live`, off by default): the web form's human check against Cloudflare's real Turnstile service with its published test keys.
 - **Migrations**: up from empty, down and up again; data inserted at each step survives the next.
 - **Schema**: every table matches its documented functional dependencies; `license_states` matches section 7.
 - **Client**: against a real server: offline start, background check, definitive vs temporary failures, clock rollback, a wrong clock, and a clock set back before a check, backoff, nothing on the UI thread.

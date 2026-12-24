@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { AccountPage } from "./account/AccountPage";
 import { ActivationsPage } from "./activations/ActivationsPage";
 import { ApplicationsPage } from "./applications/ApplicationsPage";
+import { PurchasesPage } from "./purchases/PurchasesPage";
 import { AuditPage } from "./audit/AuditPage";
 import { CustomersPage } from "./customers/CustomersPage";
 import { LicenceDetailPage } from "./licences/LicenceDetailPage";
@@ -17,7 +18,7 @@ import { Loading, Notice } from "./shared/components/Notice";
 import { PreferencesProvider, usePreferences } from "./shared/preferences";
 import { Link, navigate, useLocation } from "./shared/router";
 import { SessionProvider, useSession } from "./shared/session";
-import { UpdatesProvider } from "./shared/updates";
+import { UpdatesProvider } from "./updates/UpdatesProvider";
 import { Layout } from "./shell/Layout";
 
 const LICENCE_PATH = /^\/licences\/([0-9a-f-]{36})$/;
@@ -39,6 +40,8 @@ function Page() {
       return <ActivationsPage />;
     case "/applications":
       return <ApplicationsPage />;
+    case "/purchases":
+      return <PurchasesPage />;
     case "/audit":
       return <AuditPage />;
     case "/account":

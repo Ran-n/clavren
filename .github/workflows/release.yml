@@ -1,0 +1,27 @@
+# A pushed v* tag: the tests that only run on Linux, then a draft release with the tag's CHANGELOG.md
+# section as its notes. The rest of scripts/ci.sh isn't repeated: the maintainer's PC ran it on this
+# commit before the tag could be pushed. The maintainer attaches the signed bundle, its .b3 and its
+# .minisig (cargo xtask release, then the signing step of docs/development.md) and publishes it.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  draft:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends jq b3sum openssl util-linux
+      - name: The update scripts and the master key file's permissions
+        run: |
+          cargo test -p clavren-server --test update_scripts
+          cargo test -p clavren-server --lib master_key
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cargo xtask release-notes "${TAG#v}" > release-notes.md
+          gh release create "$TAG" --draft --verify-tag --title "Clavren ${TAG#v}" --notes-file release-notes.md

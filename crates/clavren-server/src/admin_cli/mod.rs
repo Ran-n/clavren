@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:35.673534
-//+ Revised: 	2026/11/14 00:38:42.616338
+//+ Revised: 	2026/11/22 00:10:41.628186
 // -----------------------------------------------------------------------------
 
 //! `clavren-admin`: managing administrator accounts on the server itself (there is no
@@ -25,7 +25,14 @@ use crate::startup::StartupError;
 use terminal::Terminal;
 
 #[derive(Debug, Parser)]
-#[command(name = "clavren-admin", version, about = "Manage Clavren's administrator accounts")]
+/// `--version` prints `Clavren <version>`, the same line as `clavren --version`: one name, one version.
+#[command(
+    name = "clavren-admin",
+    bin_name = "clavren-admin",
+    display_name = "Clavren",
+    version = crate::version::VERSION,
+    about = "Manage Clavren's administrator accounts"
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -45,6 +52,20 @@ pub enum Command {
     ListAdmins,
     /// Print the token-signing public keys applications must trust: the one in use and the next.
     ShowPublicKey,
+}
+
+impl Command {
+    /// The name the command is typed as, for the log.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::CreateAdmin { .. } => "create-admin",
+            Self::ResetPassword { .. } => "reset-password",
+            Self::DisableAdmin { .. } => "disable-admin",
+            Self::EnableAdmin { .. } => "enable-admin",
+            Self::ListAdmins => "list-admins",
+            Self::ShowPublicKey => "show-public-key",
+        }
+    }
 }
 
 pub struct CliContext {

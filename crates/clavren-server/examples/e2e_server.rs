@@ -1,25 +1,28 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:12.529843
-//+ Revised: 	2026/11/14 00:38:41.991079
+//+ Revised: 	2026/11/23 10:48:16.376235
 // -----------------------------------------------------------------------------
 
 //! The server the dashboard's end-to-end tests drive (`web/admin/e2e`): a fresh
 //! database in the local test cluster, a fresh data directory, and one admin created through the
 //! real `create-admin` command (two with `--other-admin`, for the tests where another admin signs
 //! in). Prints one JSON line with the address, the admin's TOTP secret and recovery codes (and the
-//! other admin's recovery codes), then serves until stdin closes or Ctrl+C.
+//! other admin's recovery codes), then serves until stdin closes or Ctrl+C. With `--fake-payments`
+//! it sells keys through a stand-in payment provider that reports every purchase paid at once (by
+//! E2E Buyer, `buyer@example.com`) and whose checkout page is the purchase's own return page, so
+//! the flows buy without any network.
 //!
 //! The server's clock stands still at [`FROZEN_AT`], so every date on screen is the same in every
 //! run and the screenshots never change. The admin is created an hour earlier, also on a frozen
 //! clock, so the authenticator codes for the server's time and the steps either side of it all
 //! still work once.
 //!
-//! `cargo run --example e2e_server -- <port> <data dir> <database> [--other-admin]`;
+//! `cargo run --example e2e_server -- <port> <data dir> <database> [--other-admin] [--fake-payments]`;
 //! `DATABASE_URL` names the test cluster. The database (lowercase letters, digits and `_`) is dropped and made again.
 
 use std::io::{self, BufRead};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use chrono::TimeDelta;
@@ -29,6 +32,10 @@ use clavren::admin_cli::terminal::Terminal;
 use clavren::admin_cli::{self, CliContext, Command};
 use clavren::clock::ManualClock;
 use clavren::config::Config;
+use clavren::customers::Buyer;
+use clavren::http::{AppState, Settings};
+use clavren::payments::{Checkout, CheckoutPage, Opening, PaymentProvider, Payments};
+use clavren::purchases::{self, Paid};
 use clavren::startup::{self, Server};
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
 
@@ -86,41 +93,134 @@ impl Enrolment {
     }
 }
 
+/// Takes card payments without taking any: each purchase is reported paid as its checkout opens,
+/// and the checkout page is the purchase's return page.
+struct FakePayments {
+    /// The server's state as the provider's reports reach it (its own pool, the same database).
+    state: AppState,
+}
+
+impl PaymentProvider for FakePayments {
+    fn name(&self) -> &'static str {
+        "stand_in"
+    }
+
+    fn method(&self) -> &'static str {
+        "card"
+    }
+
+    fn open<'a>(&'a self, checkout: &'a Checkout) -> Opening<'a> {
+        let page = CheckoutPage {
+            url: checkout.return_url.clone(),
+            reference: format!("fake_{}", checkout.purchase.simple()),
+        };
+        let paid = Paid {
+            purchase: checkout.purchase,
+            provider: self.name(),
+            payment_ref: format!("pay_{}", checkout.purchase.simple()),
+            buyer: Buyer { name: "E2E Buyer".into(), email: "buyer@example.com".into() },
+            paid_at: self.state.clock.now(),
+        };
+        Box::pin(async move {
+            purchases::fulfil(&self.state, paid).await.map_err(|error| format!("{error:?}"))?;
+            Ok(page)
+        })
+    }
+}
+
+/// The command line: the port, the data directory, the database to make, whether a second admin
+/// is wanted too, and whether keys sell through [`FakePayments`].
+struct Args {
+    port: u16,
+    data_dir: PathBuf,
+    database: String,
+    other_admin: bool,
+    fake_payments: bool,
+}
+
+impl Args {
+    fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, Box<dyn std::error::Error>> {
+        const USAGE: &str = "usage: e2e_server <port> <data dir> <database> [--other-admin] [--fake-payments]";
+        let port: u16 = args.next().ok_or(USAGE)?.parse()?;
+        let data_dir = PathBuf::from(args.next().ok_or(USAGE)?);
+        let database = args.next().ok_or(USAGE)?;
+        let (mut other_admin, mut fake_payments) = (false, false);
+        for flag in args {
+            match flag.as_str() {
+                "--other-admin" => other_admin = true,
+                "--fake-payments" => fake_payments = true,
+                _ => return Err(USAGE.into()),
+            }
+        }
+        if database.is_empty()
+            || !database.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+        {
+            return Err(USAGE.into());
+        }
+        Ok(Self { port, data_dir, database, other_admin, fake_payments })
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = std::env::args().skip(1);
-    const USAGE: &str = "usage: e2e_server <port> <data dir> <database> [--other-admin]";
-    let port: u16 = args.next().ok_or(USAGE)?.parse()?;
-    let data_dir = PathBuf::from(args.next().ok_or(USAGE)?);
-    let database = args.next().ok_or(USAGE)?;
-    let other_admin = match args.next().as_deref() {
-        None => false,
-        Some("--other-admin") => true,
-        Some(_) => return Err(USAGE.into()),
-    };
-    if database.is_empty()
-        || !database.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
-    {
-        return Err(USAGE.into());
-    }
+    // to standard error: standard output carries the ready line the test runner reads
+    clavren::logging::init_to_stderr(&clavren::logging::filter_from_env())?;
+    let args = Args::parse(std::env::args().skip(1))?;
     let cluster = std::env::var("DATABASE_URL")?;
     let (server_url, _) = cluster.rsplit_once('/').ok_or("DATABASE_URL has no database name")?;
+    recreate_database(&cluster, &args.database, &args.data_dir).await?;
 
-    let mut admin_connection = PgConnection::connect(&cluster).await?;
-    // The name was checked above: lowercase letters, digits and underscores only.
+    let address = format!("127.0.0.1:{}", args.port);
+    let config = config_for(&address, &args.data_dir, server_url, &args.database)?;
+    let (pool, keys) = startup::open(&config).await?;
+    let frozen_at: DateTime<Utc> = FROZEN_AT.parse()?;
+    let enrolled_at = frozen_at - TimeDelta::hours(1);
+    let clock = Arc::new(ManualClock::new(enrolled_at));
+    let context = CliContext { pool: pool.clone(), keys, clock, signing_key_version: 1 };
+    let enrolment = Enrolment::create(&context, USERNAME, enrolled_at).await?;
+    let other = match args.other_admin {
+        true => Some(Enrolment::create(&context, OTHER_USERNAME, enrolled_at).await?),
+        false => None,
+    };
+    pool.close().await;
+
+    let mut server = Server::prepare_with_clock(&config, Arc::new(ManualClock::new(frozen_at))).await?;
+    if args.fake_payments {
+        let (pool, keys) = startup::open(&config).await?;
+        let state = AppState::new(pool, keys, Arc::new(ManualClock::new(frozen_at)), Settings::from(&config));
+        server = server.with_payments(Payments::new(vec![Arc::new(FakePayments { state })]));
+    }
+    println!("{}", ready_line(&address, &enrolment, other.as_ref()));
+    server.serve(stdin_closed()).await?;
+    Ok(())
+}
+
+/// Drops the database if it exists, makes it again, and removes the data directory: every run
+/// starts from nothing.
+async fn recreate_database(cluster: &str, database: &str, data_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let mut admin_connection = PgConnection::connect(cluster).await?;
+    // The name was checked by `Args::parse`: lowercase letters, digits and underscores only.
     sqlx::query(AssertSqlSafe(format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)")))
         .execute(&mut admin_connection)
         .await?;
     sqlx::query(AssertSqlSafe(format!("CREATE DATABASE {database}"))).execute(&mut admin_connection).await?;
     if data_dir.exists() {
-        std::fs::remove_dir_all(&data_dir)?;
+        std::fs::remove_dir_all(data_dir)?;
     }
+    Ok(())
+}
 
-    let address = format!("127.0.0.1:{port}");
+/// The configuration of the run: its own database and data directory, listening on `address`.
+fn config_for(
+    address: &str,
+    data_dir: &Path,
+    server_url: &str,
+    database: &str,
+) -> Result<Config, Box<dyn std::error::Error>> {
     let settings = [
         ("CLAVREN_DATABASE_URL", format!("{server_url}/{database}")),
         ("CLAVREN_PUBLIC_URL", format!("http://{address}")),
-        ("CLAVREN_LISTEN", address.clone()),
+        ("CLAVREN_LISTEN", address.to_string()),
         ("CLAVREN_DATA_DIR", data_dir.display().to_string()),
         // Every E2E sign-in comes from one address; the limit has its own integration tests.
         ("CLAVREN_LOGIN_MAX_FAILURES", "1000".to_string()),
@@ -129,41 +229,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("CLAVREN_UPDATE_SCRIPT", data_dir.join("clavren-update.sh").display().to_string()),
         ("CLAVREN_UPDATE_STATUS", data_dir.join("clavren-update").join("status.json").display().to_string()),
     ];
-    let config =
-        Config::from_lookup(|name| settings.iter().find(|(key, _)| *key == name).map(|(_, value)| value.clone()))?;
+    Ok(Config::from_lookup(|name| settings.iter().find(|(key, _)| *key == name).map(|(_, value)| value.clone()))?)
+}
 
-    let (pool, keys) = startup::open(&config).await?;
-    let frozen_at: DateTime<Utc> = FROZEN_AT.parse()?;
-    let enrolled_at = frozen_at - TimeDelta::hours(1);
-    let clock = Arc::new(ManualClock::new(enrolled_at));
-    let context = CliContext { pool: pool.clone(), keys, clock, signing_key_version: 1 };
-    let enrolment = Enrolment::create(&context, USERNAME, enrolled_at).await?;
-    let other = match other_admin {
-        true => Some(Enrolment::create(&context, OTHER_USERNAME, enrolled_at).await?),
-        false => None,
-    };
-    pool.close().await;
-
-    let server = Server::prepare_with_clock(&config, Arc::new(ManualClock::new(frozen_at))).await?;
-    let ready = serde_json::json!({
+/// The one line the test runner reads first: the address, the admins' sign-in details and their
+/// recovery codes.
+fn ready_line(address: &str, enrolment: &Enrolment, other: Option<&Enrolment>) -> serde_json::Value {
+    serde_json::json!({
         "url": format!("http://{address}"),
         "username": USERNAME,
         "password": PASSWORD,
         "secret": enrolment.secret(),
         "recovery_codes": enrolment.recovery_codes(),
         "frozen_at": FROZEN_AT,
-        "other": other.as_ref().map(|other| serde_json::json!({
+        "other": other.map(|other| serde_json::json!({
             "username": OTHER_USERNAME,
             "password": PASSWORD,
             "recovery_codes": other.recovery_codes(),
         })),
-    });
-    println!("{ready}");
-    server.serve(stdin_closed()).await?;
-    Ok(())
+    })
 }
 
-/// Completes when the test runner closes stdin (or exits), or on Ctrl+C. Stdin is read on a
+// Completes when the test runner closes stdin (or exits), or on Ctrl+C. Stdin is read on a
 /// thread of its own, not one of the runtime's: the runtime waits for its blocking tasks when it
 /// shuts down, so after Ctrl+C the process would stay until stdin closed.
 async fn stdin_closed() {

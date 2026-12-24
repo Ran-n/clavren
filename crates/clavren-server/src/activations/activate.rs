@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:12.593310
-//+ Revised: 	2026/11/12 23:57:43.796432
+//+ Revised: 	2026/11/22 00:10:40.908609
 // -----------------------------------------------------------------------------
 
 //! Activating a key on a computer: in one transaction, with the licence row locked, so two
@@ -14,12 +14,13 @@ use clavren_protocol::encoding;
 use clavren_protocol::licence_key::LicenceKey;
 use clavren_protocol::wire::{ActivationRequest, ErrorCode};
 use serde_json::json;
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::check_repository;
 use super::repository::{self, KeyedLicence, NewActivation};
 use super::tokens::{self, Subject};
-use crate::audit::{self, AuditEntry};
+use crate::audit::{self, AuditAction, AuditEntry};
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::fields;
@@ -34,6 +35,17 @@ pub struct Activated {
     pub licence_expires_at: Option<DateTime<Utc>>,
     /// `false` when the same computer asked again and got its existing activation back.
     pub created: bool,
+}
+
+impl Activated {
+    fn new(
+        activation_id: Uuid,
+        token: tokens::Issued,
+        licence_expires_at: Option<DateTime<Utc>>,
+        created: bool,
+    ) -> Self {
+        Self { activation_id, token, licence_expires_at, created }
+    }
 }
 
 /// A request that passed its checks.
@@ -55,12 +67,66 @@ pub async fn activate(
 ) -> Result<Activated, ApiError> {
     let valid = validate(request)?;
     let mut transaction = state.pool.begin().await?;
-    let licence = repository::licence_by_key(&mut transaction, &lookup_hash(&state.keys, &valid.key))
+    let licence = load_usable_licence(state, &mut transaction, &valid, now).await?;
+    let active = repository::active_for_licence(&mut *transaction, licence.id).await?;
+    let own = own_activation(&active, &valid.device_public_key);
+    let activation_id = match own {
+        // the same computer again (a retried activation): it gets a fresh token, as from a check
+        Some(existing) => renew(&mut transaction, existing, &valid, now).await?,
+        None => {
+            refuse_if_in_use(&licence, &active)?;
+            let id = Uuid::now_v7();
+            repository::insert(&mut *transaction, &new_activation(&licence, &valid, id, now)).await?;
+            audit::record(&mut *transaction, created_entry(&licence, id, ip, now)).await?;
+            id
+        }
+    };
+    transaction.commit().await?;
+    let token = tokens::issue(state, &subject(&licence, &valid, activation_id), now);
+    Ok(Activated::new(activation_id, token, licence.expires_at, own.is_none()))
+}
+
+/// The licence the request's key names for its product, when it may still be activated.
+async fn load_usable_licence(
+    state: &AppState,
+    transaction: &mut Transaction<'_, Postgres>,
+    valid: &Valid<'_>,
+    now: DateTime<Utc>,
+) -> Result<KeyedLicence, ApiError> {
+    let licence = repository::licence_by_key(&mut *transaction, &lookup_hash(&state.keys, &valid.key))
         .await?
         .filter(|licence| licence.product_code == valid.product)
         .ok_or_else(|| ApiError::refused(ErrorCode::InvalidKey, "no licence has this key for this product"))?;
     refuse_unusable(&licence, now)?;
-    let subject = |activation_id| Subject {
+    Ok(licence)
+}
+
+/// The same computer asking again: its activation stands, and the check is recorded.
+async fn renew(
+    transaction: &mut Transaction<'_, Postgres>,
+    existing: Uuid,
+    valid: &Valid<'_>,
+    now: DateTime<Utc>,
+) -> Result<Uuid, ApiError> {
+    check_repository::record_check(&mut **transaction, existing, &valid.app_version, now).await?;
+    Ok(existing)
+}
+
+/// A test licence takes any number of computers; any other one is in use once one computer has it.
+fn refuse_if_in_use(licence: &KeyedLicence, active: &[(Uuid, Vec<u8>)]) -> Result<(), ApiError> {
+    if !active.is_empty() && !licence.is_test {
+        return Err(ApiError::refused(ErrorCode::AlreadyActivated, "the licence is in use on another computer"));
+    }
+    Ok(())
+}
+
+/// The activation the same computer already holds on the licence, if it holds one.
+fn own_activation(active: &[(Uuid, Vec<u8>)], device_public_key: &[u8; 32]) -> Option<Uuid> {
+    active.iter().find(|(_, device)| device[..] == device_public_key[..]).map(|(id, _)| *id)
+}
+
+fn subject<'a>(licence: &'a KeyedLicence, valid: &'a Valid<'_>, activation_id: Uuid) -> Subject<'a> {
+    Subject {
         licence_id: licence.id,
         activation_id,
         product_code: &licence.product_code,
@@ -68,26 +134,16 @@ pub async fn activate(
         licence_expires_at: licence.expires_at,
         offline_days: licence.product_offline_days,
         test: licence.is_test,
-    };
-    let active = repository::active_for_licence(&mut *transaction, licence.id).await?;
-    if let Some((existing, _)) = active.iter().find(|(_, device)| *device == valid.device_public_key) {
-        let existing = *existing;
-        // the same computer again (a retried activation): it gets a fresh token, as from a check
-        check_repository::record_check(&mut *transaction, existing, &valid.app_version, now).await?;
-        transaction.commit().await?;
-        let token = tokens::issue(state, &subject(existing), now);
-        return Ok(Activated {
-            activation_id: existing,
-            token,
-            licence_expires_at: licence.expires_at,
-            created: false,
-        });
     }
-    if !active.is_empty() && !licence.is_test {
-        return Err(ApiError::refused(ErrorCode::AlreadyActivated, "the licence is in use on another computer"));
-    }
-    let activation_id = Uuid::now_v7();
-    let new = NewActivation {
+}
+
+fn new_activation<'a>(
+    licence: &KeyedLicence,
+    valid: &'a Valid<'_>,
+    activation_id: Uuid,
+    now: DateTime<Utc>,
+) -> NewActivation<'a> {
+    NewActivation {
         id: activation_id,
         licence_id: licence.id,
         device_public_key: &valid.device_public_key,
@@ -96,14 +152,12 @@ pub async fn activate(
         platform: &valid.platform,
         app_version: &valid.app_version,
         at: now,
-    };
-    repository::insert(&mut *transaction, &new).await?;
-    let entry = AuditEntry::by_application("activation.created", "activation", activation_id, ip, now)
-        .with_metadata(json!({ "licence": licence.id, "test": licence.is_test }));
-    audit::record(&mut *transaction, entry).await?;
-    transaction.commit().await?;
-    let token = tokens::issue(state, &subject(activation_id), now);
-    Ok(Activated { activation_id, token, licence_expires_at: licence.expires_at, created: true })
+    }
+}
+
+fn created_entry(licence: &KeyedLicence, activation_id: Uuid, ip: std::net::IpAddr, now: DateTime<Utc>) -> AuditEntry {
+    AuditEntry::by_application(AuditAction::ActivationCreated, activation_id, ip, now)
+        .with_metadata(json!({ "licence": licence.id, "test": licence.is_test }))
 }
 
 fn refuse_unusable(licence: &KeyedLicence, now: DateTime<Utc>) -> Result<(), ApiError> {

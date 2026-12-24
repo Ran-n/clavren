@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:35.016678
-//+ Revised: 	2026/11/03 04:54:18.047470
+//+ Revised: 	2026/11/23 01:27:35.626950
 // -----------------------------------------------------------------------------
 
 //! The signed-in admin, for every admin endpoint except login: a valid session cookie, and for
@@ -10,6 +10,7 @@
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use chrono::TimeDelta;
+use uuid::Uuid;
 
 use super::cookie;
 use super::sessions::{self, ActiveSession, TOUCH_INTERVAL_SECONDS};
@@ -52,6 +53,7 @@ impl FromRequestParts<AppState> for SignedIn {
 /// A signed-in admin making a request, as the audit log records them. Every admin endpoint
 /// outside sign-in takes this.
 pub struct Admin {
+    pub id: Uuid,
     pub actor: Actor,
     pub username: String,
 }
@@ -62,7 +64,8 @@ impl FromRequestParts<AppState> for Admin {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
         let signed_in = SignedIn::from_request_parts(parts, state).await?;
         let ClientIp(ip) = ClientIp::from_request_parts(parts, state).await?;
-        let actor = Actor { admin_id: signed_in.session.admin_user_id, ip, at: state.clock.now() };
-        Ok(Self { actor, username: signed_in.session.username })
+        let id = signed_in.session.admin_user_id;
+        let actor = Actor::admin(id, ip, state.clock.now());
+        Ok(Self { id, actor, username: signed_in.session.username })
     }
 }

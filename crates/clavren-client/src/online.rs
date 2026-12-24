@@ -1,94 +1,29 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:11.244813
-//+ Revised: 	2026/11/14 11:48:57.955562
+//+ Revised: 	2026/11/22 00:10:40.362952
 // -----------------------------------------------------------------------------
 
-//! Going online: activating a key, and the check that renews the token. The state lock is never
-//! held while waiting for the network, so [`Client::status`] answers at once from the UI thread.
+//! What going online shares: keeping a refusal, taking a token in, and reading the server's
+//! answers. The state lock is never held while waiting for the network, so [`Client::status`]
+//! answers at once from the UI thread.
 
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use clavren_protocol::check::check_message;
-use clavren_protocol::encoding;
 use clavren_protocol::token;
-use clavren_protocol::wire::{ChallengeResponse, CheckResponse, ErrorCode, ErrorResponse};
-use ed25519_dalek::Signer;
+use clavren_protocol::wire::{ErrorCode, ErrorResponse};
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::client::{Client, refusal_outcome, server_now, signing_key};
+use crate::client::{Client, refusal_outcome, server_now};
 use crate::outcome::{Outcome, Temporary};
-use crate::state::{Application, Refusal, State};
+use crate::state::{Refusal, State};
 use crate::transport::Answer;
 
 impl Client {
-    /// Asks the server whether the licence still holds and renews the token. A definitive answer
-    /// (revoked, reset, expired, withdrawn) is kept and returned; anything else is `Err` and
-    /// changes nothing. Without an activation but with a licence application waiting, asks how
-    /// the application went instead ([`Self::check_application`]).
-    pub fn check(&self) -> Result<Outcome, Temporary> {
-        let (activation, key) = {
-            let state = self.lock();
-            match (state.activation, signing_key(&state)) {
-                (Some(activation), Some(key)) => (activation, key),
-                _ if matches!(state.application, Some(Application::Pending { .. })) => {
-                    drop(state);
-                    return self.check_application();
-                }
-                _ => return Ok(Outcome::NeedsActivation),
-            }
-        };
-        let challenge = self.post(&format!("/api/v1/activations/{activation}/challenges"), &json!({}))?;
-        if challenge.status != 200 {
-            return self.refused(activation, &challenge);
-        }
-        let Some((ChallengeResponse { challenge: challenge_id, nonce: nonce_text, .. }, nonce)) = parsed(&challenge)
-            .and_then(|answer: ChallengeResponse| {
-                let nonce = encoding::decode_array::<32>(&answer.nonce)?;
-                Some((answer, nonce))
-            })
-        else {
-            return Err(Temporary::Server("the challenge is malformed".into()));
-        };
-        let signature = key.sign(check_message(activation, challenge_id, &nonce).as_bytes());
-        let body = json!({
-            "challenge": challenge_id,
-            "nonce": nonce_text,
-            "signature": encoding::encode(&signature.to_bytes()),
-            "app_version": self.config.app_version,
-        });
-        let answer = self.post(&format!("/api/v1/activations/{activation}/checks"), &body)?;
-        if answer.status != 200 {
-            return self.refused(activation, &answer);
-        }
-        let Some(CheckResponse { token, .. }) = parsed(&answer) else {
-            return Err(Temporary::Server(format!("HTTP {} without a token", answer.status)));
-        };
-        let now = self.clock.now();
-        let mut state = self.lock();
-        if state.activation != Some(activation) {
-            return Err(Temporary::Server("the activation changed during the check".into()));
-        }
-        let mut renewed = state.clone();
-        renewed.refusal = None;
-        if let Err(problem) = self.accept_token(&mut renewed, token, now) {
-            return Err(Temporary::Server(format!("the renewed token can't be used: {problem}")));
-        }
-        self.commit(&mut state, renewed)?;
-        drop(state);
-        log::info!("licence checked");
-        Ok(self.status())
-    }
-
-    fn post(&self, path: &str, body: &Value) -> Result<Answer, Temporary> {
-        self.transport.post(path, body).map_err(Temporary::Unreachable)
-    }
-
     /// Keeps a definitive refusal; reports anything else as temporary.
-    fn refused(&self, activation: Uuid, answer: &Answer) -> Result<Outcome, Temporary> {
+    pub(crate) fn refused(&self, activation: Uuid, answer: &Answer) -> Result<Outcome, Temporary> {
         let refusal = match error_code(answer) {
             Some(ErrorCode::LicenceRevoked | ErrorCode::ActivationRevoked) => Refusal::Revoked,
             Some(ErrorCode::LicenceExpired) => Refusal::Expired { at: self.licence_expiry() },
@@ -112,7 +47,7 @@ impl Client {
         }
         self.commit(&mut state, refused)?;
         drop(state);
-        log::warn!("the licence server refused the licence: {refusal:?}");
+        tracing::warn!(?refusal, "the licence server refused the licence");
         Ok(refusal_outcome(refusal))
     }
 

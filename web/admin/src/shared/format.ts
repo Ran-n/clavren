@@ -47,9 +47,16 @@ export function currencyDigits(currency: string): number {
 }
 
 /** `{amount: 1999, currency: "EUR"}` → `€19.99`. */
-export function formatPrice(price: { amount: number; currency: string }): string {
+export function formatPrice(price: { amount: number; currency: string }, locale: string = LOCALE): string {
   const digits = currencyDigits(price.currency);
-  return new Intl.NumberFormat(LOCALE, { style: "currency", currency: price.currency }).format(price.amount / 10 ** digits);
+  return new Intl.NumberFormat(locale, { style: "currency", currency: price.currency }).format(price.amount / 10 ** digits);
+}
+
+/** The decimal text of a stored price, for editing it. */
+export function priceText(price: { amount: number; currency: string } | null): string {
+  if (!price) return "";
+  const digits = currencyDigits(price.currency);
+  return (price.amount / 10 ** digits).toFixed(digits);
 }
 
 /** A typed amount (`19.99` or `19,99`) in `currency` → its price in minor units; `null` when

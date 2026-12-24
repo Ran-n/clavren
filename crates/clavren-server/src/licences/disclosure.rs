@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:15.076583
-//+ Revised: 	2026/11/14 00:38:43.698553
+//+ Revised: 	2026/11/22 00:10:43.197852
 // -----------------------------------------------------------------------------
 
 //! The three ways a stored key leaves the server: **Reveal**, **Copy message** and CSV export.
@@ -14,7 +14,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::{LicenceRow, State, repository, secrets};
-use crate::audit::{self, Actor};
+use crate::audit::{self, Actor, AuditAction};
 use crate::customers::{self, Customer};
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -22,13 +22,12 @@ use crate::http::expand::{by_id, distinct};
 use crate::products::message_template::{self, Values};
 use crate::products::{self, Product};
 
-const ENTITY: &str = "licence";
 pub const CSV_HEADER: &str =
     "licence_id,product_code,customer_name,customer_email,key,state,issued_at,expires_at,notes,test,price,currency";
 
 pub async fn reveal(state: &AppState, actor: &Actor, id: Uuid) -> Result<LicenceKey, ApiError> {
     let key = key_of(state, id).await?;
-    audit::record_for_each(&state.pool, actor, "licence.key_revealed", ENTITY, &[id], json!({})).await?;
+    audit::record_for_each(&state.pool, actor, AuditAction::LicenceKeyRevealed, &[id], json!({})).await?;
     tracing::info!(licence = %id, "licence key revealed");
     Ok(key)
 }
@@ -42,7 +41,7 @@ pub async fn message(state: &AppState, actor: &Actor, id: Uuid) -> Result<String
         Some(customer_id) => customers::repository::find(&state.pool, customer_id).await?,
         None => None,
     };
-    audit::record_for_each(&state.pool, actor, "licence.message_copied", ENTITY, &[id], json!({})).await?;
+    audit::record_for_each(&state.pool, actor, AuditAction::LicenceMessageCopied, &[id], json!({})).await?;
     tracing::info!(licence = %id, "licence message copied");
     Ok(fill_message(&product, customer.as_ref(), &[key]))
 }
@@ -68,38 +67,54 @@ pub async fn export(state: &AppState, actor: &Actor, rows: &[LicenceRow]) -> Res
     let customers =
         by_id(customers::repository::find_many(&state.pool, &distinct(rows, |row| row.customer_id)).await?, |c| c.id);
     let keys = keys_of(state, &ids).await?;
-    // only revoking deletes a key: an empty cell for any other licence would pass for a real answer
-    if let Some(row) = rows.iter().find(|row| row.state() != State::Revoked && !keys.contains_key(&row.id)) {
-        tracing::error!(licence = %row.id, "a licence that isn't revoked has no stored key");
-        return Err(ApiError::internal("a licence that isn't revoked has no stored key"));
-    }
+    ensure_keys_stored(rows, &keys)?;
     let mut csv = String::from(CSV_HEADER);
     csv.push_str("\r\n");
     for row in rows {
-        let customer = row.customer_id.and_then(|id| customers.get(&id));
-        let cells = [
-            row.id.to_string(),
-            products.get(&row.product_id).map(|product| product.code.clone()).unwrap_or_default(),
-            customer.map(|customer| customer.name.clone()).unwrap_or_default(),
-            customer.and_then(|customer| customer.email.clone()).unwrap_or_default(),
-            keys.get(&row.id).map(LicenceKey::formatted).unwrap_or_default(),
-            row.state().as_str().to_string(),
-            row.created_at.to_rfc3339(),
-            row.expires_at.map(|at| at.to_rfc3339()).unwrap_or_default(),
-            row.internal_notes.clone().unwrap_or_default(),
-            row.is_test.to_string(),
-            row.price.price().map(|price| price.decimal()).unwrap_or_default(),
-            row.price.price_currency.clone().unwrap_or_default(),
-        ];
-        csv.push_str(&cells.iter().map(|cell| csv_cell(cell)).collect::<Vec<_>>().join(","));
+        csv.push_str(&csv_line(row, &products, &customers, &keys));
         csv.push_str("\r\n");
     }
-    audit::record_for_each(&state.pool, actor, "licence.exported", ENTITY, &ids, json!({})).await?;
+    audit::record_for_each(&state.pool, actor, AuditAction::LicenceExported, &ids, json!({})).await?;
     tracing::info!(count = ids.len(), "licences exported");
     Ok(csv)
 }
 
-/// One CSV cell. A value a spreadsheet would run as a formula (starting with `=`, `+`, `-`, `@`,
+/// Refuses an export when a licence that isn't revoked has no stored key: only revoking deletes a
+/// key, so an empty cell for it would pass for a real answer.
+fn ensure_keys_stored(rows: &[LicenceRow], keys: &HashMap<Uuid, LicenceKey>) -> Result<(), ApiError> {
+    if let Some(row) = rows.iter().find(|row| row.state() != State::Revoked && !keys.contains_key(&row.id)) {
+        tracing::error!(licence = %row.id, "a licence that isn't revoked has no stored key");
+        return Err(ApiError::internal("a licence that isn't revoked has no stored key"));
+    }
+    Ok(())
+}
+
+/// One licence as a CSV line, without its line break.
+fn csv_line(
+    row: &LicenceRow,
+    products: &HashMap<Uuid, Product>,
+    customers: &HashMap<Uuid, Customer>,
+    keys: &HashMap<Uuid, LicenceKey>,
+) -> String {
+    let customer = row.customer_id.and_then(|id| customers.get(&id));
+    let cells = [
+        row.id.to_string(),
+        products.get(&row.product_id).map(|product| product.code.clone()).unwrap_or_default(),
+        customer.map(|customer| customer.name.clone()).unwrap_or_default(),
+        customer.and_then(|customer| customer.email.clone()).unwrap_or_default(),
+        keys.get(&row.id).map(LicenceKey::formatted).unwrap_or_default(),
+        row.state().as_str().to_string(),
+        row.created_at.to_rfc3339(),
+        row.expires_at.map(|at| at.to_rfc3339()).unwrap_or_default(),
+        row.internal_notes.clone().unwrap_or_default(),
+        row.is_test.to_string(),
+        row.price.price().map(|price| price.decimal()).unwrap_or_default(),
+        row.price.price_currency.clone().unwrap_or_default(),
+    ];
+    cells.iter().map(|cell| csv_cell(cell)).collect::<Vec<_>>().join(",")
+}
+
+// One CSV cell. A value a spreadsheet would run as a formula (starting with `=`, `+`, `-`, `@`,
 /// tab or carriage return) gets a leading `'`; a value with a comma, quote or line break is quoted.
 pub fn csv_cell(value: &str) -> String {
     let guarded =

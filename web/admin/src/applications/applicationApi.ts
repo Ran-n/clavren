@@ -1,7 +1,9 @@
 // The application calls the page shares: the list address for the current filters, and the IDs
 // of every application matching a filter (for bulk actions on "all that match").
 
-import { ApiError, getAll, query } from "../shared/api";
+import { ApiError } from "../shared/api";
+import { getAll } from "../shared/getAll";
+import { query } from "../shared/query";
 import { formatNumber } from "../shared/format";
 import type { Id, Licence, Product, Related } from "../shared/types";
 

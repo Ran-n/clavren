@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/11 16:32:48.633583
-//+ Revised: 	2026/11/11 16:32:53.351919
+//+ Revised: 	2026/11/22 00:10:41.936148
 // -----------------------------------------------------------------------------
 
 //! The web form's human check: Cloudflare Turnstile. The page shows Cloudflare's widget, which
@@ -53,20 +53,9 @@ impl HumanCheck for Turnstile {
     fn verify<'a>(&'a self, answer: &'a str, ip: IpAddr) -> Verdict<'a> {
         let (agent, settings, answer) = (self.agent.clone(), self.settings.clone(), answer.to_string());
         Box::pin(async move {
-            let asked = tokio::task::spawn_blocking(move || {
-                let form = [("secret", settings.secret.as_str()), ("response", &answer), ("remoteip", &ip.to_string())];
-                let mut response =
-                    agent.post(&settings.verify_url).send_form(form).map_err(|error| error.to_string())?;
-                let status = response.status().as_u16();
-                let text = response.body_mut().read_to_string().map_err(|error| error.to_string())?;
-                if status != 200 {
-                    return Err(format!("Turnstile answered HTTP {status}"));
-                }
-                serde_json::from_str::<Answer>(&text)
-                    .map_err(|error| format!("Turnstile's answer is malformed: {error}"))
-            })
-            .await
-            .map_err(|error| error.to_string())??;
+            let asked = tokio::task::spawn_blocking(move || ask(&agent, &settings, &answer, ip))
+                .await
+                .map_err(|error| error.to_string())??;
             // a wrong secret is the server's fault, not the applicant's
             if asked.error_codes.iter().any(|code| code.ends_with("-input-secret")) {
                 return Err(format!("Turnstile refused the secret ({:?}): check {}", asked.error_codes, SECRET_VAR));
@@ -77,4 +66,16 @@ impl HumanCheck for Turnstile {
             Ok(asked.success)
         })
     }
+}
+
+/// The blocking request to Turnstile's verify URL, and what it answered.
+fn ask(agent: &ureq::Agent, settings: &TurnstileSettings, answer: &str, ip: IpAddr) -> Result<Answer, String> {
+    let form = [("secret", settings.secret.as_str()), ("response", answer), ("remoteip", &ip.to_string())];
+    let mut response = agent.post(&settings.verify_url).send_form(form).map_err(|error| error.to_string())?;
+    let status = response.status().as_u16();
+    let text = response.body_mut().read_to_string().map_err(|error| error.to_string())?;
+    if status != 200 {
+        return Err(format!("Turnstile answered HTTP {status}"));
+    }
+    serde_json::from_str::<Answer>(&text).map_err(|error| format!("Turnstile's answer is malformed: {error}"))
 }

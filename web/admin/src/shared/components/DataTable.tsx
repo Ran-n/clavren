@@ -5,6 +5,8 @@
 
 import { Fragment, type ReactNode } from "react";
 import type { Selection } from "../selection";
+import { DataTableHead } from "./DataTableHead";
+import { DataTableRow } from "./DataTableRow";
 
 export type Column<T> = {
   key: string;
@@ -54,25 +56,7 @@ export function DataTable<T>({ rows, columns, visible, rowKey, label, selection,
         </p>
       )}
       <table className={`table ${loading ? "is-loading" : ""}`} aria-label={label}>
-        <thead>
-          <tr>
-            {selection && (
-              <th className="table__check">
-                <input
-                  type="checkbox"
-                  aria-label="Select every row on this page"
-                  checked={pageSelected}
-                  onChange={(event) => selection.setPage(pageIds, event.target.checked)}
-                />
-              </th>
-            )}
-            {shown.map((column) => (
-              <th key={column.key} scope="col" className={column.className}>
-                {column.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
+        <DataTableHead shown={shown} selection={selection} pageIds={pageIds} pageSelected={Boolean(pageSelected)} />
         <tbody>
           {firstRow}
           {rows.map((row) => {
@@ -80,23 +64,7 @@ export function DataTable<T>({ rows, columns, visible, rowKey, label, selection,
             const extra = below?.(row);
             return (
               <Fragment key={id}>
-                <tr className={selection?.has(id) ? "is-selected" : undefined}>
-                  {selection && (
-                    <td className="table__check">
-                      <input
-                        type="checkbox"
-                        aria-label="Select this row"
-                        checked={selection.has(id)}
-                        onChange={() => selection.toggle(id)}
-                      />
-                    </td>
-                  )}
-                  {shown.map((column) => (
-                    <td key={column.key} className={column.className} data-label={column.label}>
-                      {column.render(row)}
-                    </td>
-                  ))}
-                </tr>
+                <DataTableRow row={row} id={id} shown={shown} selection={selection} />
                 {extra && (
                   <tr className="table__below">
                     <td colSpan={span}>{extra}</td>

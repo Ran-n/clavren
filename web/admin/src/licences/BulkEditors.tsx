@@ -5,7 +5,8 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "../shared/components/Button";
 import { ErrorNotice } from "../shared/components/Notice";
-import { PriceInput, useDefaultCurrency } from "../shared/components/PriceField";
+import { PriceInput } from "../shared/components/PriceField";
+import { useDefaultCurrency } from "../shared/overviewFacts";
 import { parsePrice } from "../shared/format";
 import type { Price } from "../shared/types";
 import { CustomerPicker, type CustomerChoice } from "./CustomerPicker";

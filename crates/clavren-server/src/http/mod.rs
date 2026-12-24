@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 14:53:29.794899
-//+ Revised: 	2026/11/14 11:36:31.223762
+//+ Revised: 	2026/11/23 10:48:16.857382
 // -----------------------------------------------------------------------------
 
 //! The HTTP side: the router, its shared state and the layers every request goes through.
@@ -14,6 +14,7 @@ pub mod fields;
 pub mod health;
 pub mod pagination;
 pub mod patch;
+pub mod public;
 pub mod rate_limit;
 
 use std::sync::Arc;
@@ -34,9 +35,10 @@ use crate::applications::human_check::{HumanCheck, Turnstile};
 use crate::clock::Clock;
 use crate::config::{AdminAuthSettings, ApplicationSettings, Config, LicensingSettings, ProxySettings, UpdateSettings};
 use crate::crypto::key_ring::KeyRing;
+use crate::payments::Payments;
 use crate::{
     activations, admin_auth, admin_preferences, applications, audit, backups, customers, dashboard, licences, overview,
-    products, updates,
+    products, purchases, updates,
 };
 use error::ApiError;
 use rate_limit::{FailureLimiter, PublicLimits};
@@ -56,6 +58,8 @@ pub struct AppState {
     pub public_limits: Arc<PublicLimits>,
     /// The web application form's human check, when the server has Turnstile keys.
     pub human_check: Option<Arc<dyn HumanCheck>>,
+    /// The payment providers that sell keys online; none until one is configured.
+    pub payments: Arc<Payments>,
 }
 
 /// The parts of the configuration request handlers need.
@@ -86,7 +90,13 @@ impl AppState {
             login_failures: Arc::new(login_failures),
             public_limits: Arc::new(PublicLimits::default()),
             human_check,
+            payments: Arc::new(Payments::default()),
         }
+    }
+
+    /// This state with `payments` as its payment providers.
+    pub fn with_payments(self, payments: Payments) -> Self {
+        Self { payments: Arc::new(payments), ..self }
     }
 }
 
@@ -139,6 +149,7 @@ async fn method_not_allowed() -> ApiError {
 fn public_routes() -> Router<AppState> {
     activations::public_routes::routes()
         .merge(applications::public_routes())
+        .merge(purchases::public_routes())
         .method_not_allowed_fallback(method_not_allowed)
         .layer(no_store())
 }
@@ -152,6 +163,7 @@ fn admin_routes() -> Router<AppState> {
         .merge(licences::routes())
         .merge(activations::routes())
         .merge(applications::routes())
+        .merge(purchases::routes())
         .merge(audit::routes())
         .merge(backups::routes())
         .merge(overview::routes())

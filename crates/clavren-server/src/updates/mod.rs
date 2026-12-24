@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/09 09:57:45.588285
-//+ Revised: 	2026/11/14 11:38:23.698485
+//+ Revised: 	2026/11/22 00:10:44.528860
 // -----------------------------------------------------------------------------
 
 //! Server updates: which version runs, whether a newer release is out, and installing it.
@@ -15,8 +15,10 @@
 //! - `POST /updates/check`: check now.
 //! - `POST /updates/install`: install the newer release (backing up first, unless told not to).
 
+mod current;
 pub mod files;
 mod install;
+mod sources;
 mod status;
 pub mod version;
 

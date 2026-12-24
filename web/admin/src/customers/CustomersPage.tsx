@@ -2,7 +2,9 @@
 // (which erases their name and email but keeps their licences working).
 
 import { useState } from "react";
-import { api, inTurn, query } from "../shared/api";
+import { api } from "../shared/api";
+import { inTurn } from "../shared/inTurn";
+import { query } from "../shared/query";
 import { Button } from "../shared/components/Button";
 import { ConfirmStrip } from "../shared/components/ConfirmStrip";
 import { DataTable, type Column } from "../shared/components/DataTable";

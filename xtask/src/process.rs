@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 13:04:41.708807
-//+ Revised: 	2026/11/09 22:30:57.849527
+//+ Revised: 	2026/11/22 00:10:48.394616
 // -----------------------------------------------------------------------------
 
 //! Running the tools the launcher drives: the server's binaries through cargo, npm, PowerShell.
@@ -53,7 +53,7 @@ fn cargo_command(root: &Path, binary: &str, args: &[&str]) -> Command {
 }
 
 /// The cargo that started this launcher, with the same toolchain and `.cargo/config.toml`.
-fn cargo() -> std::ffi::OsString {
+pub fn cargo() -> std::ffi::OsString {
     std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into())
 }
 

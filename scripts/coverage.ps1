@@ -2,7 +2,10 @@
 # listing each file's uncovered lines. Starts the local database first.
 #   .\scripts\coverage.ps1
 # Needs cargo-llvm-cov (cargo install cargo-llvm-cov); llvm-tools comes with the pinned toolchain.
-# Raise MinLines as coverage grows; never lower it.
+# Raise MinLines as coverage grows; never lower it. Branch coverage is measured too when the
+# compiler can (cargo llvm-cov's --branch needs a nightly toolchain); on the pinned stable one the
+# script says so once and keeps the line gate. MinBranches starts at the first measured figure,
+# rounded down to a whole percent, and is only ever raised.
 #
 # Lines left uncovered on purpose (everything else the report lists needs a test):
 #   crates\clavren-server\src\startup.rs shutdown_signal
@@ -58,6 +61,8 @@
 param()
 $ErrorActionPreference = 'Stop'
 $MinLines = 97
+# None measured yet: the pinned toolchain is stable (see above).
+$MinBranches = $null
 
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -66,5 +71,20 @@ Set-Location $root
 # cargo reports progress on stderr, which Windows PowerShell would otherwise treat as a failure;
 # the exit code below is what decides
 $ErrorActionPreference = 'Continue'
-cargo llvm-cov --workspace --exclude xtask --show-missing-lines --fail-under-lines $MinLines
+$coverage = @('--workspace', '--exclude', 'xtask', '--show-missing-lines', '--fail-under-lines', $MinLines)
+if ((rustc --version) -match 'nightly') {
+    $coverage += '--branch'
+    $branchesMeasured = $true
+} else {
+    $branchesMeasured = $false
+    Write-Host 'branch coverage needs a nightly toolchain (cargo llvm-cov --branch is unstable): lines only'
+}
+cargo llvm-cov @coverage
 if ($LASTEXITCODE -ne 0) { throw "coverage is below $MinLines% of lines, or a test failed" }
+if ($branchesMeasured) {
+    # cargo llvm-cov has no branch gate of its own: read the total from its summary
+    $summary = cargo llvm-cov report --json --summary-only | ConvertFrom-Json
+    $branches = [math]::Round($summary.data[0].totals.branches.percent, 2)
+    Write-Host "branch coverage: $branches%"
+    if ($null -ne $MinBranches -and $branches -lt $MinBranches) { throw "branch coverage $branches% is below $MinBranches%" }
+}

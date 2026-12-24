@@ -2,22 +2,10 @@
 // days, then Enter or leaving the field saves and Escape cancels, as every inline value does. A
 // number outside 2 to 3,650 is refused in place and nothing is saved.
 
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, type KeyboardEvent } from "react";
 import { Badge } from "../shared/components/Badge";
-import { describe, plural } from "../shared/errors";
-import { useFocusOnClose } from "../shared/hooks";
-
-const MIN_OFFLINE_DAYS = 2;
-const MAX_OFFLINE_DAYS = 3650;
-const OUT_OF_RANGE = "Enter 2 to 3,650 days.";
-
-/** The days typed, when they are a whole number in range. */
-function parseOfflineDays(text: string): number | null {
-  const trimmed = text.trim();
-  if (!/^\d+$/.test(trimmed)) return null;
-  const days = Number(trimmed);
-  return days >= MIN_OFFLINE_DAYS && days <= MAX_OFFLINE_DAYS ? days : null;
-}
+import { plural } from "../shared/errors";
+import { useOfflineDays } from "./useOfflineDays";
 
 type Props = {
   days: number;
@@ -27,42 +15,8 @@ type Props = {
 
 export function OfflineDays({ days, onSave }: Props) {
   const valueId = useId();
-  const [draft, setDraft] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const finishing = useRef(false);
-  const trigger = useFocusOnClose<HTMLButtonElement>(draft !== null);
-
-  function start() {
-    setDraft(String(days));
-    setError(null);
-    finishing.current = false;
-  }
-
-  function cancel() {
-    finishing.current = true;
-    setDraft(null);
-    setError(null);
-  }
-
-  async function commit() {
-    if (draft === null || finishing.current) return;
-    const next = parseOfflineDays(draft);
-    if (next === null) return setError(OUT_OF_RANGE);
-    if (next === days) return cancel();
-    finishing.current = true;
-    setSaving(true);
-    try {
-      await onSave(next);
-      setDraft(null);
-      setError(null);
-    } catch (failure) {
-      setError(describe(failure));
-      finishing.current = false;
-    } finally {
-      setSaving(false);
-    }
-  }
+  const view = useOfflineDays({ days, onSave });
+  const { draft, saving, error, trigger, start, cancel, commit, setDraft } = view;
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {

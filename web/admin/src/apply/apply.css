@@ -107,3 +107,35 @@ body {
   margin: 0.5rem 0 0;
   font-size: 1.2rem;
 }
+
+/* Buying: Buy a key on the key page, the number of keys with − and +, and the live total. */
+.apply-key-page__buy {
+  margin: 0;
+}
+
+.buy-quantity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.apply-form .buy-quantity input {
+  width: 5rem;
+  text-align: center;
+}
+
+.buy-total {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.buy-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.buy-notes p {
+  margin: 0;
+}

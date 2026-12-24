@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:10.584826
-//+ Revised: 	2026/11/14 11:48:57.790856
+//+ Revised: 	2026/11/23 10:48:12.693882
 // -----------------------------------------------------------------------------
 
 //! The licence of one application on this computer: its offline status, and when to check online.
@@ -68,12 +68,12 @@ impl Client {
             Ok(Some(bytes)) => (parse_state(&bytes), Stored::Known(Some(bytes))),
             Ok(None) => (State::default(), Stored::Known(None)),
             Err(error @ StoreError::Io { .. }) => {
-                log::error!("the saved licence state can't be read ({error}); it won't be overwritten");
+                tracing::error!(%error, "the saved licence state can't be read; it won't be overwritten");
                 unreadable = Some(error.to_string());
                 (State::default(), Stored::Unknown)
             }
             Err(error) => {
-                log::warn!("the saved licence state can't be read ({error}); starting over");
+                tracing::warn!(%error, "the saved licence state can't be read; starting over");
                 (State::default(), Stored::Unknown)
             }
         };
@@ -109,27 +109,15 @@ impl Client {
         if let Some(refusal) = state.refusal {
             return refusal_outcome(refusal);
         }
-        let Some(token) = state.token.as_deref() else {
-            return match (&state.activation, &state.application) {
-                (Some(_), _) => Outcome::NeedsCheck,
-                (None, Some(Application::Pending { .. })) => Outcome::ApplicationPending,
-                (None, Some(Application::Rejected { reason })) => {
-                    Outcome::ApplicationRejected { reason: reason.clone() }
-                }
-                (None, None) => Outcome::NeedsActivation,
-            };
-        };
-        let behind_latest = state
-            .latest_seen
-            .is_some_and(|latest| latest.checked_sub_signed(ROLLBACK_TOLERANCE).is_none_or(|earliest| now < earliest));
-        if behind_latest || state.rewound_by(now) > ROLLBACK_TOLERANCE.num_seconds() {
-            log::warn!("the clock is behind the latest time seen; the licence must be checked online");
+        let Some(token) = state.token.as_deref() else { return tokenless_outcome(state) };
+        if clock_set_back(state, now) {
+            tracing::warn!("the clock is behind the latest time seen; the licence must be checked online");
             return Outcome::NeedsCheck;
         }
         let claims = match self.usable_claims(state, token, server_now(state, now)) {
             Ok(claims) => claims,
             Err(problem) => {
-                log::info!("the cached licence token can't be used: {problem}");
+                tracing::info!(%problem, "the cached licence token can't be used");
                 return Outcome::NeedsCheck;
             }
         };
@@ -185,4 +173,24 @@ pub(crate) fn server_now(state: &State, now: DateTime<Utc>) -> DateTime<Utc> {
 
 fn device_public_key(state: &State) -> Option<[u8; 32]> {
     signing_key(state).map(|key| key.verifying_key().to_bytes())
+}
+
+/// Without a token: waiting for a check, for a purchase, for an application, or for a key.
+fn tokenless_outcome(state: &State) -> Outcome {
+    match (&state.activation, &state.application) {
+        (Some(_), _) => Outcome::NeedsCheck,
+        (None, _) if state.purchase.is_some() => Outcome::PurchasePending,
+        (None, Some(Application::Pending { .. })) => Outcome::ApplicationPending,
+        (None, Some(Application::Rejected { reason })) => Outcome::ApplicationRejected { reason: reason.clone() },
+        (None, None) => Outcome::NeedsActivation,
+    }
+}
+
+/// The clock is behind the latest time seen by more than the tolerance, or was set back by more
+/// than that in all.
+fn clock_set_back(state: &State, now: DateTime<Utc>) -> bool {
+    let behind_latest = state
+        .latest_seen
+        .is_some_and(|latest| latest.checked_sub_signed(ROLLBACK_TOLERANCE).is_none_or(|earliest| now < earliest));
+    behind_latest || state.rewound_by(now) > ROLLBACK_TOLERANCE.num_seconds()
 }

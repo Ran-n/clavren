@@ -18,12 +18,16 @@ export type ServerSpec = {
   stateFile: string;
   /** A second admin, for the tests where another admin signs in in another tab. */
   otherAdmin: boolean;
+  /** Keys sell through a stand-in payment provider (`--fake-payments`): the checkout page is the
+   * purchase's own return page. */
+  fakePayments: boolean;
 };
 
-function spec(name: ServerName, port: number, otherAdmin: boolean): ServerSpec {
+function spec(name: ServerName, port: number, otherAdmin: boolean, fakePayments: boolean): ServerSpec {
   return {
     port,
     otherAdmin,
+    fakePayments,
     url: `http://127.0.0.1:${port}`,
     database: `clavren_e2e_${name}`,
     dataDir: join(TARGET, `e2e-${name}-data`),
@@ -33,9 +37,10 @@ function spec(name: ServerName, port: number, otherAdmin: boolean): ServerSpec {
 }
 
 export const SERVERS: Record<ServerName, ServerSpec> = {
-  flows: spec("flows", 8091, true),
-  // no second admin: its creation would show in the screenshots' audit log
-  rendered: spec("rendered", 8092, false),
+  flows: spec("flows", 8091, true, true),
+  // no second admin: its creation would show in the screenshots' audit log; no payment provider,
+  // so the screenshots show selling online as not set up
+  rendered: spec("rendered", 8092, false, false),
 };
 
 /** What e2e_server prints when it is ready. */

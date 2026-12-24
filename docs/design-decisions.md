@@ -1,10 +1,12 @@
-[//]: # ( ---------------------------------------------------------------------- )
-[//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
-[//]: # (+ Created: 	2026/11/02 14:18:55.155237 )
-[//]: # (+ Revised: 	2026/11/14 12:10:35.314040 )
-[//]: # ( ---------------------------------------------------------------------- )
+<!--
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:18:55.155237
++ Revised: 	2026/12/23 23:17:27.209456
+-->
 
 # Design decisions
+
+[README](../README.md) · [Spec](spec.md) · [API](api.md) · [Client integration](client-integration.md) · [Deployment](deployment.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · **Design decisions**
 
 Why Clavren is built the way it is, where it departs from the usual defaults, and the checks
 behind its database design. The full specification is [spec.md](spec.md).
@@ -215,7 +217,7 @@ changes for every installed copy at once.
 
 ## Prices are recorded per key
 
-Selling stays outside Clavren for now, but what keys cost is recorded so the dashboard shows which
+Taking money stays with a payment provider (see below), but what keys cost is recorded so the dashboard shows which
 were sold, given away or tested, and the later payment work builds on it.
 
 - **Minor units and a code, never floats.** `1999` + `EUR` is €19.99; cents never drift, and every
@@ -228,6 +230,35 @@ were sold, given away or tested, and the later payment work builds on it.
 - **No currency conversion.** Sums are per currency; `CLAVREN_CURRENCY` only preselects the
   dashboard's currency, so changing it never relabels stored amounts.
 - **Test licences have no price**, held by a check constraint: they are never a sale.
+
+## Payment providers behind one interface
+
+Keys can be sold online, but the administrator hasn't chosen who takes the money (Stripe Managed
+Payments is the plan, not decided; it may also refuse a hobby seller). So everything that doesn't
+depend on the provider is built once, behind `payments::PaymentProvider` (Strategy, like the human
+check): the purchases, issuing their keys, the public endpoints. A provider only opens a checkout
+page and reports a purchase paid or ended; adding one, or swapping Stripe for Paddle, touches
+nothing else.
+
+- **The provider sells.** A Merchant of Record handles VAT, refunds and disputes; Clavren never
+  sees card data. Until a provider is configured, no product can sell online.
+- **The keys follow the payment, not the checkout.** A purchase paid after its checkout expired, or
+  after its product was made inactive, still gets its keys: the buyer paid. One whose product was
+  deleted is recorded paid without keys and logged, so it can be refunded.
+- **Reports arrive more than once.** The purchase row is locked and a second report changes
+  nothing. The product is locked before the purchase, the order deleting a product takes them in.
+- **The buyer becomes a customer by email.** The same email (ignoring case) is the same customer;
+  a name or address the provider let through but a customer's rules wouldn't is tidied, never
+  refused.
+- **System work is audited without an admin.** The paid purchase and each licence it issues are
+  recorded with no admin and no address.
+- **Refunds come from the provider.** Under a Merchant of Record the provider may refund by
+  itself, and a dispute is decided by the buyer's bank, so the dashboard has no Refund button:
+  Clavren only hears about it. All the money back (a full refund, a lost dispute) revokes the keys
+  it paid for; a partial refund is a goodwill gesture and keeps them, the administrator revokes
+  by hand if not. An open dispute keeps them too: disputes can be won, and a buyer locked out
+  meanwhile is worse than a seller who loses. The provider reports the total refunded so far, not
+  each refund, so a repeated or late report can't count twice.
 
 ## Revoking a device is a reset
 
@@ -328,10 +359,11 @@ the only folder it can write:
 - **Installing** (`clavren-update.sh`, as root) runs when **Update** writes `request.json`. The
   request is untrusted (the unprivileged server wrote it): it may only name a version, three plain
   numbers, and whether to skip the backup, both checked before use and never put in a command
-  unchecked. Everything else is decided by the root script: it asks the forge again and requires
-  the version to be the newest release right now and newer than the installed one, takes the
-  bundle and checksum from that release, checks the BLAKE3 sum, and runs the bundle's own
-  `install.sh`, so a release's new install steps apply as in an upgrade by hand.
+  unchecked. Everything else is decided by the root script: it asks the forges again and requires
+  the version to be the newest release right now and newer than the installed one, checks the
+  release's signature, takes the bundle from that release, checks it against the signed hash,
+  and runs the bundle's own `install.sh`, so a release's new install steps apply as in an
+  upgrade by hand.
 
 The alternatives give the server too much. `sudo` for one command, a polkit rule allowing it to
 start a unit, or running the server as root all let a compromised server choose what runs as
@@ -342,17 +374,84 @@ root would follow): it moves the request aside by name and writes its progress t
 `/var/lib/clavren-update/status.json`, in a folder only root can write. The server reads both and
 treats an update still "running" after 20 minutes (the service times out at 15) as failed.
 
-A BLAKE3 checksum next to the bundle only catches a broken download, not a compromised forge
-account. Signing releases is a separate step, not taken yet.
+Both scripts ask **GitHub and GitLab at once** (`release_pick` in
+`deploy/clavren-release-verify.sh`), and the newer release wins, GitHub on a tie. A forge that
+fails, times out or answers something that isn't a release is skipped while the other answers,
+and the dashboard says so ("GitHub didn't answer (the request timed out); checked GitLab.");
+only when both fail is the check failed, naming both reasons. Every request is HTTPS only, has
+10 s to connect and 30 s in all (the bundle: 300 s), is capped in size (1 MiB for a release
+answer, 1 KiB for a `.b3` or `.minisig`, 64 MiB for the bundle, which is about 5 MiB), and sends
+nothing but `Accept` and `User-Agent: Clavren/<version>`. Drafts and pre-releases are never
+offered.
+
+## Signed releases
+
+A BLAKE3 checksum next to the bundle only catches a broken download: whoever can publish on the
+forge account could also publish a matching checksum, and the root updater would run their
+`install.sh`. So every release asset also has `<asset>.minisig`, a signature in
+[minisign's format](https://jedisct1.github.io/minisign/) made by `clavren-sign`
+(`crates/clavren-sign`), and nothing is offered or installed unless it verifies against one of
+two release public keys built into `deploy/clavren-release-verify.sh` (and `clavren-sign`, and
+the README; tests compare the three).
+
+- **What is signed.** minisign's prehashed signature covers the file's BLAKE2b-512 hash; its
+  trusted comment is the release statement `clavren-release-v2 version:<version>
+  file:<asset> blake3:<hash>`, signed too. Naming the version and the file means a genuine older
+  bundle can't be served as the newer one, and the hash ties the signature to the `.b3`.
+- **When it is checked.** The check script and the root updater each fetch the `.b3` and the
+  `.minisig` first and check the statement for exactly the offered version, bundle name and hash,
+  before one byte of the bundle is requested; the root updater never trusts what the check
+  wrote. After the download, the bundle must have the signed BLAKE3 hash, and the first signature
+  must hold for its BLAKE2b-512 hash. All of it with `openssl` (3.0 or newer) and `b3sum`, which
+  the Pi has; `install.sh` installs `openssl` where it is missing.
+- **Why minisign's format.** Anyone can check a download by hand with `minisign -Vm <bundle> -P
+  <key>`, with a common tool, instead of trusting Clavren's own code; the same format is used
+  across Breren's projects.
+- **Two keys.** The first signs every release. The second is a backup kept offline, used only to
+  sign the release that replaces a lost or stolen first key (that release then ships the backup
+  and a new key). The signing key is kept encrypted to the maintainer's GPG key in
+  `~/.release-keys/`, with a copy and the backup in a password manager; neither ever enters the
+  repository, CI or a forge.
+- **Trust on first use.** Servers on 0.7.0 or older have the unsigned updater: they install the
+  first signed release (0.8.0) on the checksum alone, as before, and check signatures from then
+  on. That release's notes say so.
+
+Common practice for self-updating tools is the same shape (a detached signature over a hash,
+keys pinned in the installed program: minisign itself, signify in OpenBSD, Tauri's updater). The
+difference here is only that the updater is two shell scripts, so the checks are written with
+`openssl` rather than a library; `crates/clavren-server/tests/update_scripts` runs the real
+scripts against a fake forge with releases signed by `clavren-sign`.
+
+## One bundle is both the portable form and the installer
+
+The rule every Breren app follows is a portable build and an installer for every platform it
+supports. Clavren supports one, 64-bit Raspberry Pi OS, and its bundle is both: unpacked, it runs
+from its own folder (`bin/clavren`), and its `deploy/install.sh` is the installer. A separate
+`-portable` and `-setup` file would carry the same bytes twice. The bundle keeps the name
+`clavren-<version>-aarch64-linux.tar.gz` rather than the rule's `-portable`/`-setup` suffixes:
+every installed server looks for exactly that name (`deploy/clavren-release-verify.sh`), and the
+rule keeps old names for months when renaming, which here would mean every server ever
+installed. `cargo xtask release` builds it, with the steps that once lived in a hand recipe
+(the path remap, the home-folder scan, modes and line endings) in code and tests, because on
+2026-11-15 every published bundle turned out to carry the build machine's user folder after one
+such hand step was missing.
 
 ## The install and update scripts are one file each
 
 `deploy/install.sh` and `deploy/clavren-update.sh` are longer than the 200 lines other files keep
 to, on purpose. `install.sh` runs from the unpacked bundle and copies a fixed list of files; the
-updater is replaced by `install.sh` while it may be running, which is why bash reads it whole (all
-of it is in `main`) before running any of it. A helper file sourced by either could be replaced
-on its own and leave two versions running together, so each stays the one file that is copied
-and run.
+updater is replaced by `install.sh` while it may be running, which is why every function in it is
+defined before `main` starts and `main` is the last line bash reads. The one-file rule covers the
+file's length, not long functions: `main` only names its steps (`take_lock`, `read_request`,
+`check_machine`, `find_release`, `verify_release`, `fetch_bundle`, `unpack_bundle`,
+`run_installer`, `report`), each a function with its own failure message.
+
+The exception is `deploy/clavren-release-verify.sh`, the release sources and signature checks
+both update scripts source, so the unprivileged check and the root updater can't disagree about
+what a valid release is. Each script reads it whole when it starts, so replacing it later
+changes nothing in a running script. `install.sh` installs it before the two scripts: a check
+that starts in between gets the new checks with the old script at worst, which is why the file's
+functions stay usable by the previous release's scripts.
 
 ## The dashboard's tests run against a frozen clock
 
@@ -391,15 +490,16 @@ Each table's non-trivial functional dependencies have its key as the determinant
 | `customers` | `id`; `email` when present | Name and email live here, not on each licence |
 | `licenses` | `id`; `key_lookup` | No stored state or redemption time (derived, see above); `is_test` depends on the licence alone; the price is what this key was charged, not a copy of the product's |
 | `license_key_secrets` | `license_id` | |
+| `purchases` | `id`; `secret_hash`; `(provider, payment_ref)` when paid | The price per key is what the buyer agreed to, a fact of the sale, not a copy of the product's; the buyer's name and email live on the customer, not here; the state is derived from `paid_at` and `ended_at` |
 | `license_applications` | `id`; `secret_hash`; `license_id` when present | The name and email are what the applicant typed, a fact of the application, not a copy of a customer (who may not exist, or may have another name); the decision's details (`license_id`, `rejection_reason`, `key_collected_at`) depend on the application and are checked against `decision` |
 | `activations` | `id` | At most one row per licence with `revoked_at IS NULL`, unless it is a test licence (trigger) |
 | `admin_users` | `id`; `username` | |
 | `admin_recovery_codes` | `id` | |
 | `admin_sessions` | `id`; `token_hash` | |
-| `admin_preferences` | `admin_user_id` | `preferences` is one opaque document per admin |
-| `audit_logs` | `id` | `metadata` is a snapshot of the event, not a copy of live data |
+| `admin_preferences` | `admin_user_id` | `preferences` is one opaque document per admin; the Issue panel's customer ID in it is a reference the database doesn't enforce, so deleting a customer removes it in the same transaction |
+| `audit_logs` | `id` | `metadata` is a snapshot of the event, not a copy of live data. The record type isn't stored: `action → entity_type` held for every row, a dependency on a non-key column, so it is derived from the action in code (`audit/action.rs`) since 0.8 |
 | `verification_challenges` | `id` | |
 | `backup_runs` | `id` | |
 | `check_counts` | `hour` | One total per hour, not a copy of anything stored elsewhere |
 
-A schema test checks these rules once the migrations exist.
+`crates/clavren-server/tests/schema` pins each table's columns, and `schema/audit.rs` checks that every audit action has its record type and that the down migration restoring the old column maps the same actions.

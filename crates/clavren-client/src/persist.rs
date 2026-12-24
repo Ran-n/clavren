@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 11:48:57.374613
-//+ Revised: 	2026/11/14 11:48:57.374613
+//+ Revised: 	2026/11/22 00:10:40.519509
 // -----------------------------------------------------------------------------
 
 //! Saving the state: what the store held when this program last read or wrote it, so two
@@ -40,7 +40,7 @@ impl Stored {
 /// The state saved as `bytes`; a damaged one counts as none.
 pub(crate) fn parse_state(bytes: &[u8]) -> State {
     serde_json::from_slice(bytes).unwrap_or_else(|error| {
-        log::warn!("the saved licence state is damaged ({error}); starting over");
+        tracing::warn!(%error, "the saved licence state is damaged; starting over");
         State::default()
     })
 }
@@ -88,11 +88,7 @@ impl Client {
         }
         let mut bytes = serde_json::to_vec(&new).map_err(|_| StoreError::Corrupt)?;
         let mut stored = self.stored.lock().unwrap_or_else(PoisonError::into_inner);
-        let saved = match &*stored {
-            Stored::Known(expected) => self.store.save_if_unchanged(expected.as_deref(), &bytes),
-            Stored::Unknown => self.store.save(&bytes).map(|()| true),
-        };
-        match saved {
+        match self.save_over(&stored, &bytes) {
             Ok(true) => {
                 stored.replace(Stored::Known(Some(bytes)));
                 *self.saved_seen.lock().unwrap_or_else(PoisonError::into_inner) = Seen::of(&new);
@@ -111,17 +107,26 @@ impl Client {
         }
     }
 
+    /// Saves `bytes`, only over what this copy last read when it knows that; `Ok(false)` when
+    /// another copy saved since.
+    fn save_over(&self, stored: &Stored, bytes: &[u8]) -> Result<bool, StoreError> {
+        match stored {
+            Stored::Known(expected) => self.store.save_if_unchanged(expected.as_deref(), bytes),
+            Stored::Unknown => self.store.save(bytes).map(|()| true),
+        }
+    }
+
     /// Takes what another copy of the application saved as this copy's state.
     fn adopt_stored(&self, state: &mut State, stored: &mut Stored) {
         match self.store.load() {
             Ok(bytes) => {
-                log::warn!("another copy of the application changed the saved licence; loading it again");
+                tracing::warn!("another copy of the application changed the saved licence; loading it again");
                 *state = bytes.as_deref().map(parse_state).unwrap_or_default();
                 *self.saved_seen.lock().unwrap_or_else(PoisonError::into_inner) = Seen::of(state);
                 stored.replace(Stored::Known(bytes));
             }
             // still what this copy last knew; the next save finds the difference again
-            Err(error) => log::error!("the licence another copy of the application saved can't be read: {error}"),
+            Err(error) => tracing::error!(%error, "the licence another copy of the application saved can't be read"),
         }
     }
 }

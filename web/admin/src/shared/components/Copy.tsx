@@ -40,8 +40,14 @@ export function copyFailure(failure: unknown): string {
   return navigator.clipboard ? "The browser didn't allow copying. Copy it by hand." : "This browser only copies on HTTPS or localhost. Copy it by hand.";
 }
 
+/** What a copy button says once it copied, and when it couldn't (English unless a page passes its own). */
+export type CopyTexts = { copied: string; failure: (failure: unknown) => string };
+const ENGLISH: CopyTexts = { copied: "Copied", failure: copyFailure };
+
+type CopyButtonProps = { text: () => Promise<string>; label: string; size?: "small" | "normal"; texts?: CopyTexts };
+
 /** A button that copies what `text` resolves to, then says so for a moment. */
-export function CopyButton({ text, label, size = "small" }: { text: () => Promise<string>; label: string; size?: "small" | "normal" }) {
+export function CopyButton({ text, label, size = "small", texts = ENGLISH }: CopyButtonProps) {
   const [state, setState] = useState<"idle" | "busy" | "copied">("idle");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -57,7 +63,7 @@ export function CopyButton({ text, label, size = "small" }: { text: () => Promis
       await copyText(text());
       setState("copied");
     } catch (failure) {
-      setError(copyFailure(failure));
+      setError(texts.failure(failure));
       setState("idle");
     }
   }
@@ -65,7 +71,7 @@ export function CopyButton({ text, label, size = "small" }: { text: () => Promis
   return (
     <>
       <Button size={size} busy={state === "busy"} onClick={() => void copy()}>
-        {state === "copied" ? "Copied" : label}
+        {state === "copied" ? texts.copied : label}
       </Button>
       {error && (
         <span className="inline-error" role="alert">

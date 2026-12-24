@@ -3,7 +3,7 @@
 // loading.
 
 import { useEffect, useRef, useState } from "react";
-import { getAll } from "../shared/api";
+import { getAll } from "../shared/getAll";
 import type { Product } from "../shared/types";
 
 export function useProducts(): { products: Product[]; loaded: boolean; error: unknown } {

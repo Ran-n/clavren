@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/12 23:08:56.973740
-//+ Revised: 	2026/11/14 17:20:31.140680
+//+ Revised: 	2026/11/23 10:48:17.292780
 // -----------------------------------------------------------------------------
 
 //! Money: a price is a whole amount in the currency's minor unit (cents for EUR) and an ISO 4217
@@ -10,6 +10,7 @@
 //! server checks only the code's shape (three uppercase letters); the dashboard only offers real
 //! currencies.
 
+use clavren_protocol::wire::PurchasePrice;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sqlx::FromRow;
 
@@ -87,6 +88,11 @@ impl TryFrom<Unchecked> for Price {
 }
 
 impl Price {
+    /// The price as the public API writes it.
+    pub fn to_wire(&self) -> PurchasePrice {
+        PurchasePrice { amount: self.amount, currency: self.currency.as_str().to_string() }
+    }
+
     pub fn new(amount: i64, currency: Currency) -> Result<Self, ApiError> {
         if (0..=MAX_AMOUNT).contains(&amount) {
             Ok(Self { amount, currency })

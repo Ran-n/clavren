@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 13:04:40.772096
-//+ Revised: 	2026/11/09 22:41:13.536135
+//+ Revised: 	2026/11/22 00:10:48.224870
 // -----------------------------------------------------------------------------
 
 //! Building the dashboard (`web/admin`) before the server embeds it, only when it is out of date.
@@ -53,6 +53,13 @@ pub fn build_if_stale(admin: &Path) -> Result<(), String> {
         tracing::info!(target: "xtask::dashboard", "dashboard up to date");
     }
     Ok(())
+}
+
+/// A clean install of the dependencies and a fresh build, for a release.
+pub fn build(admin: &Path) -> Result<(), String> {
+    tracing::info!(target: "xtask::dashboard", "installing the dashboard's dependencies and building it");
+    npm(admin, "ci")?;
+    npm(admin, "run build")
 }
 
 /// Whether `output` is missing or older than `input`.
@@ -139,13 +146,24 @@ mod tests {
     fn the_sources_leave_out_outputs_dependencies_and_tests() {
         let folder = tempfile::tempdir().unwrap();
         touch(&folder.path().join("src/pages/Overview.tsx"), 50);
-        touch(&folder.path().join("index.html"), 40);
+        touch(&folder.path().join("pages/index.html"), 40);
         for skipped in ["node_modules/x.js", "dist/index.html", "e2e/flows.spec.ts", "test-results/a.png"] {
             touch(&folder.path().join(skipped), 90);
         }
         let found = sources(folder.path()).unwrap();
-        assert_eq!(found.files, ["index.html", "src/pages/Overview.tsx"]);
+        assert_eq!(found.files, ["pages/index.html", "src/pages/Overview.tsx"]);
         assert_eq!(found.newest, SystemTime::UNIX_EPOCH + Duration::from_secs(50));
+    }
+
+    /// The served pages are in `pages/`: an edit to one makes the build stale.
+    #[test]
+    fn an_edited_page_is_newer_than_the_build() {
+        let folder = tempfile::tempdir().unwrap();
+        touch(&folder.path().join("src/main.tsx"), 50);
+        touch(&folder.path().join("dist/index.html"), 60);
+        touch(&folder.path().join("pages/index.html"), 70);
+        let found = sources(folder.path()).unwrap();
+        assert_eq!(found.newest, SystemTime::UNIX_EPOCH + Duration::from_secs(70));
     }
 
     /// Regression: only modification times counted, so deleting a source left the old build.

@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 14:53:29.442090
-//+ Revised: 	2026/11/03 04:54:22.410612
+//+ Revised: 	2026/11/22 00:10:43.905500
 // -----------------------------------------------------------------------------
 
 //! Log setup. Logs go to stdout (the systemd journal on the Pi), one target per module
@@ -31,11 +31,23 @@ pub fn parse_filter(filter: &str) -> Result<EnvFilter, LoggingError> {
     EnvFilter::try_new(filter).map_err(|error| LoggingError::InvalidFilter(error.to_string()))
 }
 
-/// Installs the process-wide subscriber. Called first thing in each binary.
+/// Installs the process-wide subscriber, writing to standard output (the server: the journal
+/// reads it). Called first thing in the binary.
 pub fn init(filter: &str) -> Result<(), LoggingError> {
     tracing_subscriber::fmt()
         .with_env_filter(parse_filter(filter)?)
         .with_target(true)
+        .try_init()
+        .map_err(|_| LoggingError::AlreadyInitialized)
+}
+
+/// The same for `clavren-admin`, writing to standard error: its standard output is the
+/// conversation (lists, keys, recovery codes) and must stay free of log lines.
+pub fn init_to_stderr(filter: &str) -> Result<(), LoggingError> {
+    tracing_subscriber::fmt()
+        .with_env_filter(parse_filter(filter)?)
+        .with_target(true)
+        .with_writer(std::io::stderr)
         .try_init()
         .map_err(|_| LoggingError::AlreadyInitialized)
 }

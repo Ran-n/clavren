@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:17.000102
-//+ Revised: 	2026/11/14 00:38:45.608623
+//+ Revised: 	2026/11/23 10:48:17.656363
 // -----------------------------------------------------------------------------
 
 //! The embedded dashboard: its files, `index.html` for every page path, security and cache
@@ -134,8 +134,31 @@ async fn the_application_form_is_its_own_page_and_may_run_turnstile(pool: PgPool
         let dashboard = send(&app, Method::GET, "/").await;
         assert!(!header(&dashboard, header::CONTENT_SECURITY_POLICY).contains("cloudflare"), "only the form runs it");
     }
-    for path in ["/apply/status", "/apply.html"] {
+    for path in ["/apply/status", "/apply.html", "/buy", "/buy/status"] {
         let answer = send(&app, Method::GET, path).await;
         assert_eq!((answer.status, &answer.body), (form.status, &form.body), "{path}");
+    }
+}
+
+/// The About card shows Breren's original logo, copied unchanged from the Breren site; its two
+/// single-theme copies change only the colours in `<style>`, never a shape.
+#[test]
+fn the_about_logo_is_the_original_and_its_copies_change_only_colours() {
+    let public = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/admin/public");
+    let original = std::fs::read(public.join("breren-logo.svg")).unwrap();
+    assert_eq!(
+        blake3::hash(&original).to_hex().as_str(),
+        "b3f8fe54797789c8e5057ea1e8b459537d0143c5e5118ed09fae1890fd013341",
+        "breren-logo.svg was edited: copy the original from the Breren site instead"
+    );
+    let without_style = |text: &str| -> String {
+        let (before, rest) = text.split_once("<style>").unwrap();
+        format!("{before}{}", rest.split_once("</style>").unwrap().1)
+    };
+    let shapes = without_style(&String::from_utf8(original).unwrap());
+    for (copy, colours) in [("breren-logo-light.svg", "#33302e"), ("breren-logo-dark.svg", "#b0a696")] {
+        let text = std::fs::read_to_string(public.join(copy)).unwrap();
+        assert_eq!(without_style(&text), shapes, "{copy} changed a shape");
+        assert!(text.contains(colours) && !text.contains("prefers-color-scheme"), "{copy}: one palette only");
     }
 }

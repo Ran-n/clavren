@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:35.848432
-//+ Revised: 	2026/11/12 23:57:44.349409
+//+ Revised: 	2026/11/22 00:10:42.580575
 // -----------------------------------------------------------------------------
 
 //! Parsing and validating single configuration values. Each error names its variable.
@@ -72,18 +72,7 @@ pub(super) fn turnstile(
     (secret_name, secret): (&'static str, Option<String>),
     (url_name, url): (&'static str, Option<String>),
 ) -> Result<Option<TurnstileSettings>, ConfigError> {
-    let verify_url = match url.as_deref().map(str::trim) {
-        None => DEFAULT_TURNSTILE_VERIFY_URL.to_string(),
-        Some(url) => {
-            let host = url.strip_prefix("https://").or_else(|| {
-                url.strip_prefix("http://").filter(|rest| is_local_host(rest.split('/').next().unwrap_or_default()))
-            });
-            match host {
-                Some(rest) if !rest.is_empty() && !rest.contains(char::is_whitespace) => url.to_string(),
-                _ => return Err(invalid(url_name, "expected an https:// address (http:// only for localhost)")),
-            }
-        }
-    };
+    let verify_url = verify_url(url_name, url)?;
     match (site_key, secret) {
         (Some(site_key), Some(secret)) => {
             Ok(Some(TurnstileSettings { site_key: site_key.trim().into(), secret: secret.trim().into(), verify_url }))
@@ -91,6 +80,21 @@ pub(super) fn turnstile(
         (None, None) => Ok(None),
         (Some(_), None) => Err(invalid(secret_name, format!("must be set when {site_key_name} is"))),
         (None, Some(_)) => Err(invalid(site_key_name, format!("must be set when {secret_name} is"))),
+    }
+}
+
+/// The address that verifies Turnstile answers: the default, or the one set, which must be https://
+/// (or plain http:// to this computer, for tests).
+fn verify_url(name: &'static str, url: Option<String>) -> Result<String, ConfigError> {
+    let Some(url) = url.as_deref().map(str::trim) else {
+        return Ok(DEFAULT_TURNSTILE_VERIFY_URL.to_string());
+    };
+    let host = url.strip_prefix("https://").or_else(|| {
+        url.strip_prefix("http://").filter(|rest| is_local_host(rest.split('/').next().unwrap_or_default()))
+    });
+    match host {
+        Some(rest) if !rest.is_empty() && !rest.contains(char::is_whitespace) => Ok(url.to_string()),
+        _ => Err(invalid(name, "expected an https:// address (http:// only for localhost)")),
     }
 }
 

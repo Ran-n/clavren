@@ -33,6 +33,12 @@ const ACTIONS: Record<string, string> = {
   "application.deleted": "Application deleted",
   "application.key_collected": "Approved key collected",
   "check.refused": "Check refused",
+  "purchase.created": "Purchase started",
+  "purchase.paid": "Purchase paid; keys issued",
+  "purchase.keys_collected": "Purchased keys collected",
+  "purchase.ended": "Purchase ended unpaid",
+  "purchase.refunded": "Purchase refunded",
+  "purchase.disputed": "Purchase disputed",
   "server.update_requested": "Server update requested",
 };
 
@@ -60,6 +66,7 @@ export const ACTION_FILTERS = [
   { value: "check.", label: "Refused checks" },
   { value: "customer.", label: "Customers" },
   { value: "product.", label: "Products" },
+  { value: "purchase.", label: "Purchases" },
   { value: "admin.", label: "Admins and sign-ins" },
   { value: "server.", label: "Server" },
   ...Object.entries(ACTIONS).map(([value, label]) => ({ value, label: `· ${label}` })),

@@ -1,13 +1,14 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 14:53:29.378030
-//+ Revised: 	2026/11/14 11:42:03.776330
+//+ Revised: 	2026/11/22 00:10:42.504247
 // -----------------------------------------------------------------------------
 
 //! Server configuration, read from `CLAVREN_*` environment variables (on the Pi, from
 //! `/etc/clavren/clavren.env`). Every value is validated here, so a bad setting stops the server
 //! at startup with a message naming the variable, never later.
 
+mod groups;
 mod parse;
 mod settings;
 #[cfg(test)]
@@ -20,7 +21,6 @@ use std::path::PathBuf;
 
 use sqlx::postgres::PgConnectOptions;
 
-use crate::products::{MAX_OFFLINE_DAYS, MIN_OFFLINE_DAYS};
 use settings::*;
 
 pub use settings::{
@@ -67,77 +67,13 @@ impl Config {
         let database = parse::database_url(DATABASE_URL_VAR, &required(DATABASE_URL_VAR)?)?;
         let public_url = parse::public_url(PUBLIC_URL_VAR, &required(PUBLIC_URL_VAR)?)?;
         let data_dir = PathBuf::from(read(DATA_DIR_VAR).unwrap_or_else(|| DEFAULT_DATA_DIR.into()));
-        Ok(Self {
-            database,
-            listen_address: parse::socket_address(LISTEN_VAR, read(LISTEN_VAR).as_deref().unwrap_or(DEFAULT_LISTEN))?,
-            updates: UpdateSettings {
-                dir: data_dir.join(UPDATES_FOLDER),
-                checking: parse::update_source(UPDATE_SOURCE_VAR, read(UPDATE_SOURCE_VAR).as_deref())?,
-                installer: PathBuf::from(read(UPDATE_SCRIPT_VAR).unwrap_or_else(|| DEFAULT_UPDATE_SCRIPT.into())),
-                status: PathBuf::from(read(UPDATE_STATUS_VAR).unwrap_or_else(|| DEFAULT_UPDATE_STATUS.into())),
-            },
-            data_dir,
-            proxies: ProxySettings {
-                trusted: parse::ip_list(
-                    TRUSTED_PROXIES_VAR,
-                    read(TRUSTED_PROXIES_VAR).as_deref().unwrap_or(DEFAULT_TRUSTED_PROXIES),
-                )?,
-                client_ip_header: parse::header_name(
-                    CLIENT_IP_HEADER_VAR,
-                    read(CLIENT_IP_HEADER_VAR).as_deref().unwrap_or(DEFAULT_CLIENT_IP_HEADER),
-                )?,
-            },
-            admin: AdminAuthSettings {
-                session_idle: hours(parse::span(
-                    SESSION_IDLE_HOURS_VAR,
-                    read(SESSION_IDLE_HOURS_VAR),
-                    DEFAULT_SESSION_IDLE_HOURS,
-                    TEN_YEARS_IN_DAYS * 24,
-                )?),
-                session_lifetime: days(parse::span(
-                    SESSION_MAX_DAYS_VAR,
-                    read(SESSION_MAX_DAYS_VAR),
-                    DEFAULT_SESSION_MAX_DAYS,
-                    TEN_YEARS_IN_DAYS,
-                )?),
-                login_max_failures: parse::positive(
-                    LOGIN_MAX_FAILURES_VAR,
-                    read(LOGIN_MAX_FAILURES_VAR),
-                    DEFAULT_LOGIN_MAX_FAILURES,
-                )?,
-                login_failure_window: minutes(parse::span(
-                    LOGIN_WINDOW_MINUTES_VAR,
-                    read(LOGIN_WINDOW_MINUTES_VAR),
-                    DEFAULT_LOGIN_WINDOW_MINUTES,
-                    TEN_YEARS_IN_DAYS * 24 * 60,
-                )?),
-                secure_cookies: public_url.starts_with("https://"),
-            },
-            licensing: LicensingSettings {
-                // the range a product's offline_days takes, so a new product never starts outside it
-                token_lifetime: days(parse::span_from(
-                    TOKEN_DAYS_VAR,
-                    read(TOKEN_DAYS_VAR),
-                    DEFAULT_TOKEN_DAYS,
-                    MIN_OFFLINE_DAYS.unsigned_abs().into(),
-                    MAX_OFFLINE_DAYS.unsigned_abs().into(),
-                )?),
-                signing_key_version: parse::positive(
-                    SIGNING_KEY_VERSION_VAR,
-                    read(SIGNING_KEY_VERSION_VAR),
-                    DEFAULT_SIGNING_KEY_VERSION,
-                )?,
-                default_currency: parse::currency(CURRENCY_VAR, read(CURRENCY_VAR))?,
-            },
-            applications: ApplicationSettings {
-                turnstile: parse::turnstile(
-                    (TURNSTILE_SITE_KEY_VAR, read(TURNSTILE_SITE_KEY_VAR)),
-                    (TURNSTILE_SECRET_VAR, read(TURNSTILE_SECRET_VAR)),
-                    (TURNSTILE_VERIFY_URL_VAR, read(TURNSTILE_VERIFY_URL_VAR)),
-                )?,
-            },
-            public_url,
-        })
+        let listen_address = groups::listening(&read)?;
+        let updates = groups::updates(&read, &data_dir)?;
+        let proxies = groups::proxies(&read)?;
+        let admin = groups::admin_auth(&read, &public_url)?;
+        let licensing = groups::licensing(&read)?;
+        let applications = groups::applications(&read)?;
+        Ok(Self { database, listen_address, data_dir, public_url, proxies, admin, licensing, updates, applications })
     }
 }
 

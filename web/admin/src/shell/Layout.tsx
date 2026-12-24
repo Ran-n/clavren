@@ -9,7 +9,7 @@ import { usePreferences } from "../shared/preferences";
 import { Link, useLocation } from "../shared/router";
 import { useSession, useSignedIn } from "../shared/session";
 import { ThemeButton } from "./ThemeButton";
-import { UpdateNotice } from "./UpdateNotice";
+import { UpdateNotice } from "../updates/UpdateNotice";
 
 const PAGES = [
   { path: "/", label: "Overview" },
@@ -18,6 +18,7 @@ const PAGES = [
   { path: "/products", label: "Products" },
   { path: "/activations", label: "Activations" },
   { path: "/applications", label: "Applications" },
+  { path: "/purchases", label: "Purchases" },
   { path: "/audit", label: "Audit log" },
   { path: "/account", label: "Account" },
 ];

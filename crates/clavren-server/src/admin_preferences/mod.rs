@@ -1,14 +1,19 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:13.060231
-//+ Revised: 	2026/11/14 11:36:30.241195
+//+ Revised: 	2026/11/23 10:48:16.465767
 // -----------------------------------------------------------------------------
 
 //! What the dashboard remembers for each admin, on any browser: theme, the last page, per table
 //! its filters, search, order, page size and columns, and whether the Issue panel is open with
-//! the product, quantity and expiry chosen in it (never its customer or notes). Stored as JSON, checked against a
-//! versioned schema; unknown fields are refused, and so is anything that looks like a licence key,
-//! so a key typed into a search box is never saved.
+//! the product, quantity, expiry, customer (by ID only) and notes typed in it, until the keys are
+//! issued. Stored as JSON, checked against a versioned schema; unknown fields are refused, and so
+//! is anything that looks like a licence key, so a key typed into a search box is never saved.
+
+mod drafts;
+mod validation;
+
+pub use drafts::forget_customer;
 
 use std::collections::BTreeMap;
 
@@ -16,7 +21,6 @@ use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::NaiveDate;
-use clavren_protocol::licence_key::LicenceKey;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -27,7 +31,8 @@ use crate::http::error::ApiError;
 use crate::http::extract::ApiJson;
 
 pub const VERSION: u32 = 1;
-const TABLES: [&str; 7] = ["licences", "customers", "products", "activations", "applications", "audit", "backups"];
+const TABLES: [&str; 8] =
+    ["licences", "customers", "products", "activations", "applications", "purchases", "audit", "backups"];
 const MAX_TEXT: usize = 200;
 const MAX_FILTERS: usize = 20;
 const MAX_COLUMNS: usize = 30;
@@ -74,8 +79,9 @@ pub struct Table {
     pub issue: Option<IssueDraft>,
 }
 
-/// The Issue panel as the admin left it. Only what isn't personal or free text: the customer and
-/// the notes are never remembered.
+/// The Issue panel as the admin left it. The customer by ID only (their name and email stay in
+/// `customers`, and deleting them removes the ID here too); never whether the keys are test
+/// licences, which a forgotten tick would issue for free by mistake.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IssueDraft {
@@ -86,60 +92,10 @@ pub struct IssueDraft {
     pub quantity: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<NaiveDate>,
-}
-
-impl Preferences {
-    pub fn check(&self) -> Result<(), ApiError> {
-        if self.version != VERSION {
-            return Err(ApiError::invalid_request(format!("preferences must be version {VERSION}")));
-        }
-        if self.last_page.as_deref().is_some_and(|page| !page.starts_with('/') || page.len() > MAX_TEXT) {
-            return Err(ApiError::invalid_request("last_page must be a dashboard path"));
-        }
-        for (name, table) in &self.tables {
-            if !TABLES.contains(&name.as_str()) {
-                return Err(ApiError::invalid_request(format!("{name} isn't a dashboard table")));
-            }
-            table.check(name)?;
-        }
-        Ok(())
-    }
-}
-
-impl Table {
-    fn check(&self, name: &str) -> Result<(), ApiError> {
-        let texts = self.filters.iter().flat_map(|(key, value)| [key, value]).chain(&self.search).chain(&self.order);
-        let columns = self.columns.iter().flatten();
-        let mut all = texts.chain(columns);
-        if all.any(|text| text.chars().count() > MAX_TEXT) {
-            return Err(ApiError::invalid_request(format!(
-                "{name}: a remembered value is longer than {MAX_TEXT} characters"
-            )));
-        }
-        let too_many_columns = self.columns.as_ref().is_some_and(|columns| columns.len() > MAX_COLUMNS);
-        if self.filters.len() > MAX_FILTERS || too_many_columns {
-            return Err(ApiError::invalid_request(format!("{name}: too many filters or columns")));
-        }
-        if self.page_size.is_some_and(|size| !PAGE_SIZES.contains(&size)) {
-            let (least, most) = (PAGE_SIZES.start(), PAGE_SIZES.end());
-            return Err(ApiError::invalid_request(format!("{name}: page_size must be between {least} and {most}")));
-        }
-        if let Some(issue) = &self.issue {
-            if name != "licences" {
-                return Err(ApiError::invalid_request(format!("{name}: only the licences table has an issue panel")));
-            }
-            let most = crate::licences::MAX_BATCH;
-            if issue.quantity.is_some_and(|quantity| !(1..=most).contains(&(quantity as usize))) {
-                return Err(ApiError::invalid_request(format!("{name}: issue.quantity must be between 1 and {most}")));
-            }
-        }
-        let looks_like_a_key =
-            self.search.iter().chain(self.filters.values()).any(|text| LicenceKey::parse(text).is_some());
-        if looks_like_a_key {
-            return Err(ApiError::invalid_request("licence keys are never saved in preferences"));
-        }
-        Ok(())
-    }
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub customer: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
 }
 
 pub fn routes() -> Router<AppState> {
@@ -149,7 +105,7 @@ pub fn routes() -> Router<AppState> {
 /// The admin's preferences; the defaults (theme following the system) until they save any.
 async fn read(State(state): State<AppState>, admin: Admin) -> Result<Json<Value>, ApiError> {
     let saved: Option<Value> = sqlx::query_scalar("SELECT preferences FROM admin_preferences WHERE admin_user_id = $1")
-        .bind(admin.actor.admin_id)
+        .bind(admin.id)
         .fetch_optional(&state.pool)
         .await?;
     let defaults =
@@ -168,7 +124,7 @@ async fn replace(
         "INSERT INTO admin_preferences (admin_user_id, preferences, updated_at) VALUES ($1, $2, $3)
          ON CONFLICT (admin_user_id) DO UPDATE SET preferences = $2, updated_at = $3",
     )
-    .bind(admin.actor.admin_id)
+    .bind(admin.id)
     .bind(value)
     .bind(admin.actor.at)
     .execute(&state.pool)

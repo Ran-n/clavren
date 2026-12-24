@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:35.918280
-//+ Revised: 	2026/11/14 11:59:41.830163
+//+ Revised: 	2026/11/22 00:10:42.658181
 // -----------------------------------------------------------------------------
 
 use std::collections::HashMap;
@@ -10,7 +10,11 @@ use std::time::Duration;
 
 use super::*;
 
+mod database;
 mod features;
+mod limits;
+mod listening;
+mod proxies;
 
 fn lookup_from(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     let values: HashMap<String, String> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
@@ -98,11 +102,6 @@ fn every_value_can_be_set() {
 }
 
 #[test]
-fn trusting_no_proxy_is_possible() {
-    assert!(with(&[(TRUSTED_PROXIES_VAR, "none")]).unwrap().proxies.trusted.is_empty());
-}
-
-#[test]
 fn missing_required_values_are_named() {
     assert_eq!(Config::from_lookup(lookup_from(&[])).unwrap_err(), ConfigError::Missing(DATABASE_URL_VAR));
     let only_database = lookup_from(&[(DATABASE_URL_VAR, "postgres://localhost/clavren")]);
@@ -113,87 +112,6 @@ fn missing_required_values_are_named() {
 fn blank_values_count_as_missing() {
     assert_eq!(with(&[(PUBLIC_URL_VAR, "   ")]).unwrap_err(), ConfigError::Missing(PUBLIC_URL_VAR));
     assert_eq!(with(&[(LISTEN_VAR, "")]).unwrap().listen_address, "127.0.0.1:8080".parse().unwrap());
-}
-
-/// Regression: sqlx parsed a `mysql://` URL as PostgreSQL options without complaint, so the
-/// mistake only surfaced as a confusing connection failure.
-#[test]
-fn a_database_url_for_another_database_is_rejected_without_showing_the_password() {
-    for url in ["mysql://user:hunter2@localhost/db", "sqlite://hunter2.db", "hunter2"] {
-        let error = with(&[(DATABASE_URL_VAR, url)]).unwrap_err();
-        assert!(matches!(error, ConfigError::Invalid { name: DATABASE_URL_VAR, .. }), "{url} accepted");
-        assert!(!error.to_string().contains("hunter2"));
-    }
-}
-
-#[test]
-fn both_postgres_url_schemes_are_accepted() {
-    assert!(with(&[(DATABASE_URL_VAR, "postgresql://clavren@localhost/clavren")]).is_ok());
-    assert!(with(&[(DATABASE_URL_VAR, " postgres://clavren@localhost:5433/clavren ")]).is_ok());
-}
-
-#[test]
-fn an_invalid_listen_address_is_rejected() {
-    assert_invalid(with(&[(LISTEN_VAR, "localhost")]), LISTEN_VAR);
-}
-
-#[test]
-fn the_public_url_loses_its_trailing_slash() {
-    let config = with(&[(PUBLIC_URL_VAR, "https://licences.example.com/")]).unwrap();
-    assert_eq!(config.public_url, "https://licences.example.com");
-}
-
-#[test]
-fn plain_http_is_only_allowed_for_localhost_and_turns_secure_cookies_off() {
-    let local = with(&[(PUBLIC_URL_VAR, "http://localhost:8080")]).unwrap();
-    assert!(!local.admin.secure_cookies);
-    assert!(with(&[(PUBLIC_URL_VAR, "http://127.0.0.1")]).is_ok());
-    assert_invalid(with(&[(PUBLIC_URL_VAR, "http://licences.example.com")]), PUBLIC_URL_VAR);
-}
-
-#[test]
-fn the_public_url_must_be_scheme_and_host_only() {
-    for value in ["licences.example.com", "https://", "https://example.com/path", "ftp://example.com"] {
-        assert_invalid(with(&[(PUBLIC_URL_VAR, value)]), PUBLIC_URL_VAR);
-    }
-}
-
-#[test]
-fn invalid_proxy_settings_are_rejected() {
-    assert_invalid(with(&[(TRUSTED_PROXIES_VAR, "127.0.0.1, cloudflared")]), TRUSTED_PROXIES_VAR);
-    assert_invalid(with(&[(CLIENT_IP_HEADER_VAR, "not a header")]), CLIENT_IP_HEADER_VAR);
-}
-
-#[test]
-fn durations_and_limits_must_be_whole_numbers_above_zero() {
-    for (name, value) in [
-        (SESSION_IDLE_HOURS_VAR, "0"),
-        (SESSION_MAX_DAYS_VAR, "-1"),
-        (LOGIN_MAX_FAILURES_VAR, "five"),
-        (LOGIN_WINDOW_MINUTES_VAR, "1.5"),
-        (TOKEN_DAYS_VAR, "0"),
-        (TOKEN_DAYS_VAR, "1"),
-        (SIGNING_KEY_VERSION_VAR, "v2"),
-    ] {
-        assert_invalid(with(&[(name, value)]), name);
-    }
-}
-
-/// Regression: any length of time was accepted, and adding a huge one to today panicked the
-/// request that made a session or a token.
-#[test]
-fn lengths_of_time_stop_at_ten_years() {
-    for (name, longest) in [
-        (SESSION_IDLE_HOURS_VAR, "87600"),
-        (SESSION_MAX_DAYS_VAR, "3650"),
-        (LOGIN_WINDOW_MINUTES_VAR, "5256000"),
-        (TOKEN_DAYS_VAR, "3650"),
-    ] {
-        assert!(with(&[(name, longest)]).is_ok(), "{name}={longest}");
-        let longer: &'static str = (longest.parse::<u64>().unwrap() + 1).to_string().leak();
-        assert_invalid(with(&[(name, longer)]), name);
-    }
-    assert_invalid(with(&[(TOKEN_DAYS_VAR, "18446744073709551615")]), TOKEN_DAYS_VAR);
 }
 
 #[test]

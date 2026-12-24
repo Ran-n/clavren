@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/11/03 14:36:22.589520
-#+ Revised: 	2026/11/09 10:00:42.649060
+#+ Revised: 	2026/11/22 00:28:31.715369
 # ------------------------------------------------------------------------------
 
 # Installs or upgrades Clavren on a Debian-based server with systemd (Raspberry Pi OS Bookworm or
@@ -107,7 +107,7 @@ fi
 readonly UNITS=(clavren.service clavren-backup.service clavren-backup.timer
     clavren-update-check.service clavren-update-check.timer clavren-update-check.path
     clavren-update.service clavren-update.path)
-for file in "${UNITS[@]}" clavren-backup.sh clavren-restore.sh clavren-new-admin.sh clavren-update-check.sh clavren-update.sh clavren.env.example; do
+for file in "${UNITS[@]}" clavren-backup.sh clavren-restore.sh clavren-new-admin.sh clavren-update-check.sh clavren-update.sh clavren-release-verify.sh clavren.env.example; do
     [[ -f $root/deploy/$file ]] || fail "missing $root/deploy/$file"
 done
 # psql and friends complain when they start in a folder the postgres user cannot read.
@@ -131,7 +131,7 @@ if ! $upgrading; then
 
     say "installing packages"
     apt-get update -q
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -q postgresql postgresql-client b3sum age curl jq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q postgresql postgresql-client b3sum age curl jq openssl
     systemctl enable --now postgresql
 
     if ! id clavren >/dev/null 2>&1; then
@@ -163,11 +163,14 @@ else
     [[ -z $public_url && -z $backup_dir ]] || warn "--public-url and --backup-dir only apply to a first installation; edit $ENV_FILE instead"
     backup_dir=$(env_value CLAVREN_BACKUP_DIR "$DEFAULT_BACKUP_DIR")
 
-    # The update check and the updater read JSON with jq, which installations before 0.4 lack.
-    if ! command -v jq >/dev/null; then
-        say "installing jq"
+    # The update check and the updater read JSON with jq, which installations before 0.4 lack,
+    # and check release signatures with openssl, which a minimal system may lack.
+    missing=()
+    for tool in jq openssl; do command -v "$tool" >/dev/null || missing+=("$tool"); done
+    if ((${#missing[@]})); then
+        say "installing ${missing[*]}"
         apt-get update -q
-        DEBIAN_FRONTEND=noninteractive apt-get install -y -q jq
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -q "${missing[@]}"
     fi
 
     if $skip_backup; then
@@ -196,6 +199,10 @@ install -d -o clavren -g clavren -m 0700 "$DATA_DIR/updates"
 install -d -o root -g clavren -m 0750 "$LIB_DIR"
 install -m 0755 "$source_bin/clavren" "$source_bin/clavren-admin" "$BIN_DIR/"
 install -m 0755 "$root/deploy/clavren-new-admin.sh" "$BIN_DIR/clavren-new-admin"
+# Both update scripts source the release checks, so only root may change them. Installed before
+# the scripts: a check starting meanwhile reads the new checks with the old script at worst, and
+# the checks stay usable by the script of the release before.
+install -m 0644 "$root/deploy/clavren-release-verify.sh" "$LIB_DIR/"
 install -m 0750 -g clavren "$root/deploy/clavren-backup.sh" "$root/deploy/clavren-restore.sh"     "$root/deploy/clavren-update-check.sh" "$LIB_DIR/"
 # The updater runs as root: only root may read or change it.
 install -m 0700 "$root/deploy/clavren-update.sh" "$LIB_DIR/"

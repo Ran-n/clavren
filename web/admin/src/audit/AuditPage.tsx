@@ -1,6 +1,6 @@
 // The audit log: who did what, when, from where. Filters by action, admin, record and date.
 
-import { query } from "../shared/api";
+import { query } from "../shared/query";
 import { DataTable, type Column } from "../shared/components/DataTable";
 import { FilterSelect, Pager, Toolbar } from "../shared/components/ListControls";
 import { ErrorNotice } from "../shared/components/Notice";

@@ -1,0 +1,34 @@
+/* The About card on the Account page. One of the three logo files shows at a time: the original
+   (which follows the system) while the dashboard follows the system too, otherwise the copy with
+   only the chosen theme's colours. */
+.about__company {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.25rem 0 0.75rem;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.about__company:hover span,
+.about__company:focus-visible span {
+  text-decoration: underline;
+}
+.about__logo {
+  display: none;
+  width: 48px;
+  height: 48px;
+}
+:root:not([data-theme]) .about__logo--system,
+:root[data-theme="light"] .about__logo--light,
+:root[data-theme="dark"] .about__logo--dark {
+  display: block;
+}
+.about__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

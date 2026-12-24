@@ -1,15 +1,16 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:11.617928
-//+ Revised: 	2026/11/14 17:01:17.282442
+//+ Revised: 	2026/11/23 10:48:15.153904
 // -----------------------------------------------------------------------------
 
 //! What the client keeps between runs: the device key, the activation, the cached token, the
 //! latest and the previous time the system clock showed and how far it was set back in all since
 //! the last check (to notice a clock set back, at once or a little at a time), how far it was
 //! from the server's at the last answer, when it last checked, a definitive refusal it was
-//! given, and a licence application it sent (its secret while it waits, the reason once
-//! rejected). All of it is stored protected (see [`crate::store`]).
+//! given, a licence application it sent (its secret while it waits, the reason once rejected),
+//! and a purchase it started (its secret while it waits, then its keys until the application
+//! reads them). All of it is stored protected (see [`crate::store`]).
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -43,6 +44,36 @@ pub struct State {
     /// application set aside.
     #[serde(default)]
     pub application: Option<Application>,
+    /// A purchase started from this computer, until it is paid and its key activated, it ends, or
+    /// it is set aside.
+    #[serde(default)]
+    pub purchase: Option<Purchase>,
+    /// The keys of paid purchases, until the application reads them.
+    #[serde(default)]
+    pub purchased_keys: Vec<String>,
+}
+
+/// A purchase this computer started, waiting for the payment.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Purchase {
+    pub id: Uuid,
+    /// Asks how it went.
+    pub secret: String,
+    pub started_at: DateTime<Utc>,
+    pub last_check: Option<DateTime<Utc>>,
+}
+
+/// Never prints the secret.
+impl std::fmt::Debug for Purchase {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Purchase")
+            .field("id", &self.id)
+            .field("secret", &"<redacted>")
+            .field("started_at", &self.started_at)
+            .field("last_check", &self.last_check)
+            .finish()
+    }
 }
 
 /// A licence application this computer sent.
@@ -111,6 +142,8 @@ impl std::fmt::Debug for State {
             .field("last_check", &self.last_check)
             .field("refusal", &self.refusal)
             .field("application", &self.application)
+            .field("purchase", &self.purchase)
+            .field("purchased_keys", &self.purchased_keys.len())
             .finish()
     }
 }
@@ -122,59 +155,12 @@ impl Drop for State {
         if let Some(Application::Pending { secret, .. }) = &mut self.application {
             secret.zeroize();
         }
+        if let Some(purchase) = &mut self.purchase {
+            purchase.secret.zeroize();
+        }
+        self.purchased_keys.zeroize();
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_latest_time_seen_only_moves_forward() {
-        let mut state = State::default();
-        let (early, late) = (DateTime::from_timestamp(100, 0).unwrap(), DateTime::from_timestamp(200, 0).unwrap());
-        state.saw(late);
-        state.saw(early);
-        assert_eq!(state.latest_seen, Some(late));
-    }
-
-    #[test]
-    fn small_steps_back_add_up() {
-        let mut state = State::default();
-        let at = |seconds| DateTime::from_timestamp(seconds, 0).unwrap();
-        state.saw(at(10_000));
-        state.saw(at(9_000));
-        state.saw(at(9_500));
-        state.saw(at(8_800));
-        assert_eq!(state.rewound_seconds, 1_000 + 700);
-        assert_eq!(state.latest_seen, Some(at(10_000)));
-        assert_eq!(state.rewound_by(at(8_000)), 1_700 + 800);
-        assert_eq!(state.rewound_by(at(9_000)), 1_700, "moving forward adds nothing");
-    }
-
-    #[test]
-    fn state_saved_before_applications_existed_still_loads() {
-        let state: State = serde_json::from_str(
-            r#"{"device_key":null,"activation":null,"token":null,"latest_seen":null,"last_check":null,"refusal":null}"#,
-        )
-        .unwrap();
-        assert_eq!(state.application, None);
-    }
-
-    #[test]
-    fn debug_output_hides_secrets() {
-        let application = Application::Pending { id: Uuid::nil(), secret: "secret-ask".into(), last_check: None };
-        let state = State {
-            device_key: Some("secret-key".into()),
-            token: Some("secret-token".into()),
-            application: Some(application),
-            ..State::default()
-        };
-        let printed = format!("{state:?}");
-        for secret in ["secret-key", "secret-token", "secret-ask"] {
-            assert!(!printed.contains(secret), "{printed}");
-        }
-        let rejected = Application::Rejected { reason: Some("Only for schools".into()) };
-        assert!(format!("{rejected:?}").contains("Only for schools"), "a reason is no secret");
-    }
-}
+mod tests;

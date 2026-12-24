@@ -4,3 +4,6 @@
 *.timer   text eol=lf
 *.path    text eol=lf
 deploy/*.example text eol=lf
+# Golden files are compared byte for byte (the CSV has CRLF line ends by design): never converted.
+crates/clavren-server/tests/golden/*.csv  -text
+crates/clavren-server/tests/golden/*.dump -text

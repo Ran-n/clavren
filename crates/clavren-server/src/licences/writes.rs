@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 11:38:23.801691
-//+ Revised: 	2026/11/14 11:38:23.801691
+//+ Revised: 	2026/11/23 01:27:36.747488
 // -----------------------------------------------------------------------------
 
 //! Database writes for licences: inserting them with their encrypted keys, editing, revoking
@@ -33,6 +33,8 @@ pub struct NewLicences<'a> {
     pub is_test: bool,
     /// What each key was charged.
     pub price: Option<&'a Price>,
+    /// The purchase that paid for them, for keys sold online.
+    pub purchase_id: Option<Uuid>,
 }
 
 /// Inserts in one statement; returns the IDs inserted. A licence whose key hash already exists is
@@ -40,8 +42,8 @@ pub struct NewLicences<'a> {
 pub async fn insert(executor: impl PgExecutor<'_>, new: &NewLicences<'_>) -> Result<Vec<Uuid>, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO licenses (id, product_id, customer_id, key_lookup, created_at, expires_at, internal_notes, is_test,
-                               price_amount, price_currency)
-         SELECT id, $3, $4, key_lookup, $5, $6, $7, $8, $9, $10
+                               price_amount, price_currency, purchase_id)
+         SELECT id, $3, $4, key_lookup, $5, $6, $7, $8, $9, $10, $11
          FROM unnest($1::uuid[], $2::bytea[]) AS new (id, key_lookup)
          ON CONFLICT (key_lookup) DO NOTHING
          RETURNING id",
@@ -56,6 +58,7 @@ pub async fn insert(executor: impl PgExecutor<'_>, new: &NewLicences<'_>) -> Res
     .bind(new.is_test)
     .bind(new.price.map(|price| price.amount))
     .bind(new.price.map(|price| price.currency.as_str()))
+    .bind(new.purchase_id)
     .fetch_all(executor)
     .await
 }
@@ -95,15 +98,9 @@ pub struct Changes {
 /// revocation reason, price.
 pub type Changed = (Uuid, bool, bool, bool, bool, bool);
 
-/// Applies `changes` to the licences in `ids` that it changes; the others stay untouched. Returns
-/// each changed licence with the fields that changed.
-pub async fn update(
-    executor: impl PgExecutor<'_>,
-    ids: &[Uuid],
-    changes: &Changes,
-) -> Result<Vec<Changed>, sqlx::Error> {
-    sqlx::query_as(
-        "WITH old AS (
+/// The update: changes only the fields asked for, and only where a value really changes;
+/// reports, per licence changed, which fields changed.
+const UPDATE_SQL: &str = "WITH old AS (
              SELECT id, customer_id, expires_at, internal_notes, revocation_reason, price_amount, price_currency,
                     is_test
              FROM licenses WHERE id = ANY($1)
@@ -132,22 +129,30 @@ pub async fn update(
                 updated.internal_notes IS DISTINCT FROM old.internal_notes,
                 updated.revocation_reason IS DISTINCT FROM old.revocation_reason,
                 (updated.price_amount, updated.price_currency) IS DISTINCT FROM (old.price_amount, old.price_currency)
-         FROM updated JOIN old USING (id)",
-    )
-    .bind(ids)
-    .bind(changes.customer_id.is_some())
-    .bind(changes.customer_id.flatten())
-    .bind(changes.expires_at.is_some())
-    .bind(changes.expires_at.flatten())
-    .bind(changes.internal_notes.is_some())
-    .bind(changes.internal_notes.as_ref().and_then(Option::as_deref))
-    .bind(changes.revocation_reason.is_some())
-    .bind(changes.revocation_reason.as_ref().and_then(Option::as_deref))
-    .bind(changes.price.is_some())
-    .bind(changes.price.as_ref().and_then(|price| price.as_ref().map(|price| price.amount)))
-    .bind(changes.price.as_ref().and_then(|price| price.as_ref().map(|price| price.currency.as_str())))
-    .fetch_all(executor)
-    .await
+         FROM updated JOIN old USING (id)";
+
+/// Applies `changes` to the licences in `ids` that it changes; the others stay untouched. Returns
+/// each changed licence with the fields that changed.
+pub async fn update(
+    executor: impl PgExecutor<'_>,
+    ids: &[Uuid],
+    changes: &Changes,
+) -> Result<Vec<Changed>, sqlx::Error> {
+    sqlx::query_as(UPDATE_SQL)
+        .bind(ids)
+        .bind(changes.customer_id.is_some())
+        .bind(changes.customer_id.flatten())
+        .bind(changes.expires_at.is_some())
+        .bind(changes.expires_at.flatten())
+        .bind(changes.internal_notes.is_some())
+        .bind(changes.internal_notes.as_ref().and_then(Option::as_deref))
+        .bind(changes.revocation_reason.is_some())
+        .bind(changes.revocation_reason.as_ref().and_then(Option::as_deref))
+        .bind(changes.price.is_some())
+        .bind(changes.price.as_ref().and_then(|price| price.as_ref().map(|price| price.amount)))
+        .bind(changes.price.as_ref().and_then(|price| price.as_ref().map(|price| price.currency.as_str())))
+        .fetch_all(executor)
+        .await
 }
 
 /// Revokes every licence in `ids` and deletes their encrypted keys; their lookup hashes stay, so

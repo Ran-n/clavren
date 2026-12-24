@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:15.199013
-//+ Revised: 	2026/11/14 11:42:03.226060
+//+ Revised: 	2026/11/23 01:27:36.818996
 // -----------------------------------------------------------------------------
 
 //! Issuing licences: up to 1,000 keys for one product and (optionally) one customer, existing or
@@ -15,7 +15,7 @@ use serde::Deserialize;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::batch::{Batch, insert_audited};
+use super::batch::{Batch, Minting, insert_audited};
 use super::{MAX_BATCH, MAX_NOTES, secrets};
 use crate::audit::Actor;
 use crate::crypto::random::RandomError;
@@ -88,32 +88,11 @@ pub async fn issue_with_keys(
     request: IssueRequest,
     generate: KeySource<'_>,
 ) -> Result<Issued, ApiError> {
-    if !(1..=MAX_BATCH).contains(&request.quantity) {
-        return Err(ApiError::invalid_request(format!("quantity must be between 1 and {MAX_BATCH}")));
-    }
-    if request.expires_at.is_some_and(|at| at <= actor.at) {
-        return Err(ApiError::invalid_request("expires_at must be in the future"));
-    }
-    let notes = fields::optional("internal_notes", request.internal_notes.as_deref(), MAX_NOTES)?;
-    if request.test && matches!(request.price, Patch::Set(_)) {
-        return Err(ApiError::invalid_request("test licences can't have a price"));
-    }
-    let product = products::repository::find_for_share(&mut *connection, request.product)
-        .await?
-        .ok_or_else(|| ApiError::invalid_request("product doesn't name an existing product"))?;
-    if !product.is_active {
-        return Err(ApiError::conflict("product_inactive", "licences can't be issued for an inactive product"));
-    }
-    let customer = match request.customer {
-        Some(choice) => Some(customers::choose(&mut *connection, actor, choice).await?),
-        None => None,
-    };
-    let price = match request.price {
-        // a test licence is never a sale, whatever the product costs
-        Patch::Keep if request.test => None,
-        Patch::Keep => product.price.price(),
-        other => other.apply(None),
-    };
+    let notes = checked_notes(&request, actor.at)?;
+    let product = issuable_product(connection, request.product).await?;
+    let customer = chosen_customer(connection, actor, request.customer).await?;
+    // a test licence is never a sale: the request's price was refused for one above
+    let price = if request.test { None } else { price_of(request.price, &product) };
     let new = Batch {
         product: &product,
         customer: customer.as_ref(),
@@ -121,9 +100,58 @@ pub async fn issue_with_keys(
         notes: notes.as_deref(),
         is_test: request.test,
         price: price.as_ref(),
+        purchase: None,
     };
-    let keys = insert_audited(state, connection, actor, &new, request.quantity, generate).await?;
+    let minting = Minting { batch: &new, actor, quantity: request.quantity };
+    let keys = insert_audited(state, connection, &minting, generate).await?;
     Ok(Issued { keys, product, customer })
+}
+
+/// The request's own checks: quantity, expiry and price, then its internal notes, checked and
+/// trimmed.
+fn checked_notes(request: &IssueRequest, now: DateTime<Utc>) -> Result<Option<String>, ApiError> {
+    if !(1..=MAX_BATCH).contains(&request.quantity) {
+        return Err(ApiError::invalid_request(format!("quantity must be between 1 and {MAX_BATCH}")));
+    }
+    if request.expires_at.is_some_and(|at| at <= now) {
+        return Err(ApiError::invalid_request("expires_at must be in the future"));
+    }
+    let notes = fields::optional("internal_notes", request.internal_notes.as_deref(), MAX_NOTES)?;
+    if request.test && matches!(request.price, Patch::Set(_)) {
+        return Err(ApiError::invalid_request("test licences can't have a price"));
+    }
+    Ok(notes)
+}
+
+/// The customer the request names, found or created; none when it names none.
+async fn chosen_customer(
+    connection: &mut PgConnection,
+    actor: &Actor,
+    choice: Option<CustomerChoice>,
+) -> Result<Option<Customer>, ApiError> {
+    match choice {
+        Some(choice) => Ok(Some(customers::choose(connection, actor, choice).await?)),
+        None => Ok(None),
+    }
+}
+
+/// The product the licences are issued for, when it exists and is active.
+async fn issuable_product(connection: &mut PgConnection, id: Uuid) -> Result<Product, ApiError> {
+    let product = products::repository::find_for_share(&mut *connection, id)
+        .await?
+        .ok_or_else(|| ApiError::invalid_request("product doesn't name an existing product"))?;
+    if !product.is_active {
+        return Err(ApiError::conflict("product_inactive", "licences can't be issued for an inactive product"));
+    }
+    Ok(product)
+}
+
+/// The price each licence is issued at: the one asked for, or the product's.
+fn price_of(price: Patch<Price>, product: &Product) -> Option<Price> {
+    match price {
+        Patch::Keep => product.price.price(),
+        other => other.apply(None),
+    }
 }
 
 /// One test licence for `product` (just created in this transaction): no customer, permanent.
@@ -133,7 +161,9 @@ pub async fn issue_test_licence(
     actor: &Actor,
     product: &Product,
 ) -> Result<(Uuid, LicenceKey), ApiError> {
-    let new = Batch { product, customer: None, expires_at: None, notes: None, is_test: true, price: None };
-    let mut keys = insert_audited(state, connection, actor, &new, 1, &mut secrets::generate).await?;
+    let new =
+        Batch { product, customer: None, expires_at: None, notes: None, is_test: true, price: None, purchase: None };
+    let minting = Minting { batch: &new, actor, quantity: 1 };
+    let mut keys = insert_audited(state, connection, &minting, &mut secrets::generate).await?;
     keys.pop().ok_or_else(|| ApiError::internal("the test licence wasn't issued"))
 }

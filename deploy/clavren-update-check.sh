@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/11/09 09:57:45.921632
-#+ Revised: 	2026/11/09 11:10:33.678766
+#+ Revised: 	2026/11/22 00:28:31.474686
 # ------------------------------------------------------------------------------
 
 # Checks whether a newer Clavren release is out and writes what it found to
@@ -10,17 +10,29 @@
 # clavren-update-check.timer (5 minutes after boot, then every 6 hours) and by
 # clavren-update-check.path when the dashboard's Check now writes updates/check-request.
 #
-# CLAVREN_UPDATE_SOURCE is a "latest release" address in GitHub's format (default: GitHub's API
-# for Ran-n/clavren; Forgejo's /api/v1/repos/{owner}/{repo}/releases/latest answers the same way);
-# `off` turns checking off. A release is installable only when its bundle and the bundle's .b3
-# checksum are both uploaded. A failed check keeps the last good result, records why in plain
-# English and exits non-zero, so `systemctl --failed` shows it.
-# Needs: curl, jq.
+# GitHub and GitLab are asked at once and the newer release wins (GitHub on a tie); a source that
+# fails is skipped while the other answers. CLAVREN_UPDATE_SOURCE (GitHub's format; Forgejo's
+# /api/v1/repos/{owner}/{repo}/releases/latest answers the same way) and
+# CLAVREN_UPDATE_SOURCE_GITLAB (GitLab's) point them elsewhere; CLAVREN_UPDATE_SOURCE=off turns
+# checking off. A release is installable only when its bundle, .b3 and .minisig are uploaded and
+# the signature verifies (clavren-release-verify.sh). A failed check keeps the last good result,
+# records why in plain English and exits non-zero, so `systemctl --failed` shows it.
+# Needs: curl, jq, openssl, b3sum.
 set -euo pipefail
 umask 077
+
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+# shellcheck source=clavren-release-verify.sh
+source "$here/clavren-release-verify.sh"
 cd /
 
-readonly DEFAULT_SOURCE=https://api.github.com/repos/Ran-n/clavren/releases/latest
+bin_dir=/usr/local/bin
+release_testing && bin_dir=${CLAVREN_UPDATE_TEST_BIN_DIR:-$bin_dir}
+RELEASE_AGENT_VERSION=$("$bin_dir/clavren-admin" --version 2>/dev/null | awk '{ print $NF }') || RELEASE_AGENT_VERSION=''
+data_dir=${CLAVREN_DATA_DIR:-/var/lib/clavren}
+backup_dir=${CLAVREN_BACKUP_DIR:-/mnt/clavren-backups}
+updates_dir=$data_dir/updates
+latest=$updates_dir/latest.json
 
 say() { printf 'clavren-update-check: %s\n' "$*"; }
 fail() {
@@ -28,21 +40,13 @@ fail() {
     exit 1
 }
 
-source_url=${CLAVREN_UPDATE_SOURCE:-$DEFAULT_SOURCE}
-data_dir=${CLAVREN_DATA_DIR:-/var/lib/clavren}
-backup_dir=${CLAVREN_BACKUP_DIR:-/mnt/clavren-backups}
-updates_dir=$data_dir/updates
-latest=$updates_dir/latest.json
-
 # A check request is answered by this run, whatever its outcome.
 rm -f -- "$updates_dir/check-request"
 
-if [[ ${source_url,,} == off ]]; then
+if [[ ${CLAVREN_UPDATE_SOURCE:-} == [Oo][Ff][Ff] ]]; then
     say "checking for updates is off (CLAVREN_UPDATE_SOURCE=off)"
     exit 0
 fi
-[[ $source_url =~ ^https://[^[:space:]]+$ ]] || fail "CLAVREN_UPDATE_SOURCE must be off or an https:// address, not '$source_url'"
-host=$(sed -E 's|^[a-z]+://([^/:]+).*|\1|' <<<"$source_url")
 
 # The same test as backup_drive_mounted in install.sh: the updater needs it to back up first.
 if [[ -d $backup_dir && $(stat -c %d "$backup_dir") != "$(stat -c %d /)" ]]; then
@@ -62,70 +66,67 @@ publish() {
     mv -f "$latest.new" "$latest"
 }
 
+# How each source answered, for the dashboard's status line.
+sources_json() {
+    local name reason
+    for name in github gitlab; do
+        reason=$(cat "$work/$name.reason" 2>/dev/null) || reason=''
+        jq -n --arg name "$name" --arg reason "$reason" '{name: $name, ok: ($reason == ""), reason: (if $reason == "" then null else $reason end)}'
+    done | jq -s .
+}
+
 # Keeps the last good release, records why this check failed, and fails the unit.
 failed() {
     local reason=$1 previous='{}'
     if [[ -r $latest ]] && jq -e 'type == "object"' "$latest" >/dev/null 2>&1; then
         previous=$(cat "$latest")
     fi
-    jq --arg checked_at "$now" --arg error "$reason" --argjson mounted "$backup_drive_mounted" '{
+    jq --arg checked_at "$now" --arg error "$reason" --argjson mounted "$backup_drive_mounted" \
+        --argjson sources "$(sources_json)" '{
             checked_at: $checked_at,
             version: .version, release_url: .release_url, published_at: .published_at,
-            installable: (.installable // false), bundle_url: .bundle_url, checksum_url: .checksum_url,
+            installable: (.installable // false), reason: .reason,
             backup_drive_mounted: $mounted,
+            sources: $sources,
             error: $error
         }' <<<"$previous" | publish
     fail "$reason"
 }
 
-curl_error=0
-status=$(curl -sS --proto =https --max-time 30 -o "$work/release.json" -w '%{http_code}' \
-    -H 'Accept: application/vnd.github+json' -H 'User-Agent: clavren-update-check' \
-    "$source_url" 2>"$work/curl.err") || curl_error=$?
-case $curl_error in
-    0) ;;
-    6) failed "could not find $host (no network or DNS)" ;;
-    7) failed "could not reach $host" ;;
-    28) failed "$host did not answer within 30 seconds" ;;
-    35 | 51 | 58 | 60) failed "the secure connection to $host failed" ;;
-    *) failed "could not reach $host (curl error $curl_error)" ;;
-esac
-case $status in
-    200) ;;
-    403 | 429) failed "$host refused the check for now (rate limit); the next check tries again" ;;
-    404) failed "$host has no release at $source_url" ;;
-    *) failed "$host answered with HTTP $status" ;;
-esac
+# Why the release can't be installed, or nothing when it can: its files are all there and its
+# signature holds for the version, the bundle's name and the hash in its .b3.
+not_installable() {
+    local version=$1 bundle_url=$2 checksum_url=$3 signature_url=$4 bundle hash
+    [[ $bundle_url != - && $checksum_url != - && $signature_url != - ]] || { printf not_uploaded; return; }
+    bundle=$(release_bundle_name "$version")
+    if ! { release_fetch_small "$checksum_url" "$work/bundle.b3" && release_fetch_small "$signature_url" "$work/bundle.minisig"; }; then
+        printf not_uploaded
+        return
+    fi
+    hash=$(release_checksum "$work/bundle.b3") || { printf unsigned; return; }
+    release_verify_statement "$work/bundle.minisig" "$(release_statement "$version" "$bundle" "$hash")" "$work" >"$work/refused" ||
+        { say "the $version release is refused: $(cat "$work/refused")" >&2; printf unsigned; }
+}
 
-tag=$(jq -r 'if type == "object" and (.tag_name | type) == "string" then .tag_name else "" end' "$work/release.json" 2>/dev/null) ||
-    failed "the answer from $host is not a release"
-[[ -n $tag ]] || failed "the answer from $host is not a release"
-[[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
-    failed "the latest release on $host has the tag '${tag:0:40}', not vX.Y.Z"
-version=${tag#v}
-bundle="clavren-$version-aarch64-linux.tar.gz"
+source_name=$(release_pick "$work") || failed "neither GitHub nor GitLab answered ($(release_failures "$work"))"
+IFS=$'\t' read -r version page published bundle_url checksum_url signature_url <"$work/$source_name.release"
+reason=$(not_installable "$version" "$bundle_url" "$checksum_url" "$signature_url")
 
-jq --arg checked_at "$now" --arg version "$version" --arg bundle "$bundle" \
-    --argjson mounted "$backup_drive_mounted" '
-    def asset($name): [(.assets // [])[] | select(.name == $name) | .browser_download_url | strings] | first;
-    def https: if type == "string" and startswith("https://") then . else null end;
-    (asset($bundle) | https) as $bundle_url
-    | (asset($bundle + ".b3") | https) as $checksum_url
-    | {
+jq -n --arg checked_at "$now" --arg version "$version" --arg page "$page" --arg published "$published" \
+    --arg reason "$reason" --argjson mounted "$backup_drive_mounted" --argjson sources "$(sources_json)" '{
         checked_at: $checked_at,
         version: $version,
-        release_url: (.html_url | https),
-        published_at: (.published_at | if type == "string" then . else null end),
-        installable: ($bundle_url != null and $checksum_url != null),
-        bundle_url: $bundle_url,
-        checksum_url: $checksum_url,
+        release_url: (if $page == "-" then null else $page end),
+        published_at: (if $published == "-" then null else $published end),
+        installable: ($reason == ""),
+        reason: (if $reason == "" then null else $reason end),
         backup_drive_mounted: $mounted,
+        sources: $sources,
         error: null
-    }' "$work/release.json" >"$work/latest.json" 2>/dev/null || failed "the answer from $host is not a release"
-publish <"$work/latest.json"
+    }' | publish
 
-if [[ $(jq -r .installable "$work/latest.json") == true ]]; then
-    say "the latest release is $version"
-else
-    say "the latest release is $version, not installable yet (its bundle isn't uploaded)"
-fi
+case $reason in
+    '') say "the latest release is $version ($(release_source_label "$source_name"))" ;;
+    unsigned) say "the latest release is $version; its signature doesn't verify, so it can't be installed" ;;
+    *) say "the latest release is $version, not installable yet (its files aren't all uploaded)" ;;
+esac

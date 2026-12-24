@@ -1,10 +1,12 @@
 [//]: # ( ---------------------------------------------------------------------- )
 [//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
 [//]: # (+ Created: 	2026/11/02 19:43:36.881392 )
-[//]: # (+ Revised: 	2026/11/14 00:38:45.844352 )
+[//]: # (+ Revised: 	2026/11/23 10:48:17.974494 )
 [//]: # ( ---------------------------------------------------------------------- )
 
 # HTTP API
+
+[README](../README.md) · [Spec](spec.md) · **API** · [Client integration](client-integration.md) · [Deployment](deployment.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · [Design decisions](design-decisions.md)
 
 Every endpoint Clavren serves. The [specification](spec.md) says why each exists; integrating an
 application is in [client-integration.md](client-integration.md).
@@ -140,13 +142,17 @@ form shows its check with (`null` when the server has no Turnstile keys).
 
 ```json
 { "code": "avalio-lite", "name": "Avalio Lite", "description": "Gradebook for one teacher",
-  "key_instructions": "Write to licences@example.com…", "accepts_applications": true, "server_time": "…" }
+  "key_instructions": "Write to licences@example.com…", "accepts_applications": true,
+  "price": { "amount": 1999, "currency": "EUR" }, "sells_online": true, "server_time": "…" }
 ```
 
 What a product's key page at `/apply?product=<code>` shows: how to get a key, in the
-administrator's words (`null` when none were written), and whether it takes applications. Only for
+administrator's words (`null` when none were written), whether it takes applications, its price per
+key (`null` without one), and whether it can be bought online now (`sells_online`: it sells and a
+payment provider takes cards; the page then offers **Buy a key**, leading to `/buy?product=<code>`). Only for
 an active product: an inactive one and an unknown code are both `404` `product_unavailable`, with
-the same body apart from `server_time`. Refusals are logged with the client address. No rate limit.
+the same body apart from `server_time`. Refusals are logged with the client address. No rate limit. The pages take `?lang=en|gl|es` to force their language (otherwise the browser's, English
+by default).
 
 #### `POST /api/v1/applications`
 
@@ -188,6 +194,47 @@ reached or refuses the server's secret, the answer is `internal_error` and the l
 Error: `application_unknown` (404): no application has this secret (a wrong one, or it was
 deleted by the administrator).
 
+#### `POST /api/v1/purchases`
+
+```json
+{ "product": "avalio-lite", "quantity": 2, "method": "card" }
+```
+
+`quantity` is 1 to 10 (1 when missing); `method` is how the buyer pays (`card` when missing), one
+of the overview's `payment_methods`. The product must be active and sell online.
+
+**201** `{ "purchase": "0190…", "secret": "Hn3p…", "checkout_url": "https://checkout.…",
+"server_time": "…" }`. Send the buyer to `checkout_url`, the payment provider's page; after paying
+or giving up they land on `<public URL>/buy/status?purchase=<purchase>`. `secret` is 32 random bytes,
+base64url: the only way to ask how the purchase went and to collect its keys. The server keeps its
+BLAKE3 hash.
+
+Errors: `invalid_request` (400: a quantity outside 1 to 10), `product_unavailable` (404: unknown,
+inactive, not selling online, or a method no provider takes; the same body for all apart from
+`server_time`), `payments_unavailable` (503: the provider couldn't open a checkout; the purchase is
+ended and the log says why), `rate_limited`.
+
+#### `POST /api/v1/purchases/status`
+
+`{ "secret": "Hn3p…" }` →
+
+```json
+{ "purchase": "0190…", "product": "avalio-lite", "status": "paid", "quantity": 2,
+  "unit_price": { "amount": 1999, "currency": "EUR" }, "created_at": "…", "paid_at": "…",
+  "keys": ["BRN-7KPX-4M9D-QW2R-8NFC", "BRN-2HJM-9QXT-6WCP-3RKD"], "server_time": "…" }
+```
+
+| `status` | Meaning |
+|----------|---------|
+| `pending` | Started; the provider hasn't reported it paid. `keys` is empty: ask again later |
+| `paid` | `keys` are its licences' keys, oldest first; a licence revoked or deleted since is left out. The first answer with keys is audited as `purchase.keys_collected` |
+| `ended` | Abandoned or expired before it was paid: no keys |
+| `refunded` | Paid, then all the money went back (a full refund or a lost dispute): its keys were revoked, so `keys` is empty |
+
+`unit_price` is the price of one key the buyer agreed to; `product` is `null` once the product was
+deleted. A client should read a `status` it doesn't know as "ask again later". Error:
+`purchase_unknown` (404): no purchase has this secret.
+
 ### Tokens
 
 A JWT signed with Ed25519: header `{"alg":"EdDSA","typ":"JWT","kid":"v1"}`. Claims:
@@ -221,13 +268,17 @@ them (see below).
 | `application_pending` | 409 | This email already has an application waiting for this product | Wait for the decision |
 | `application_unknown` | 404 | No application has this secret | Yes: apply again |
 | `human_check_failed` | 403 | The web form's Turnstile answer was missing or refused | Check again |
+| `purchase_unknown` | 404 | No purchase has this secret | Yes |
+| `payments_unavailable` | 503 | The payment provider couldn't open a checkout | No: try again later |
 | `rate_limited` | 429 | See `Retry-After` | No |
 | `invalid_request` | 400 | Malformed request | No |
 | `internal_error` | 500 | Server failure | No |
 
 **Limits:** 10 activations per hour per client address; 120 challenges and checks per hour per
 client address; 30 checks per hour per activation; 5 applications sent per hour per client address
-(refused ones count too); 120 application status questions per hour per client address. An IPv6 client address counts by its /64
+(refused ones count too); 120 application status questions per hour per client address; 10
+purchases started per hour per client address (refused ones count too); 120 purchase status
+questions per hour per client address. An IPv6 client address counts by its /64
 network.
 
 ### Test vectors
@@ -396,6 +447,7 @@ field of an expanded record. Each list says which fields it expands; any other i
   "key_instructions": null,
   "offline_days": 30,
   "price": { "amount": 1999, "currency": "EUR" },
+  "sells_online": false,
   "created_at": "2026-11-02T12:00:00Z",
   "updated_at": "2026-11-02T12:00:00Z"
 }
@@ -422,6 +474,10 @@ field of an expanded record. Each list says which fields it expands; any other i
   currency's minor unit (1999 with `EUR` is €19.99), from 0 (free) to 99,999,999; `currency` is
   three uppercase letters (ISO 4217; only the shape is checked). Issuing fills it in for each new
   licence. Money is never a float anywhere in the API.
+- `sells_online` (false for a new product; set on update only) lets buyers buy its keys online
+  through a payment provider. Turning it on needs a price above 0 (`invalid_request` otherwise) and a
+  configured provider (`payments_unavailable`, 409, otherwise: none is built in yet). While it
+  sells, the price can't be cleared or set to 0.
 - `offline_days` (a whole number from 2 to 3,650; on create, absent is `CLAVREN_TOKEN_DAYS`, 30 by
   default; on update, absent leaves it as it is, and `null` is refused) is how long its
   applications work without a check: every token of its licences lasts that long, capped at the
@@ -432,7 +488,7 @@ field of an expanded record. Each list says which fields it expands; any other i
 | `GET /api/admin/products?active=true\|false` | A page of products, A to Z by name |
 | `POST /api/admin/products` | `201` with the product and `test_licence` (`{"id", "key"}`, or `null`), sent with `Cache-Control: no-store`. Body: `name`, optional `code`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `offline_days`, `price`, `test_licence` (`false` for none) |
 | `GET /api/admin/products/{id}` | The product |
-| `PATCH /api/admin/products/{id}` | The product after the change. Any of `code`, `name`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `offline_days`, `price` (`null` clears it) |
+| `PATCH /api/admin/products/{id}` | The product after the change. Any of `code`, `name`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `offline_days`, `price` (`null` clears it), `sells_online` |
 | `GET /api/admin/products/{id}/usage` | `{"licences": 120, "in_use": 34}`: what deleting it would take with it |
 | `DELETE /api/admin/products/{id}` | `204`. The product, every licence of it (no 1,000 limit), their keys and activations; one `licence.deleted` audit entry per licence and a `product.deleted` with the counts |
 
@@ -672,6 +728,38 @@ a repeated ID counts once. Decided applications are kept as history until delete
 deleting a customer deletes the applications whose licence is theirs and the ones sent from
 their email address, waiting ones included.
 
+## Purchases
+
+Keys bought online (see the public `POST /api/v1/purchases`). Read only: purchases are history.
+
+```json
+{
+  "id": "0190…", "product": "0190…", "customer": "0190…", "state": "paid",
+  "quantity": 3, "unit_price": { "amount": 1999, "currency": "EUR" },
+  "total": { "amount": 5997, "currency": "EUR" }, "method": "card", "provider": "stripe",
+  "payment_ref": "pi_…", "created_at": "…", "paid_at": "…", "ended_at": null,
+  "keys_collected_at": "…", "refunded": null, "refunded_at": null, "disputed_at": null,
+  "dispute_lost_at": null, "licences": ["0190…", "0190…", "0190…"]
+}
+```
+
+`state` is `pending`, `paid` or `ended`. `product` is `null` once the product was deleted, and
+`customer` until the purchase is paid. `licences` are the licences it paid for that still exist,
+oldest first; a paid purchase with none was paid after its product was deleted and needs a refund
+at the provider. `refunded` is the total the provider refunded so far (a price, or `null`) and
+`refunded_at` when it last grew; a total equal to `total` is a full refund, which revoked the
+licences. `disputed_at` marks an open dispute (cleared when the seller wins it) and
+`dispute_lost_at` one the seller lost, which revoked the licences. Refunds and disputes are made at
+the provider and reported by it (audited as `purchase.refunded` and `purchase.disputed`); this API
+never makes them. Expandable: `product`, `customer`. The secret and its hash are never shown.
+
+| Endpoint | Answer |
+|----------|--------|
+| `GET /api/admin/purchases?state=&product=&q=` | A page, newest first. `q` matches part of the customer's name or email |
+| `GET /api/admin/purchases/{id}` | The purchase; `purchase_unknown` (404) when there is none |
+
+Each licence also names its `purchase` (an ID, or `null` when it wasn't bought online).
+
 ## Overview
 
 `GET /api/admin/overview` returns the numbers for the dashboard's first page:
@@ -686,7 +774,8 @@ their email address, waiting ones included.
   "pending_applications": 3,
   "charged": [ { "currency": "EUR", "last_30_days": 5997, "total": 39980 } ],
   "unpriced": 4,
-  "default_currency": "EUR"
+  "default_currency": "EUR",
+  "payment_methods": []
 }
 ```
 
@@ -697,8 +786,11 @@ it). Test licences, their computers and their checks are left out of every numbe
 `pending_applications` counts the licence applications waiting for a decision. `charged` sums what
 keys were charged, per currency (A to Z, in minor units, never converted): the licences issued in
 the last 30 days and all of them; a free key counts as 0, revoked ones still count, deleted ones are
-gone. `unpriced` counts the licences with no recorded price. `default_currency` is
-`CLAVREN_CURRENCY`, which the dashboard preselects for prices.
+gone, and money that went back is taken off when it went back (a refund's amount, or a purchase's
+whole total for a lost dispute, never more than its licences still count for). `unpriced` counts the licences with no recorded price. `default_currency` is
+`CLAVREN_CURRENCY`, which the dashboard preselects for prices. `payment_methods` lists what buyers
+can pay with, one per configured payment provider (`["card"]`…); empty while none is configured,
+so no product can sell online.
 
 ## Updates
 
@@ -710,8 +802,8 @@ current or last update. The check and the update are done by scripts on the serv
 {
   "running_version": "0.3.0",
   "checking": "on",
-  "last_check": { "checked_at": "2027-01-15T14:02:00Z", "error": null },
-  "available": { "version": "0.4.0", "release_url": "https://github.com/Ran-n/clavren/releases/tag/v0.4.0", "published_at": "2027-01-15T10:00:00Z", "installable": true },
+  "last_check": { "checked_at": "2027-01-15T14:02:00Z", "error": null, "note": null },
+  "available": { "version": "0.4.0", "release_url": "https://github.com/Ran-n/clavren/releases/tag/v0.4.0", "published_at": "2027-01-15T10:00:00Z", "installable": true, "not_installable": null },
   "backup_drive_mounted": true,
   "update": null,
   "updater_installed": true,
@@ -723,8 +815,12 @@ current or last update. The check and the update are done by scripts on the serv
   or `never_checked`.
 - `last_check.error`: why the last check failed, in one English sentence; the release it knew
   before stays in `available`.
-- `available`: set only for a release newer than `running_version`; `installable` once both its
-  bundle and checksum are uploaded.
+- `last_check.note`: when one forge failed and the other answered, which one ("GitHub didn't
+  answer (the request timed out); checked GitLab."); otherwise `null`.
+- `available`: set only for a release newer than `running_version`; `installable` once its
+  bundle, checksum and signature are uploaded and the signature verifies against Clavren's
+  release keys. Otherwise `not_installable` says why: `not_uploaded` (a file is missing) or
+  `unsigned` (the signature doesn't verify); the dashboard then shows no Install button.
 - `update`: `{version, state, stage, message, started_at, finished_at}` while it matters (running,
   or it was for a newer version than the one running). `state` is `running`, `succeeded` or
   `failed`; `stage` is `starting`, `downloading`, `checking`, `backing_up`, `installing` or
@@ -755,13 +851,15 @@ and `skip_backup` is `false`).
 |-----------|---------|
 | `action` | An action (`licence.revoked`) or a prefix ending in a dot (`licence.`) |
 | `admin`, `entity` | IDs |
-| `entity_type` | `licence`, `product`, `customer`, `activation`, `admin_user`, … |
+| `entity_type` | `licence`, `product`, `customer`, `application`, `activation`, `admin_user` or `server`: the entries whose action is about that kind of record; any other value lists nothing |
 | `from`, `to` | RFC 3339 times; `from` included, `to` not |
 | `limit`, `after` | As everywhere |
 | `expand` | `admin_user` (`{id, username}`) |
 
 Each entry has `id`, `admin_user` (`null` for the application API), `action`, `entity_type`,
-`entity_id`, `metadata`, `ip_address` and `created_at`. Entries are never changed or deleted.
+`entity_id`, `metadata`, `ip_address` and `created_at`. `entity_type` follows from the action
+(`check.refused` is about an `activation`); an action this version doesn't know (written by a
+newer one) reads as `unknown`. Entries are never changed or deleted.
 
 ## Backups
 
@@ -794,7 +892,7 @@ and the product, quantity (1 to 1,000) and expiry date chosen in it. Its custome
 personal data or free text and are never stored.
 
 `theme` is `system` (the default), `light` or `dark`. Tables are `licences`, `customers`,
-`products`, `activations`, `applications`, `audit` and `backups`. `page_size` is 10–100; texts are up to 200
+`products`, `activations`, `applications`, `purchases`, `audit` and `backups`. `page_size` is 10–100; texts are up to 200
 characters. Unknown fields, another `version`, and anything that reads as a licence key (in
 `search` or a filter) are refused with `invalid_request`, so a key typed into a search box is
 never stored.
@@ -813,6 +911,7 @@ as the server. On the Pi, run it as the `clavren` user so it can read the master
 | `disable-admin <username>` | Stops the admin signing in and ends their sessions |
 | `enable-admin <username>` | Lets a disabled admin sign in again |
 | `list-admins` | Username, status, creation date and last sign-in of every admin |
+| `--version` | Prints `Clavren X.Y.Z`, the same line as `clavren --version`, without reading any configuration |
 | `show-public-key` | The token-signing public key in use (`v1`) and the next one, to embed in a new app version before switching `CLAVREN_SIGNING_KEY_VERSION` |
 
 A new username has up to 63 characters: lowercase letters, digits, `.`, `_` and `-`, starting with

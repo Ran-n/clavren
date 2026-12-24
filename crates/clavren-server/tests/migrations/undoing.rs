@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 12:05:26.925259
-//+ Revised: 	2026/11/14 12:05:26.925259
+//+ Revised: 	2026/11/22 00:10:45.500522
 // -----------------------------------------------------------------------------
 
 //! Undoing single migrations keeps what was there before them.
@@ -127,4 +127,29 @@ async fn undoing_prices_keeps_products_and_licences(pool: PgPool) {
     MIGRATOR.run(&pool).await.unwrap();
     let price: Option<i64> = sqlx::query_scalar("SELECT price_amount FROM licenses").fetch_one(&pool).await.unwrap();
     assert_eq!(price, None, "applied again, prices start empty");
+}
+
+/// Undoing the derived record type puts the column back, filled from the actions; an action this
+/// version doesn't know gets "unknown" rather than failing the undo.
+#[sqlx::test(migrations = false)]
+async fn undoing_the_derived_record_type_fills_it_from_the_actions(pool: PgPool) {
+    MIGRATOR.run(&pool).await.unwrap();
+    for action in ["licence.issued", "check.refused", "admin.login", "server.update_requested", "licence.teleported"] {
+        sqlx::query("INSERT INTO audit_logs (action) VALUES ($1)").bind(action).execute(&pool).await.unwrap();
+    }
+    MIGRATOR.undo(&pool, 20261112000003).await.unwrap();
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT action, entity_type FROM audit_logs ORDER BY action").fetch_all(&pool).await.unwrap();
+    let expected = [
+        ("admin.login", "admin_user"),
+        ("check.refused", "activation"),
+        ("licence.issued", "licence"),
+        ("licence.teleported", "unknown"),
+        ("server.update_requested", "server"),
+    ];
+    assert_eq!(rows, expected.map(|(action, entity)| (action.to_string(), entity.to_string())));
+    assert!(index_exists(&pool, "audit_logs_entity").await);
+    MIGRATOR.run(&pool).await.unwrap();
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_logs").fetch_one(&pool).await.unwrap();
+    assert_eq!(kept, 5);
 }

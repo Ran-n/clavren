@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/11 16:32:48.540443
-//+ Revised: 	2026/11/12 23:57:44.108820
+//+ Revised: 	2026/11/22 00:10:41.856562
 // -----------------------------------------------------------------------------
 
 //! The administrator's decisions. Approving issues the application's licence (one, for its
@@ -16,7 +16,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::{ApplicationRow, MAX_REASON, State, repository};
-use crate::audit::{self, Actor, AuditEntry};
+use crate::audit::{self, Actor, AuditAction, AuditEntry};
 use crate::customers::CustomerChoice;
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -25,8 +25,6 @@ use crate::http::patch::Patch;
 use crate::licences::{self, IssueRequest, MAX_BATCH};
 use crate::money::Price;
 use crate::products;
-
-const ENTITY: &str = "application";
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -61,7 +59,8 @@ pub async fn approve(state: &AppState, actor: &Actor, id: Uuid, request: Approve
     let licence =
         issued.keys.first().map(|(licence, _)| *licence).ok_or_else(|| ApiError::internal("no licence issued"))?;
     repository::approve(&mut *transaction, id, licence, actor.at).await?;
-    let entry = AuditEntry::by(actor, "application.approved", ENTITY, id).with_metadata(json!({ "licence": licence }));
+    let entry =
+        AuditEntry::by(actor, AuditAction::ApplicationApproved, id).with_metadata(json!({ "licence": licence }));
     audit::record(&mut *transaction, entry).await?;
     transaction.commit().await?;
     Ok(licence)
@@ -75,7 +74,7 @@ pub async fn reject(state: &AppState, actor: &Actor, ids: &[Uuid], reason: Optio
     undecided(&found)?;
     repository::reject(&mut *transaction, ids, reason.as_deref(), actor.at).await?;
     let metadata = json!({ "with_reason": reason.is_some() });
-    audit::record_for_each(&mut *transaction, actor, "application.rejected", ENTITY, ids, metadata).await?;
+    audit::record_for_each(&mut *transaction, actor, AuditAction::ApplicationRejected, ids, metadata).await?;
     transaction.commit().await?;
     Ok(())
 }
@@ -85,7 +84,7 @@ pub async fn delete(state: &AppState, actor: &Actor, ids: &[Uuid]) -> Result<(),
     let mut transaction = state.pool.begin().await?;
     locked(&mut transaction, ids).await?;
     repository::delete(&mut *transaction, ids).await?;
-    audit::record_for_each(&mut *transaction, actor, "application.deleted", ENTITY, ids, json!({})).await?;
+    audit::record_for_each(&mut *transaction, actor, AuditAction::ApplicationDeleted, ids, json!({})).await?;
     transaction.commit().await?;
     Ok(())
 }

@@ -24,6 +24,8 @@ export type Product = {
   offline_days: number;
   /** Its price per key, filled in for each new licence. */
   price: Price | null;
+  /** Whether buyers can buy its keys online, through a payment provider. */
+  sells_online: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -69,6 +71,8 @@ export type Licence = {
   internal_notes: string | null;
   /** What its key was charged; none on a test licence. */
   price: Price | null;
+  /** The purchase that paid for it, when it was bought online. */
+  purchase: Id | null;
 };
 
 export type AuditEntry = {
@@ -101,6 +105,8 @@ export type Overview = {
   charged: { currency: string; last_30_days: number; total: number }[];
   /** Licences (not test ones) with no recorded price. */
   unpriced: number;
+  /** The payment methods buyers can use; empty while no payment provider is configured. */
+  payment_methods: string[];
   /** The currency the dashboard preselects for prices. */
   default_currency: string;
 };
@@ -131,8 +137,16 @@ export type UpdateStatus = {
 export type Updates = {
   running_version: string;
   checking: "on" | "off" | "never_checked";
-  last_check: { checked_at: string; error: string | null } | null;
-  available: { version: string; release_url: string | null; published_at: string | null; installable: boolean } | null;
+  /** `note`: a forge that failed while the other answered. */
+  last_check: { checked_at: string; error: string | null; note: string | null } | null;
+  available: {
+    version: string;
+    release_url: string | null;
+    published_at: string | null;
+    installable: boolean;
+    /** Why it can't be installed: its files aren't all uploaded, or its signature doesn't verify. */
+    not_installable: "not_uploaded" | "unsigned" | null;
+  } | null;
   backup_drive_mounted: boolean;
   update: UpdateStatus | null;
   updater_installed: boolean;

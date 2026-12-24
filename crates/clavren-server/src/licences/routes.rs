@@ -1,11 +1,12 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:15.689100
-//+ Revised: 	2026/11/14 11:42:03.398651
+//+ Revised: 	2026/11/22 00:10:43.667946
 // -----------------------------------------------------------------------------
 
-//! `/api/admin/licences`: issue, list and search, read, edit, reveal, copy message, revoke, reset,
-//! delete, the bulk versions, and CSV export.
+//! `/api/admin/licences`: the list and search, issue, read, reveal and copy message. The changes
+//! to one licence (edit, revoke, reset, delete) are in [`super::changes`], the bulk versions and
+//! the CSV export in [`super::bulk_routes`].
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -16,11 +17,10 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use super::changes;
 use super::disclosure::{self, fill_message};
-use super::editing::{self, LicenceChanges, OnTestLicence};
 use super::filter::{Expiry, FilterParams, Order};
 use super::issue::{self, IssueRequest};
-use super::lifecycle;
 use super::views::{EXPANDABLE, IssueResponse, IssuedLicence, LicenceView, present};
 use super::{State as LicenceState, bulk_routes, repository};
 use crate::admin_auth::guard::Admin;
@@ -28,16 +28,16 @@ use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::expand::Expand;
 use crate::http::extract::{ApiJson, ApiPath, ApiQuery};
-use crate::http::pagination::{Page, PageParams, fetch_count, wrong_order};
+use crate::http::pagination::{Cursor, Page, PageParams, fetch_count, wrong_order};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/licences", get(list).post(issue_licences))
-        .route("/licences/{id}", get(read).patch(edit).delete(remove))
+        .route("/licences/{id}", get(read).patch(changes::edit).delete(changes::remove))
         .route("/licences/{id}/reveal", post(reveal))
         .route("/licences/{id}/message", post(message))
-        .route("/licences/{id}/revoke", post(revoke))
-        .route("/licences/{id}/reset", post(reset))
+        .route("/licences/{id}/revoke", post(changes::revoke))
+        .route("/licences/{id}/reset", post(changes::reset))
         .merge(bulk_routes::routes())
 }
 
@@ -62,6 +62,26 @@ struct ListParams {
     after: Option<String>,
 }
 
+impl ListParams {
+    /// The filter the list's fields ask for.
+    fn filter(self) -> FilterParams {
+        FilterParams {
+            product: self.product,
+            customer: self.customer,
+            state: self.state,
+            expiry: self.expiry,
+            q: self.q,
+            test: self.test,
+            not_product: self.not_product,
+            not_customer: self.not_customer,
+            not_state: self.not_state,
+            not_expiry: self.not_expiry,
+            not_q: self.not_q,
+            not_test: self.not_test,
+        }
+    }
+}
+
 async fn list(
     State(state): State<AppState>,
     admin: Admin,
@@ -69,30 +89,23 @@ async fn list(
     ApiQuery(params): ApiQuery<ListParams>,
 ) -> Result<Json<Page<LicenceView>>, ApiError> {
     expand.check(&EXPANDABLE)?;
-    let page = PageParams { limit: params.limit, after: params.after };
+    let (limit, cursor) = bounds(&params)?;
+    let order = params.order;
+    let filter = params.filter().into_filter(&state.keys, admin.actor.at);
+    let rows = repository::page(&state.pool, &filter, order, cursor.as_ref(), fetch_count(limit)).await?;
+    let page = Page::from_rows(rows, limit, repository::cursor_after(order));
+    let views = present(&state.pool, page.data, &expand).await?;
+    Ok(Json(Page { data: views, next_cursor: page.next_cursor }))
+}
+
+/// The page size and the cursor the request asks for; a cursor from another order is refused.
+fn bounds(params: &ListParams) -> Result<(u32, Option<Cursor>), ApiError> {
+    let page = PageParams { limit: params.limit, after: params.after.clone() };
     let (limit, cursor) = (page.limit()?, page.cursor()?);
     if cursor.as_ref().is_some_and(|cursor| !repository::cursor_fits(params.order, cursor)) {
         return Err(wrong_order());
     }
-    let filter = FilterParams {
-        product: params.product,
-        customer: params.customer,
-        state: params.state,
-        expiry: params.expiry,
-        q: params.q,
-        test: params.test,
-        not_product: params.not_product,
-        not_customer: params.not_customer,
-        not_state: params.not_state,
-        not_expiry: params.not_expiry,
-        not_q: params.not_q,
-        not_test: params.not_test,
-    }
-    .into_filter(&state.keys, admin.actor.at);
-    let rows = repository::page(&state.pool, &filter, params.order, cursor.as_ref(), fetch_count(limit)).await?;
-    let page = Page::from_rows(rows, limit, repository::cursor_after(params.order));
-    let views = present(&state.pool, page.data, &expand).await?;
-    Ok(Json(Page { data: views, next_cursor: page.next_cursor }))
+    Ok((limit, cursor))
 }
 
 async fn issue_licences(
@@ -127,18 +140,6 @@ async fn read(
     view(&state, id, &expand).await.map(Json)
 }
 
-async fn edit(
-    State(state): State<AppState>,
-    admin: Admin,
-    expand: Expand,
-    ApiPath(id): ApiPath<Uuid>,
-    ApiJson(changes): ApiJson<LicenceChanges>,
-) -> Result<Json<LicenceView>, ApiError> {
-    expand.check(&EXPANDABLE)?;
-    editing::edit(&state, &admin.actor, &[id], changes, OnTestLicence::Refuse).await.map_err(single)?;
-    view(&state, id, &expand).await.map(Json)
-}
-
 async fn reveal(
     State(state): State<AppState>,
     admin: Admin,
@@ -157,50 +158,13 @@ async fn message(
     Ok(Json(json!({ "message": message })))
 }
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields, default)]
-struct RevokeRequest {
-    reason: Option<String>,
-}
-
-async fn revoke(
-    State(state): State<AppState>,
-    admin: Admin,
-    expand: Expand,
-    ApiPath(id): ApiPath<Uuid>,
-    ApiJson(request): ApiJson<RevokeRequest>,
-) -> Result<Json<LicenceView>, ApiError> {
-    expand.check(&EXPANDABLE)?;
-    lifecycle::revoke(&state, &admin.actor, &[id], request.reason.as_deref()).await.map_err(single)?;
-    view(&state, id, &expand).await.map(Json)
-}
-
-async fn reset(
-    State(state): State<AppState>,
-    admin: Admin,
-    expand: Expand,
-    ApiPath(id): ApiPath<Uuid>,
-) -> Result<Json<LicenceView>, ApiError> {
-    expand.check(&EXPANDABLE)?;
-    lifecycle::reset(&state, &admin.actor, id).await.map_err(single)?;
-    view(&state, id, &expand).await.map(Json)
-}
-
-async fn remove(
-    State(state): State<AppState>,
-    admin: Admin,
-    ApiPath(id): ApiPath<Uuid>,
-) -> Result<StatusCode, ApiError> {
-    lifecycle::delete(&state, &admin.actor, &[id], false).await.map_err(single)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn view(state: &AppState, id: Uuid, expand: &Expand) -> Result<LicenceView, ApiError> {
+/// The licence as the response shows it, with the fields `expand` asks for.
+pub(super) async fn view(state: &AppState, id: Uuid, expand: &Expand) -> Result<LicenceView, ApiError> {
     let rows = repository::find_many(&state.pool, &[id]).await?;
     present(&state.pool, rows, expand).await?.pop().ok_or_else(ApiError::not_found)
 }
 
 /// A one-licence request answers "not found" plainly, without the list of IDs a batch gets.
-fn single(error: ApiError) -> ApiError {
+pub(super) fn single(error: ApiError) -> ApiError {
     if error.code() == "not_found" { ApiError::not_found() } else { error }
 }

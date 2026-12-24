@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:35.373694
-//+ Revised: 	2026/11/03 04:54:18.523965
+//+ Revised: 	2026/11/22 00:10:41.471303
 // -----------------------------------------------------------------------------
 
 //! The admin authentication endpoints, under `/api/admin`.
@@ -22,7 +22,7 @@ use super::account::{self, ChangePassword, ConfirmIdentity, ReplaceAuthenticator
 use super::guard::SignedIn;
 use super::login::{self, LoginRequest};
 use super::{cookie, sessions};
-use crate::audit::{self, AuditEntry};
+use crate::audit::{self, AuditAction, AuditEntry};
 use crate::http::AppState;
 use crate::http::client_ip::ClientIp;
 use crate::http::error::ApiError;
@@ -83,7 +83,7 @@ async fn sign_out(
     let mut transaction = state.pool.begin().await?;
     sessions::revoke(&mut *transaction, session.session_id, now).await?;
     let entry = AuditEntry::admin_account(
-        "admin.logout",
+        AuditAction::AdminLogout,
         Some(session.admin_user_id),
         Some(session.admin_user_id),
         Some(ip),
@@ -106,7 +106,7 @@ async fn revoke_other_sessions(
     let mut transaction = state.pool.begin().await?;
     let revoked = sessions::revoke_all(&mut *transaction, session.admin_user_id, Some(session.session_id), now).await?;
     let entry = AuditEntry::admin_account(
-        "admin.sessions_revoked",
+        AuditAction::AdminSessionsRevoked,
         Some(session.admin_user_id),
         Some(session.admin_user_id),
         Some(ip),

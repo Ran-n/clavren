@@ -1,48 +1,18 @@
 // Moving to a new authenticator app: get a new secret (nothing changes yet), add it to the app,
 // then confirm with the password and a code from the new app. Until then the old app works.
 
-import { useState } from "react";
-import { api } from "../shared/api";
 import { Button } from "../shared/components/Button";
 import { ErrorNotice, Notice } from "../shared/components/Notice";
 import { AccountForm, TextField } from "./Form";
-
-type NewSecret = { secret: string; uri: string; qr_svg: string };
+import { useAuthenticatorChange } from "./useAuthenticatorChange";
 
 function qrSource(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
 export function AuthenticatorSection() {
-  const [fresh, setFresh] = useState<NewSecret | null>(null);
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  // Shown after confirming, when the section is back to its first state.
-  const [done, setDone] = useState<string | null>(null);
-
-  async function start() {
-    setBusy(true);
-    setError(null);
-    setDone(null);
-    try {
-      setFresh(await api<NewSecret>("POST", "/account/totp/secret"));
-    } catch (failure) {
-      setError(failure);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function confirm() {
-    await api("PUT", "/account/totp", { password, secret: fresh?.secret, code });
-    setFresh(null);
-    setPassword("");
-    setCode("");
-    setDone("Done: from now on only the new app's codes work.");
-    return null;
-  }
+  const view = useAuthenticatorChange();
+  const { fresh, password, setPassword, code, setCode, busy, error, done, start, confirm, cancel } = view;
 
   if (!fresh) {
     return (
@@ -73,7 +43,7 @@ export function AuthenticatorSection() {
       </p>
       <TextField label="Password" type="password" autoComplete="current-password" value={password} onChange={setPassword} />
       <TextField label="Code from the new app" autoComplete="one-time-code" value={code} onChange={setCode} />
-      <Button variant="quiet" size="small" onClick={() => setFresh(null)}>
+      <Button variant="quiet" size="small" onClick={cancel}>
         Cancel
       </Button>
     </AccountForm>

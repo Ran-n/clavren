@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 14:53:30.082810
-//+ Revised: 	2026/11/14 12:05:27.012120
+//+ Revised: 	2026/11/23 01:27:37.724777
 // -----------------------------------------------------------------------------
 
 //! The migrations apply to an empty database, undo completely, apply again, and keep existing
@@ -9,12 +9,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a test that fails should panic
 
+mod stepping;
 mod undoing;
 
 use clavren::database::MIGRATOR;
 use sqlx::PgPool;
 
-const TABLES: [&str; 15] = [
+const TABLES: [&str; 16] = [
     "_sqlx_migrations",
     "activations",
     "admin_preferences",
@@ -29,6 +30,7 @@ const TABLES: [&str; 15] = [
     "license_key_secrets",
     "licenses",
     "products",
+    "purchases",
     "verification_challenges",
 ];
 

@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:16.910282
-//+ Revised: 	2026/11/14 17:13:09.432888
+//+ Revised: 	2026/11/22 00:10:45.184848
 // -----------------------------------------------------------------------------
 
 //! `/api/admin/customers` against a real database: creating, searching, editing and deleting
@@ -175,7 +175,7 @@ async fn deleting_a_customer_keeps_their_licences_and_erases_them(pool: PgPool) 
         assert!(!everything.contains(personal), "{personal} left behind: {everything}");
     }
     let actions: Vec<String> =
-        sqlx::query_scalar("SELECT action FROM audit_logs WHERE entity_type = 'customer' ORDER BY created_at, id")
+        sqlx::query_scalar("SELECT action FROM audit_logs WHERE action LIKE 'customer.%' ORDER BY created_at, id")
             .fetch_all(admin.fixture.pool())
             .await
             .unwrap();

@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 11:36:31.311806
-//+ Revised: 	2026/11/14 11:36:31.311806
+//+ Revised: 	2026/11/22 00:10:44.696445
 // -----------------------------------------------------------------------------
 
 use super::*;
@@ -13,7 +13,9 @@ fn latest(version: &str) -> LatestCheck {
         release_url: Some(ReleaseUrl::try_from("https://example.com/r".to_string()).unwrap()),
         published_at: None,
         installable: true,
+        reason: None,
         backup_drive_mounted: true,
+        sources: Vec::new(),
         error: None,
     }
 }
@@ -122,4 +124,19 @@ fn a_finished_update_to_this_version_is_old_news() {
         finished_at: Some(now()),
     });
     assert!(view(&found, &UpdateSettings::default(), now()).update.is_none());
+}
+
+#[test]
+fn a_release_that_isnt_installable_says_why() {
+    let settings = UpdateSettings::default();
+    let mut check = latest(&newer());
+    check.installable = false;
+    check.reason = Some(NotInstallable::Unsigned);
+    let unsigned = view(&found(Some(check.clone())), &settings, now());
+    assert_eq!(unsigned.available.as_ref().and_then(|release| release.not_installable), Some(NotInstallable::Unsigned));
+    assert!(!unsigned.can_install);
+    // a file written before 0.8 said nothing: its files weren't uploaded
+    check.reason = None;
+    let older = view(&found(Some(check)), &settings, now());
+    assert_eq!(older.available.and_then(|release| release.not_installable), Some(NotInstallable::NotUploaded));
 }

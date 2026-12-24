@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:34.824500
-//+ Revised: 	2026/11/14 00:38:42.311497
+//+ Revised: 	2026/11/22 00:10:41.215377
 // -----------------------------------------------------------------------------
 
 //! What a signed-in admin can change about their own account: password, recovery codes and
@@ -10,6 +10,7 @@
 
 use std::net::IpAddr;
 
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -17,7 +18,7 @@ use super::factors::second_factor_matches;
 use super::guard::SignedIn;
 use super::repository::{self, AdminRecord};
 use super::{passwords, recovery_codes, sessions, totp};
-use crate::audit::{self, AuditEntry};
+use crate::audit::{self, AuditAction, AuditEntry};
 use crate::http::AppState;
 use crate::http::error::ApiError;
 
@@ -61,8 +62,9 @@ pub async fn change_password(
     let mut transaction = state.pool.begin().await?;
     repository::set_password(&mut *transaction, admin.id, &hash).await?;
     let others = sessions::revoke_all(&mut *transaction, admin.id, Some(signed_in.session.session_id), now).await?;
-    let entry = AuditEntry::admin_account("admin.password_changed", Some(admin.id), Some(admin.id), Some(ip), now)
-        .with_metadata(json!({ "sessions_revoked": others }));
+    let entry =
+        AuditEntry::admin_account(AuditAction::AdminPasswordChanged, Some(admin.id), Some(admin.id), Some(ip), now)
+            .with_metadata(json!({ "sessions_revoked": others }));
     audit::record(&mut *transaction, entry).await?;
     transaction.commit().await?;
     tracing::info!(admin = %admin.username, sessions_revoked = others, "admin changed their password");
@@ -78,21 +80,43 @@ pub async fn regenerate_recovery_codes(
 ) -> Result<Vec<String>, ApiError> {
     let admin = confirm_password(state, signed_in, request.password, ip).await?;
     let now = state.clock.now();
-    if !second_factor_matches(state, &admin, &request.code, now).await? {
-        state.login_failures.record_failure(&username_key(&admin), now);
-        return Err(ApiError::invalid_credentials());
-    }
-    let codes = recovery_codes::generate().map_err(ApiError::internal)?;
-    let hashes = recovery_codes::hash_all(&codes)
-        .ok_or_else(|| ApiError::internal("a new recovery code doesn't read back as one"))?;
+    check_second_factor(state, &admin, &request.code, now).await?;
+    let (codes, hashes) = new_recovery_codes()?;
     let mut transaction = state.pool.begin().await?;
     repository::replace_recovery_codes(&mut transaction, admin.id, &hashes).await?;
-    let entry =
-        AuditEntry::admin_account("admin.recovery_codes_regenerated", Some(admin.id), Some(admin.id), Some(ip), now);
+    let entry = AuditEntry::admin_account(
+        AuditAction::AdminRecoveryCodesRegenerated,
+        Some(admin.id),
+        Some(admin.id),
+        Some(ip),
+        now,
+    );
     audit::record(&mut *transaction, entry).await?;
     transaction.commit().await?;
     tracing::info!(admin = %admin.username, "admin regenerated their recovery codes");
     Ok(codes)
+}
+
+/// The authenticator (or a recovery) code must match; a wrong one counts towards the login limit.
+async fn check_second_factor(
+    state: &AppState,
+    admin: &AdminRecord,
+    code: &str,
+    now: DateTime<Utc>,
+) -> Result<(), ApiError> {
+    if second_factor_matches(state, admin, code, now).await? {
+        return Ok(());
+    }
+    state.login_failures.record_failure(&username_key(admin), now);
+    Err(ApiError::invalid_credentials())
+}
+
+/// Fresh recovery codes, as the admin is shown them, and their hashes as they are stored.
+fn new_recovery_codes() -> Result<(Vec<String>, Vec<[u8; 32]>), ApiError> {
+    let codes = recovery_codes::generate().map_err(ApiError::internal)?;
+    let hashes = recovery_codes::hash_all(&codes)
+        .ok_or_else(|| ApiError::internal("a new recovery code doesn't read back as one"))?;
+    Ok((codes, hashes))
 }
 
 /// A fresh secret to set up in the authenticator app. Nothing is stored until
@@ -119,7 +143,7 @@ pub async fn replace_authenticator(
     let sealed = totp::seal(&state.keys, admin.id, &secret).map_err(ApiError::internal)?;
     let mut transaction = state.pool.begin().await?;
     repository::set_totp(&mut *transaction, admin.id, &sealed.ciphertext, &sealed.nonce, step).await?;
-    let entry = AuditEntry::admin_account("admin.totp_changed", Some(admin.id), Some(admin.id), Some(ip), now);
+    let entry = AuditEntry::admin_account(AuditAction::AdminTotpChanged, Some(admin.id), Some(admin.id), Some(ip), now);
     audit::record(&mut *transaction, entry).await?;
     transaction.commit().await?;
     tracing::info!(admin = %admin.username, "admin set up a new authenticator app");
@@ -132,9 +156,7 @@ async fn confirm_password(
     password: String,
     ip: IpAddr,
 ) -> Result<AdminRecord, ApiError> {
-    let admin = repository::find_by_id(&state.pool, signed_in.session.admin_user_id)
-        .await?
-        .ok_or_else(ApiError::unauthorized)?;
+    let admin = find_signed_in(state, signed_in).await?;
     let key = username_key(&admin);
     let now = state.clock.now();
     // counted first, as at sign-in, and taken back when the password is right
@@ -154,6 +176,11 @@ async fn confirm_password(
             Err(ApiError::internal(error))
         }
     }
+}
+
+/// The admin the signed-in session belongs to.
+async fn find_signed_in(state: &AppState, signed_in: &SignedIn) -> Result<AdminRecord, ApiError> {
+    repository::find_by_id(&state.pool, signed_in.session.admin_user_id).await?.ok_or_else(ApiError::unauthorized)
 }
 
 /// The same key login uses, so both kinds of failure share one limit.

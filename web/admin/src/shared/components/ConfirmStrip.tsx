@@ -5,10 +5,9 @@
 // so pressing Enter twice on a destructive button doesn't go through with it. When it closes, the
 // keyboard goes back to where the strip was.
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { describe } from "../errors";
-import { focusIfLost } from "../hooks";
+import type { ReactNode } from "react";
 import { Button } from "./Button";
+import { useConfirmStrip } from "./useConfirmStrip";
 
 type Props = {
   message: ReactNode;
@@ -23,47 +22,11 @@ type Props = {
 };
 
 export function ConfirmStrip({ message, confirmLabel, withReason, confirmWord, acknowledge, onConfirm, onCancel }: Props) {
-  const [reason, setReason] = useState("");
-  const [typed, setTyped] = useState("");
-  const [ticked, setTicked] = useState(false);
-  const untyped = confirmWord !== undefined && typed !== confirmWord;
-  const withTick = acknowledge !== undefined && acknowledge !== null;
-  const unticked = withTick && !ticked;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // what holds the strip: the button that opened it is there (again) once the strip is gone,
-    // named like the strip's own Confirm ("Delete", "Revoke"); else the first control there
-    const home = strip.current?.parentElement ?? null;
-    return () =>
-      void requestAnimationFrame(() => {
-        const opener = [...(home?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])].find((button) => button.textContent?.trim() === confirmLabel);
-        focusIfLost(opener ?? home);
-      });
-    // the label a strip opens with is the one its opener has
-  }, []);
-
-  async function confirm() {
-    setBusy(true);
-    setError(null);
-    try {
-      await onConfirm(reason.trim() || null);
-    } catch (failure) {
-      setError(describe(failure));
-      setBusy(false);
-    }
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape" && !busy) {
-      event.stopPropagation();
-      onCancel();
-    }
-  }
+  const strip = useConfirmStrip({ confirmLabel, confirmWord, acknowledge, onConfirm, onCancel });
+  const { reason, typed, ticked, untyped, withTick, unticked, busy, error } = strip;
 
   return (
-    <div ref={strip} className="confirm-strip" role="group" aria-label={confirmLabel} onKeyDown={onKeyDown}>
+    <div ref={strip.strip} className="confirm-strip" role="group" aria-label={confirmLabel} onKeyDown={strip.onKeyDown}>
       <p className="confirm-strip__message">{message}</p>
       {withReason && (
         <input
@@ -72,7 +35,7 @@ export function ConfirmStrip({ message, confirmLabel, withReason, confirmWord, a
           placeholder="Reason (optional)"
           value={reason}
           maxLength={500}
-          onChange={(event) => setReason(event.target.value)}
+          onChange={(event) => strip.setReason(event.target.value)}
           autoFocus
         />
       )}
@@ -81,7 +44,7 @@ export function ConfirmStrip({ message, confirmLabel, withReason, confirmWord, a
           <span>
             Type <code>{confirmWord}</code> to confirm
           </span>
-          <input value={typed} autoComplete="off" spellCheck={false} onChange={(event) => setTyped(event.target.value)} autoFocus={!withReason} />
+          <input value={typed} autoComplete="off" spellCheck={false} onChange={(event) => strip.setTyped(event.target.value)} autoFocus={!withReason} />
         </label>
       )}
       {withTick && (
@@ -90,7 +53,7 @@ export function ConfirmStrip({ message, confirmLabel, withReason, confirmWord, a
           <input
             type="checkbox"
             checked={ticked}
-            onChange={(event) => setTicked(event.target.checked)}
+            onChange={(event) => strip.setTicked(event.target.checked)}
             autoFocus={!withReason && confirmWord === undefined}
           />
           <span>{acknowledge}</span>
@@ -102,7 +65,7 @@ export function ConfirmStrip({ message, confirmLabel, withReason, confirmWord, a
           size="small"
           busy={busy}
           disabledReason={untyped ? `Type ${confirmWord} to confirm` : unticked ? "Tick the box above to confirm" : null}
-          onClick={() => void confirm()}
+          onClick={() => void strip.confirm()}
         >
           {confirmLabel}
         </Button>

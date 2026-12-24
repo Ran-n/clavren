@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 14:53:30.025571
-//+ Revised: 	2026/11/11 16:32:51.911318
+//+ Revised: 	2026/11/23 01:27:37.650226
 // -----------------------------------------------------------------------------
 
 //! Helpers shared by the integration tests: a config for a test database, log capture, and a
@@ -167,3 +167,5 @@ pub mod api;
 pub mod applying;
 pub mod device;
 pub mod licensing;
+pub mod paying;
+pub mod postgres;
