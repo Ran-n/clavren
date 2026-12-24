@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.213599
-+ Revised: 	2026/12/24 18:33:21.350947
++ Revised: 	2026/12/24 21:16:15.016649
 -->
 
 # Development
@@ -86,6 +86,11 @@ on `127.0.0.1:55432` with passwordless local access. `scripts/local-db.ps1` crea
 PostgreSQL server. `.cargo/config.toml` points `DATABASE_URL` at it, and every database test
 creates and drops its own database there (`#[sqlx::test]`), so tests never see each other's data
 or the development database. An explicit `DATABASE_URL` in the environment wins.
+
+Two settings keep the tests from failing on a busy computer. The server hashes only two passwords
+at once, so tests that sign in side by side wait for each other: development and test builds
+therefore optimise `argon2` and `blake2` (`Cargo.toml`). And the tests give a request ten minutes
+(`request_timeout` in `test_settings`), where the server gives it 30 seconds.
 
 A name ending in `/` is a folder: `main.rs` holds what its tests share, and each group of tests
 has a file of its own beside it. It is still one test binary, named after the folder
