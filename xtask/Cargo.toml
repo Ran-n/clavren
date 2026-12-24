@@ -9,7 +9,7 @@ license-file.workspace = true
 publish.workspace = true
 
 [dependencies]
-clavren-sign = { version = "0.7.0", path = "../crates/clavren-sign" }
+clavren-sign = { version = "0.8.0", path = "../crates/clavren-sign" }
 ctrlc = "3.5.0"
 flate2 = "1.1.11"
 tar = "0.4.46"
