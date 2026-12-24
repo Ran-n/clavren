@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/24 13:13:59.313429
++ Revised: 	2026/12/24 13:26:12.717020
 -->
 
 # Changelog
@@ -36,6 +36,7 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 ### Fixed
 
 - A fresh checkout on Windows keeps LF line ends, so the test that compares the Breren logo byte for byte passes there too
+- Tests that sign in no longer run into the request timeout on a busy computer: development and test builds optimise the password hashing
 
 ### Security
 
