@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:16.753452
-//+ Revised: 	2026/11/22 00:10:45.028812
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:16.753452
++ Revised: 	2026/12/24 23:16:15.477368
+*/
 
 //! Backups: a `pg_dump` archive, as `deploy/clavren-backup.sh` makes it, restores into an empty
 //! database, and with the same master key the licences, activations and keys still work. Also
@@ -12,7 +12,7 @@
 
 mod common;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -81,8 +81,23 @@ async fn a_backup_restores_into_an_empty_database(pool: PgPool) {
         .unwrap();
 }
 
+/// Git's bash on Windows: plain `bash` there is WSL's, which fails while WSL is starting.
+fn bash() -> PathBuf {
+    if !cfg!(windows) {
+        return "bash".into();
+    }
+    let git = Command::new("git").arg("--exec-path").output().expect("git is installed");
+    let folder = PathBuf::from(String::from_utf8(git.stdout).unwrap().trim());
+    folder
+        .ancestors()
+        .map(|above| above.join("bin/bash.exe"))
+        .find(|bash| bash.is_file())
+        .expect("Git for Windows has bash")
+}
+
 #[test]
 fn the_deploy_scripts_parse() {
+    let bash = bash();
     let deploy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
     for script in [
         "clavren-backup.sh",
@@ -95,7 +110,7 @@ fn the_deploy_scripts_parse() {
     ] {
         // On stdin: bash on Windows would read a backslashed path as escapes.
         let source = std::fs::File::open(deploy.join(script)).unwrap();
-        let output = Command::new("bash").arg("-n").stdin(source).output().expect("bash is installed");
+        let output = Command::new(&bash).arg("-n").stdin(source).output().expect("bash runs");
         assert!(output.status.success(), "{script}: {}", String::from_utf8_lossy(&output.stderr));
     }
 }
