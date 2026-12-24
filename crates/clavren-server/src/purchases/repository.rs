@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 01:27:34.587925
-//+ Revised: 	2026/11/23 10:48:19.591746
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 01:27:34.587925
++ Revised: 	2026/12/24 17:30:04.483281
+*/
 
 //! Database access for purchases.
 
@@ -72,6 +72,19 @@ pub async fn find_by_secret(
     secret_hash: &[u8],
 ) -> Result<Option<Purchase>, sqlx::Error> {
     sqlx::query_as(select_purchases!("WHERE secret_hash = $1")).bind(secret_hash).fetch_optional(executor).await
+}
+
+/// The purchase paid with the payment `provider` calls `payment_ref`.
+pub async fn find_by_payment(
+    executor: impl PgExecutor<'_>,
+    provider: &str,
+    payment_ref: &str,
+) -> Result<Option<Purchase>, sqlx::Error> {
+    sqlx::query_as(select_purchases!("WHERE provider = $1 AND payment_ref = $2"))
+        .bind(provider)
+        .bind(payment_ref)
+        .fetch_optional(executor)
+        .await
 }
 
 /// Records the provider's reference for the checkout it opened.

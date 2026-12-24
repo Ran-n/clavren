@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:59:41.747635
-//+ Revised: 	2026/11/14 11:59:41.747635
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:59:41.747635
++ Revised: 	2026/12/24 17:30:04.149125
+*/
 
 //! The settings of single features: updates, the application form's human check, token days
 //! and the currency.
@@ -86,4 +86,31 @@ fn the_default_currency_is_eur_unless_set() {
     for bad in ["eur", "EURO", "€"] {
         assert_invalid(with(&[(CURRENCY_VAR, bad)]), CURRENCY_VAR);
     }
+}
+
+#[test]
+fn nothing_sells_online_without_stripes_secrets() {
+    assert!(with(&[]).unwrap().payments.stripe.is_none());
+}
+
+#[test]
+fn stripe_takes_both_secrets_and_never_prints_them() {
+    let config = with(&[(STRIPE_SECRET_KEY_VAR, " rk_live_abc "), (STRIPE_WEBHOOK_SECRET_VAR, "whsec_def")]).unwrap();
+    let printed = format!("{config:?}");
+    assert!(!printed.contains("rk_live_abc") && !printed.contains("whsec_def"), "{printed}");
+    let stripe = config.payments.stripe.unwrap();
+    assert_eq!((stripe.secret_key.as_str(), stripe.webhook_secret.as_str()), ("rk_live_abc", "whsec_def"));
+    assert_eq!((stripe.api_url.as_str(), stripe.is_test()), (DEFAULT_STRIPE_API_URL, false));
+    let test = with(&[(STRIPE_SECRET_KEY_VAR, "sk_test_abc"), (STRIPE_WEBHOOK_SECRET_VAR, "whsec_def")]).unwrap();
+    assert!(test.payments.stripe.unwrap().is_test());
+}
+
+#[test]
+fn stripe_refuses_a_missing_or_swapped_secret() {
+    let (key, webhook) = ((STRIPE_SECRET_KEY_VAR, "sk_test_a"), (STRIPE_WEBHOOK_SECRET_VAR, "whsec_b"));
+    assert_invalid(with(&[key]), STRIPE_WEBHOOK_SECRET_VAR);
+    assert_invalid(with(&[webhook]), STRIPE_SECRET_KEY_VAR);
+    assert_invalid(with(&[(STRIPE_SECRET_KEY_VAR, "whsec_b"), webhook]), STRIPE_SECRET_KEY_VAR);
+    assert_invalid(with(&[key, (STRIPE_WEBHOOK_SECRET_VAR, "sk_test_a")]), STRIPE_WEBHOOK_SECRET_VAR);
+    assert_invalid(with(&[key, webhook, (STRIPE_API_URL_VAR, "http://stripe.example.com")]), STRIPE_API_URL_VAR);
 }

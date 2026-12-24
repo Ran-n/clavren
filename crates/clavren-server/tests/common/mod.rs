@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:53:30.025571
-+ Revised: 	2026/12/24 14:09:56.645708
++ Revised: 	2026/12/24 17:30:04.548306
 */
 
 //! Helpers shared by the integration tests: a config for a test database, log capture, and a
@@ -19,7 +19,7 @@ use axum::extract::connect_info::MockConnectInfo;
 use chrono::{DateTime, Utc};
 use clavren::clock::{Clock, ManualClock};
 use clavren::config::{
-    AdminAuthSettings, ApplicationSettings, Config, LicensingSettings, ProxySettings, UpdateSettings,
+    AdminAuthSettings, ApplicationSettings, Config, LicensingSettings, PaymentSettings, ProxySettings, UpdateSettings,
 };
 use clavren::crypto::key_ring::KeyRing;
 use clavren::crypto::master_key::MasterKey;
@@ -43,6 +43,7 @@ pub fn test_config(database: PgConnectOptions, data_dir: &Path) -> Config {
         licensing: LicensingSettings::default(),
         updates: UpdateSettings { dir: data_dir.join("updates"), ..UpdateSettings::default() },
         applications: ApplicationSettings::default(),
+        payments: PaymentSettings::default(),
     }
 }
 
@@ -59,6 +60,7 @@ pub fn test_settings() -> Settings {
         licensing: LicensingSettings::default(),
         updates: UpdateSettings::default(),
         applications: ApplicationSettings::default(),
+        payments: PaymentSettings::default(),
         // far more than any test needs, however busy the computer is
         request_timeout: std::time::Duration::from_secs(600),
     }

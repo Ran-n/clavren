@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:12.005194
-+ Revised: 	2026/12/24 12:05:09.183246
++ Revised: 	2026/12/24 17:30:03.871897
 */
 
 //! The client against the real server over HTTP, the way avalio-lite will use it: activate, check,
@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use clavren::activations::tokens;
 use clavren::config::{
-    AdminAuthSettings, ApplicationSettings, Config, LicensingSettings, ProxySettings, UpdateSettings,
+    AdminAuthSettings, ApplicationSettings, Config, LicensingSettings, PaymentSettings, ProxySettings, UpdateSettings,
 };
 use clavren::crypto::key_ring::KeyRing;
 use clavren::crypto::master_key::{self, MasterKeyFile};
@@ -58,6 +58,7 @@ async fn start(options: PgConnectOptions) -> Running {
         licensing: LicensingSettings::default(),
         updates: UpdateSettings { dir: data_dir.path().join("updates"), ..UpdateSettings::default() },
         applications: ApplicationSettings::default(),
+        payments: PaymentSettings::default(),
     };
     let server = Server::prepare(&config).await.unwrap();
     let url = format!("http://{}", server.local_address().unwrap());

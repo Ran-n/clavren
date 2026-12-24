@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/24 14:09:55.978779
++ Revised: 	2026/12/24 17:30:03.571143
 -->
 
 # Changelog
@@ -14,7 +14,8 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Added
 
-- Selling keys online through a payment provider, behind one `PaymentProvider` interface; no provider is built in yet, so no product can sell until one is. Products gained `sells_online`, a paid purchase issues its keys to the buyer as a customer, and unpaid ones end after 48 hours
+- Selling keys online through a payment provider, behind one `PaymentProvider` interface. Products gained `sells_online`, a paid purchase issues its keys to the buyer as a customer, and unpaid ones end after 48 hours
+- Stripe as the payment provider, through Stripe Managed Payments, where Stripe is the seller and handles the VAT: `CLAVREN_STRIPE_SECRET_KEY`, `CLAVREN_STRIPE_WEBHOOK_SECRET` and the endpoint `POST /api/v1/payments/stripe`, where Stripe reports payments, refunds and disputes. Without both secrets no product sells online
 - The public buy page (`/buy`) and purchase page (`/buy/status`), and the endpoints `POST /api/v1/purchases` and `POST /api/v1/purchases/status`, with the error codes `purchase_unknown` and `payments_unavailable`
 - A Purchases page in the dashboard, showing refunds and disputes; a full refund or a lost dispute revokes the purchase's keys and comes off the Overview's amounts. Admin API: `/api/admin/purchases`, `purchase` on licences and `payment_methods` on the Overview
 - `clavren-client`: `Client::buy`, `purchased_keys` and `dismiss_purchase`, and the outcomes `PurchasePending` and `PurchaseEnded`

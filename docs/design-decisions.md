@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.155237
-+ Revised: 	2026/12/24 12:05:23.070075
++ Revised: 	2026/12/24 17:30:04.797334
 -->
 
 # Design decisions
@@ -233,13 +233,26 @@ were sold, given away or tested, and the later payment work builds on it.
 
 ## Payment providers behind one interface
 
-Keys can be sold online, but the administrator hasn't chosen who takes the money (Stripe Managed
-Payments is the plan, not decided; it may also refuse a hobby seller). So everything that doesn't
+Keys are sold online through Stripe Managed Payments (decided 2026-12-24). Everything that doesn't
 depend on the provider is built once, behind `payments::PaymentProvider` (Strategy, like the human
 check): the purchases, issuing their keys, the public endpoints. A provider only opens a checkout
 page and reports a purchase paid or ended; adding one, or swapping Stripe for Paddle, touches
-nothing else.
+nothing else, which matters because Stripe reviews each seller and may refuse one.
 
+- **Why Stripe Managed Payments.** The administrator sells as a hobby and wants no VAT registration
+  or returns, so the provider has to be the seller. Paddle reviews sellers more strictly, Polar
+  costs more on cards from outside the US, Lemon Squeezy is being folded into Stripe, and Gumroad
+  takes 10%. The administrator still declares the income.
+- **Never without Managed Payments.** The same request without it makes the administrator the
+  seller, unknowingly. A checkout page whose answer doesn't say it is on is not used.
+- **A refund is counted by its share.** Stripe shows buyers prices in their own currency, and its
+  docs don't say in which one a charge reports refunds. The refunded share of the charge, applied
+  to the purchase's total, is right in both cases.
+- **What isn't Clavren's is accepted.** The Stripe account may sell other things. A refused report
+  is sent again for three days and can get the address turned off, so only a report that may still
+  apply is refused. A dispute carries only its payment, so one whose payment is unknown is logged.
+- **Hosted checkout and plain HTTPS.** One request and one report endpoint need no Stripe library,
+  and card numbers never reach the server.
 - **The provider sells.** A Merchant of Record handles VAT, refunds and disputes; Clavren never
   sees card data. Until a provider is configured, no product can sell online.
 - **The keys follow the payment, not the checkout.** A purchase paid after its checkout expired, or

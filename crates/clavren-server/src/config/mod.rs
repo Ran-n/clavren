@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 14:53:29.378030
-//+ Revised: 	2026/11/22 00:10:42.504247
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:53:29.378030
++ Revised: 	2026/12/24 17:30:04.007037
+*/
 
 //! Server configuration, read from `CLAVREN_*` environment variables (on the Pi, from
 //! `/etc/clavren/clavren.env`). Every value is validated here, so a bad setting stops the server
@@ -10,6 +10,7 @@
 
 mod groups;
 mod parse;
+mod payments;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -23,6 +24,7 @@ use sqlx::postgres::PgConnectOptions;
 
 use settings::*;
 
+pub use payments::{DEFAULT_STRIPE_API_URL, PaymentSettings, StripeSettings};
 pub use settings::{
     AdminAuthSettings, ApplicationSettings, DEFAULT_TURNSTILE_VERIFY_URL, LicensingSettings, ProxySettings,
     TurnstileSettings, UpdateSettings,
@@ -45,6 +47,7 @@ pub struct Config {
     pub licensing: LicensingSettings,
     pub updates: UpdateSettings,
     pub applications: ApplicationSettings,
+    pub payments: PaymentSettings,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -73,7 +76,19 @@ impl Config {
         let admin = groups::admin_auth(&read, &public_url)?;
         let licensing = groups::licensing(&read)?;
         let applications = groups::applications(&read)?;
-        Ok(Self { database, listen_address, data_dir, public_url, proxies, admin, licensing, updates, applications })
+        let payments = payments::payments(&read)?;
+        Ok(Self {
+            database,
+            listen_address,
+            data_dir,
+            public_url,
+            proxies,
+            admin,
+            licensing,
+            updates,
+            applications,
+            payments,
+        })
     }
 }
 
@@ -91,6 +106,7 @@ impl fmt::Debug for Config {
             .field("licensing", &self.licensing)
             .field("updates", &self.updates)
             .field("applications", &self.applications)
+            .field("payments", &self.payments)
             .finish()
     }
 }

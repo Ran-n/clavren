@@ -1,8 +1,8 @@
-[//]: # ( ---------------------------------------------------------------------- )
-[//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
-[//]: # (+ Created: 	2026/11/02 19:43:36.881392 )
-[//]: # (+ Revised: 	2026/11/23 10:48:17.974494 )
-[//]: # ( ---------------------------------------------------------------------- )
+<!--
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:36.881392
++ Revised: 	2026/12/24 17:30:04.671588
+-->
 
 # HTTP API
 
@@ -234,6 +234,15 @@ ended and the log says why), `rate_limited`.
 `unit_price` is the price of one key the buyer agreed to; `product` is `null` once the product was
 deleted. A client should read a `status` it doesn't know as "ask again later". Error:
 `purchase_unknown` (404): no purchase has this secret.
+
+#### `POST /api/v1/payments/stripe`
+
+Only for Stripe, which reports payments, refunds and disputes here ([setup](deployment.md#selling-keys-with-stripe)).
+The body is a Stripe event, signed in `Stripe-Signature`; a signature older or newer than five
+minutes is refused. **200** `{ "received": true }`, also for events about anything that isn't
+Clavren's. Errors: `invalid_request` (400: a wrong signature or an unreadable event),
+`purchase_not_paid` (409: a refund or dispute that arrived before its payment; Stripe sends it
+again), `not_found` (404: Stripe isn't configured). Not rate limited.
 
 ### Tokens
 
@@ -476,7 +485,7 @@ field of an expanded record. Each list says which fields it expands; any other i
   licence. Money is never a float anywhere in the API.
 - `sells_online` (false for a new product; set on update only) lets buyers buy its keys online
   through a payment provider. Turning it on needs a price above 0 (`invalid_request` otherwise) and a
-  configured provider (`payments_unavailable`, 409, otherwise: none is built in yet). While it
+  configured provider (`payments_unavailable`, 409, otherwise). While it
   sells, the price can't be cleared or set to 0.
 - `offline_days` (a whole number from 2 to 3,650; on create, absent is `CLAVREN_TOKEN_DAYS`, 30 by
   default; on update, absent leaves it as it is, and `null` is refused) is how long its

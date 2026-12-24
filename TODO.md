@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 16:07:10.331288
-+ Revised: 	2026/12/24 16:35:03.207867
++ Revised: 	2026/12/24 17:30:03.807970
 -->
 
 # TODO
@@ -12,13 +12,14 @@ says otherwise. Ideas not planned yet live in `BACKLOG.md`.
 
 | To do | Backlog |
 |:-----:|:-------:|
-| **1** | **3** |
+| **2** | **2** |
 
-Next item number: 57
+Next item number: 58
 
 ## Index
 
 - [56. List every product on a public front page](#56-list-every-product-on-a-public-front-page)
+- [57. Check selling with a real Stripe account, then release it](#57-check-selling-with-a-real-stripe-account-then-release-it)
 
 ## Adding an item
 
@@ -103,7 +104,7 @@ carries the same logo. Coming from an app or from breren.com still goes straight
 - The dashboard moves under `/admin`; its old addresses (`/licences`, `/products`…) redirect there.
 
 ### Out of scope
-- A cart, accounts for buyers, and the payment provider (`BACKLOG.md` B1).
+- A cart, accounts for buyers, and the payment provider (item 57).
 
 ### Implementation
 1. `docs/spec.md` §1 says shops listing every product are out of scope: change it, and §2 and §8, first.
@@ -126,3 +127,40 @@ carries the same logo. Coming from an app or from breren.com still goes straight
 ### Done when
 - [ ] A visitor at `/` reaches any app's key page in one click, and no screenshot or long text is kept in Clavren.
 - [ ] The dashboard works under `/admin`, and its old addresses still lead there.
+
+## 57. Check selling with a real Stripe account, then release it
+
+**[Blocked: needs the administrator's Stripe account]**
+
+**Why:** the Stripe code follows Stripe's documentation and is tested against a stand-in, never against Stripe.
+Some answers can only come from Stripe itself.
+**Goal:** a sandbox purchase gives a key, a refund takes it back, and the release with it is on the server.
+
+### Behaviour
+- As in `docs/spec.md` §2, Buying a key.
+
+### Out of scope
+- The public front page (item 56).
+
+### Implementation
+1. The administrator creates the account and a sandbox key (`docs/deployment.md`, Selling keys with Stripe).
+2. Run Clavren locally with the sandbox key and `stripe listen --forward-to localhost:8080/api/v1/payments/stripe`,
+   whose printed `whsec_…` is the webhook secret. Give a product a price and sell it.
+3. Buy with card `4242 4242 4242 4242`, and check:
+   - the checkout answer has `managed_payments.enabled`, the page says "Sold through Link", and the total equals the price;
+   - the keys show on the purchase's page, and the `#secret` in its address survives coming back from Stripe;
+   - a partial refund keeps the keys and a full one revokes them;
+   - `charge.dispute.created` arrives (card `4000 0000 0000 0259`), and a lost dispute revokes the keys;
+   - paying from another country (email with `+location_US`) records the price in euros and refunds in full.
+4. Correct what differs, with a test that has Stripe's real answer.
+5. Release, update the server, repeat the setup with the real account and turn on **Sell online**.
+
+### Tests
+- `crates/clavren-server/tests/stripe/`: whatever step 3 shows to be different.
+
+### Docs
+- `docs/deployment.md`: any step that differed.
+
+### Done when
+- [ ] Every line of step 3 was seen in the sandbox.
+- [ ] The key page of a product on the live server offers **Buy a key**.

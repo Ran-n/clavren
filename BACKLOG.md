@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/13 19:46:08.759494
-+ Revised: 	2026/12/24 16:35:03.241307
++ Revised: 	2026/12/24 17:30:03.485247
 -->
 
 # Backlog
@@ -13,19 +13,16 @@ against the code as it is then.
 
 | To do | Backlog |
 |:-----:|:-------:|
-| **1** | **3** |
+| **2** | **2** |
 
 Next backlog number: 7
 
 ## Index
 
-- [B1. Add Stripe Checkout with Managed Payments as the payment provider](#b1-add-stripe-checkout-with-managed-payments-as-the-payment-provider)
 - [B5. Take Bitcoin into a watch-only wallet checked through public explorers](#b5-take-bitcoin-into-a-watch-only-wallet-checked-through-public-explorers)
 - [B6. Take Monero into a view-only wallet on a public node](#b6-take-monero-into-a-view-only-wallet-on-a-public-node)
 
-B1, B5 and B6 (payments) were parked on 2026-11-13 until the administrator decides how to take
-payments. The provider-neutral parts (the old B2, B3 and B4) are built. What stays builds on each
-other: B1 first, then B5, then B6.
+B5 and B6 (coins) were parked on 2026-11-13. Cards are built (Stripe); B5 comes before B6.
 
 ## Using the backlog
 
@@ -57,69 +54,6 @@ other: B1 first, then B5, then B6.
 
 ---
 
-## B1. Add Stripe Checkout with Managed Payments as the payment provider
-
-**Added:** 2026-11-13
-**Why:** second step of "charge per key" (decided 2026-11-12: record prices first, then sell
-online; prices are already done). Today a buyer must pay somewhere else and wait for the
-administrator to issue the key by hand.
-**Goal:** a product marked **Sells online** can be bought through the public API: Clavren
-creates a Stripe Checkout page for one to ten keys at the product's price, Stripe tells Clavren
-when the payment went through, and Clavren issues the keys to a customer made from the buyer's
-name and email, with the price recorded. The buyer collects the keys with a secret, as an
-applicant collects an approved key.
-
-### Notes
-- **Split on 2026-11-23:** the provider-neutral part (purchases, fulfilment, the public purchase
-  endpoints, `PaymentProvider`) was built first, because the administrator
-  isn't sure about Stripe yet. What stays here is the Stripe adapter: its configuration, the
-  Checkout Session call, the webhook and the manual test-mode checks below.
-- **Stripe is the Merchant of Record** through Stripe Managed Payments (decided 2026-11-13: the
-  administrator sells as a hobby and wants no VAT registration or returns). Chosen over Paddle
-  (strict seller review, leans to businesses), Polar (dearer on non-US cards), Lemon Squeezy
-  (being folded into Managed Payments) and Gumroad (10%): about 3.5% on top of Stripe's card fee,
-  and it is one parameter (`managed_payments[enabled]=true`) on an ordinary Checkout Session.
-  Stripe docs: `docs.stripe.com/payments/managed-payments` (eligibility, `…/update-checkout`,
-  `…/how-it-works`). Never fall back to a session without `managed_payments` (that would make the
-  administrator the seller unknowingly): answer 503 `payments_unavailable` instead.
-- Hosted Checkout means Clavren never sees card numbers (no PCI work); two HTTPS calls and a
-  webhook fit the Pi.
-- **Providers behind one `PaymentProvider` interface** (Strategy): purchases, fulfilment, the
-  status endpoint and tables are provider-neutral so B5 and B6 add coins without touching them,
-  and another MoR stays possible if Stripe turns the account down.
-- Config: `CLAVREN_STRIPE_SECRET_KEY` and `CLAVREN_STRIPE_WEBHOOK_SECRET`, both or neither (as the
-  Turnstile keys); `CLAVREN_STRIPE_API_URL` for tests only (`https://` except loopback).
-- Routes planned: `POST /api/v1/purchases` (`product`, `quantity` 1–10, `method` default `card`;
-  answers `secret` + `checkout_url`; only the BLAKE3 hash of the secret stored);
-  `POST /api/v1/payments/stripe` (webhook, raw body, HMAC-SHA256 `Stripe-Signature` with a 5-minute
-  window: SHA-256 is Stripe's requirement, not a choice); `POST /api/v1/purchases/status`.
-  Unknown, inactive, not-selling product or unconfigured method all read as 404
-  `product_unavailable`. Rate limits as `applications/status` (`FailureLimiter` in `http/mod.rs`).
-- Session details: tax code `txcd_10202000`, `tax_behavior=inclusive` (EU consumer prices include
-  VAT; the recorded licence price is what the buyer paid), `Idempotency-Key` = purchase ID,
-  `Stripe-Version` pinned to `2026-04-22.dahlia`; Managed Payments refuses `automatic_tax`,
-  `tax_id_collection`, `invoice_creation`, `payment_method_types`, `customer_update[…]`,
-  `shipping_…`, `payment_intent_data.receipt_email`.
-- Fulfilment is idempotent (Stripe resends events), reuses a customer by email ignoring case,
-  issues even for a product deactivated after checkout (the buyer paid), and marks paid with no
-  licences if the product was deleted. Pending purchases are deleted by housekeeping after 48 h.
-- Schema idea: `products.sells_online` (needs a price above 0), table `purchases` (product, quantity,
-  unit price, secret hash, provider + checkout/payment references, customer, created/paid/ended),
-  `licenses.purchase_id`. No buyer name or email on `purchases`: they live on the customer, so
-  deleting a customer still erases them (`docs/spec.md` §7). Payment records outlive products.
-- Touches: `config/`, `audit/mod.rs` (`Actor.admin_id` becomes optional for system work),
-  `licences/issue.rs` (move the `is_active` check out of `issue_in`), `products/mod.rs`,
-  `maintenance.rs`, `http/error.rs`, a new `purchases/` module; `hmac` and `sha2` crates.
-- `docs/spec.md` §1 lists selling as out of scope today: change it first when building.
-- Manual test to do when built: in Stripe test mode, check the seller shows as Link, the total
-  equals the price, `charge.refunded` / `charge.dispute.*` reach the webhook for Managed Payments
-  payments (they call `purchases::refunded`, with the total
-  refunded so far, and `purchases::disputed`), and whether the `#secret` fragment survives the redirect (the buy
-  page keeps the secret in `localStorage` either way).
-- Out of scope: the pages, the Purchases page, acting on refunds, and buying from the client (all built),
-  coins (B5, B6), other providers, coupons, subscriptions, any tax handling in Clavren, emailing
-  keys (Clavren sends no email).
-
 ## B5. Take Bitcoin into a watch-only wallet checked through public explorers
 
 **Added:** 2026-11-13
@@ -132,7 +66,7 @@ payment page with a fresh address, the amount in BTC at the current rate and a Q
 the keys once the payment has one confirmation on two explorers.
 
 ### Notes
-- **Conflicts with the Merchant of Record decision (B1):** no MoR takes coins, so every coin sale
+- **Conflicts with the Merchant of Record decision (Stripe Managed Payments):** no MoR takes coins, so every coin sale
   makes the administrator the seller, with VAT and returns. Raise it first when promoting (coins
   with the tax work, coins as donations with no key, or drop coins).
 - Watch-only: Clavren holds only the BIP84 zpub (`CLAVREN_BTC_ZPUB`), so nothing can be spent.

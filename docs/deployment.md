@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.627908
-+ Revised: 	2026/12/23 23:17:27.103984
++ Revised: 	2026/12/24 17:30:04.735957
 -->
 
 # Deployment
@@ -575,6 +575,8 @@ All settings live in `/etc/clavren/clavren.env`. After changing it, run
 | `CLAVREN_BACKUP_AGE_RECIPIENT` | (none) | An `age1…` public key: backups are encrypted to it |
 | `CLAVREN_TURNSTILE_SITE_KEY` | (none) | The licence application form's [Cloudflare Turnstile](#the-application-forms-human-check) site key. Set both or neither |
 | `CLAVREN_TURNSTILE_SECRET` | (none) | Its secret key |
+| `CLAVREN_STRIPE_SECRET_KEY` | (none) | The key Clavren calls [Stripe](#selling-keys-with-stripe) with (`rk_…` or `sk_…`). Set both or neither |
+| `CLAVREN_STRIPE_WEBHOOK_SECRET` | (none) | The secret Stripe signs its reports with (`whsec_…`) |
 | `CLAVREN_UPDATE_SOURCE` | GitHub's latest release of `Ran-n/clavren` | Where to look for a new release, asked together with the GitLab source below (any https:// address that answers in GitHub's release format, such as a Forgejo server's `/api/v1/repos/<owner>/<repo>/releases/latest`), or `off`: no checks and no Update button |
 | `CLAVREN_UPDATE_SOURCE_GITLAB` | GitLab's latest release of `Ran-n/clavren` | The second source, any https:// address that answers in GitLab's release format. The newer release of the two wins; one failing is skipped while the other answers |
 | `CLAVREN_UPDATE_STATUS` | `/var/lib/clavren-update/status.json` | Where the root updater reports how an update went, read by the server. Leave it alone: its folder must be one only root can write |
@@ -605,6 +607,40 @@ Without the keys the form works with no check, held only by the rate limit (five
 hour per address) and one waiting application per address and product. Requests sent from inside
 an application never have the check either.
 
+### Selling keys with Stripe
+
+Stripe sells the keys for you ([Managed Payments](https://docs.stripe.com/payments/managed-payments)):
+it is the seller on the receipt, it charges, files and pays the VAT, and it answers disputes. You
+still declare what you earn as income.
+
+Do it first in a Stripe **sandbox**, whose keys contain `_test_` and take no real money, then again
+with the real account:
+
+1. Create the account at [dashboard.stripe.com](https://dashboard.stripe.com/register) and turn on
+   [Managed Payments](https://dashboard.stripe.com/settings/managed-payments). Stripe reviews the
+   account first.
+2. In [API keys](https://dashboard.stripe.com/apikeys), create a **restricted key** named Clavren
+   with one permission: **Checkout Sessions: Write**.
+3. In [Webhooks](https://dashboard.stripe.com/webhooks), add an endpoint:
+   - Address: `https://<your address>/api/v1/payments/stripe`
+   - API version: `2026-12-16.endive`
+   - Events: `checkout.session.completed`, `checkout.session.expired`,
+     `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
+     `charge.refunded`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`
+4. Put the key and the endpoint's signing secret in `/etc/clavren/clavren.env`:
+
+   ```sh
+   CLAVREN_STRIPE_SECRET_KEY=rk_live_…
+   CLAVREN_STRIPE_WEBHOOK_SECRET=whsec_…
+   ```
+
+5. `sudo systemctl restart clavren`. On the **Products** page, give the product a price and turn on
+   **Sell online**: its key page then shows **Buy a key**.
+
+Refund in Stripe, not in Clavren: a full refund or a lost dispute revokes the purchase's keys by
+itself. A sandbox purchase issues real keys, so delete them afterwards. Prices in ISK and UGX can't
+be sold this way.
+
 ### Where everything is
 
 | What | Where |
@@ -630,6 +666,8 @@ an application never have the check either.
 | `/health/ready` doesn't answer, or the script says Clavren did not become ready | Run `journalctl -u clavren -n 50`. A settings mistake names the setting. `password authentication failed` means the password in `CLAVREN_DATABASE_URL` isn't the one from B2 |
 | `is on the system drive; is the backup drive mounted?` | The backup drive isn't mounted: `sudo mount /mnt/clavren-backups`, and check the line in `/etc/fstab` |
 | The dashboard signs in, then shows the sign-in page again | Open it at your `https://` address, not the Pi's IP |
+| Buyers see that payments are unavailable | `journalctl -u clavren -n 50` has Stripe's reason: a wrong key, or Managed Payments not turned on |
+| A purchase was paid but stays pending | Look at the endpoint's deliveries in Stripe. `400`: the signing secret is another endpoint's, or the Pi's clock is wrong. `403`: Cloudflare is blocking Stripe; let `/api/v1/payments/stripe` through in its security rules. Then send the event again from there |
 | Everyone gets "too many attempts" at once | The proxy's visitor-address header isn't set: [Caddy](#caddy-or-another-reverse-proxy) step 2 |
 | Clavren won't start because `master.key` is missing | Restore a backup ([backup-and-recovery.md](backup-and-recovery.md#restoring)). Clavren never makes a new key for a database that has data |
 | "Last check failed" on the Overview | The reason is there in words; `journalctl -u clavren-update-check -n 20` has the rest. A rate limit or a network outage clears by itself at the next check |

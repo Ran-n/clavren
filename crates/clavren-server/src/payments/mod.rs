@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 01:27:34.351236
-//+ Revised: 	2026/11/23 01:27:34.351236
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 01:27:34.351236
++ Revised: 	2026/12/24 17:30:04.424933
+*/
 
 //! Payment providers: the companies that sell a key to the buyer and take the money. Each one is a
 //! [`PaymentProvider`] (Strategy): it opens a checkout page for a purchase, and later reports the
@@ -10,8 +10,10 @@
 //! Everything else (purchases, issuing their keys, the public endpoints) doesn't know which
 //! provider took the money, so another one can be added or swapped without touching it.
 //!
-//! No provider is built in yet: until one is configured, [`Payments`] is empty and no product can
-//! sell online.
+//! [`stripe`] is the one built in. Until a provider is configured, [`Payments`] is empty and no
+//! product can sell online.
+
+pub mod stripe;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -19,6 +21,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
+use crate::config::PaymentSettings;
 use crate::money::Price;
 
 /// What a provider needs to open a checkout page for one purchase.
@@ -64,6 +67,15 @@ pub struct Payments {
 }
 
 impl Payments {
+    /// The providers whose keys are set.
+    pub fn from_settings(settings: &PaymentSettings) -> Self {
+        let stripe = settings.stripe.clone().map(|settings| {
+            tracing::info!(test_mode = settings.is_test(), "keys sell online through Stripe");
+            Arc::new(stripe::Stripe::new(settings)) as Arc<dyn PaymentProvider>
+        });
+        Self::new(stripe.into_iter().collect())
+    }
+
     /// `providers`, keeping the first one for each method.
     pub fn new(providers: Vec<Arc<dyn PaymentProvider>>) -> Self {
         let mut kept: Vec<Arc<dyn PaymentProvider>> = Vec::with_capacity(providers.len());
