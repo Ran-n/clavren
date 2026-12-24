@@ -1,12 +1,15 @@
-// The public licence application page: a product's key page at `/apply?product=<code>` (how to get
-// a key, and the form when it takes applications), the form with a product picker at `/apply`,
-// and an application's private status page at `/apply/status#<secret>`. It follows the system's
-// light or dark theme.
+// The public pages: a product's key page at `/apply?product=<code>` (how to get a key, Buy when it
+// sells online, and the form when it takes applications), the form with a product picker at
+// `/apply`, an application's private status page at `/apply/status#<secret>`, the buy page at
+// `/buy?product=<code>` and a purchase's own page at `/buy/status`. They follow the system's light
+// or dark theme.
 
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ErrorBoundary } from "../shared/components/ErrorBoundary";
 import { ApplyForm } from "./ApplyForm";
+import { BUY_PATH, BuyRoute, PURCHASE_PATH, PurchaseRoute } from "./BuyRoutes";
+import { langQuery, startLocale, t } from "./i18n";
 import { KeyPage } from "./KeyPage";
 import { StatusView } from "./StatusView";
 import "../shared/theme.css";
@@ -54,11 +57,11 @@ function ApplyPage() {
   const product = window.location.pathname === STATUS_PATH ? "" : productInAddress();
   useEffect(() => {
     // the key page names its product in the title itself
-    if (secret || !product) document.title = secret ? "Your licence application" : "Apply for a licence";
+    if (secret || !product) document.title = secret ? t("page.statusTitle") : t("page.applyTitle");
   }, [secret, product]);
 
   function sent(newSecret: string) {
-    window.history.pushState(null, "", `${STATUS_PATH}#${newSecret}`);
+    window.history.pushState(null, "", `${STATUS_PATH}${langQuery()}#${newSecret}`);
     setJustSent(true);
     setSecret(newSecret);
   }
@@ -72,12 +75,12 @@ function ApplyPage() {
   }
   return (
     <main className="apply">
-      <h1>{secret ? "Your licence application" : "Apply for a licence"}</h1>
+      <h1>{secret ? t("page.statusTitle") : t("page.applyTitle")}</h1>
       {secret ? (
         <StatusView secret={secret} justSent={justSent} />
       ) : window.location.pathname === STATUS_PATH ? (
         <p className="notice notice--error" role="alert">
-          This link is incomplete: it should end with # and a long code. Open the whole link you were given.
+          {t("page.incompleteLink")}
         </p>
       ) : (
         <ApplyForm onSent={sent} />
@@ -86,12 +89,21 @@ function ApplyPage() {
   );
 }
 
+/** The page the address names. */
+function PublicPage() {
+  const path = window.location.pathname;
+  if (path === PURCHASE_PATH) return <PurchaseRoute />;
+  if (path === BUY_PATH) return <BuyRoute />;
+  return <ApplyPage />;
+}
+
+startLocale();
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("apply.html is missing the #root element");
 createRoot(rootElement).render(
   <StrictMode>
-    <ErrorBoundary>
-      <ApplyPage />
+    <ErrorBoundary message={t("page.failed")} reload={t("page.reload")}>
+      <PublicPage />
     </ErrorBoundary>
   </StrictMode>,
 );

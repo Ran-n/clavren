@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 11:38:24.215180
-//+ Revised: 	2026/11/14 11:38:24.215180
+//+ Revised: 	2026/11/22 00:10:43.121927
 // -----------------------------------------------------------------------------
 
 //! The `/licences/bulk/…` and `/licences/export` handlers: one change, revocation, deletion or CSV
@@ -11,7 +11,7 @@ use super::disclosure::{self};
 use super::editing::{self, LicenceChanges, OnTestLicence};
 use super::filter::{FilterParams, Order};
 use super::lifecycle;
-use super::{MAX_BATCH, repository};
+use super::{LicenceRow, MAX_BATCH, repository};
 use crate::admin_auth::guard::Admin;
 use crate::customers::CustomerChoice;
 use crate::http::AppState;
@@ -24,6 +24,7 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
@@ -126,31 +127,42 @@ async fn export(
     ApiJson(request): ApiJson<ExportRequest>,
 ) -> Result<Response, ApiError> {
     let rows = match (request.ids, request.filter) {
-        (Some(ids), None) => {
-            if ids.is_empty() || ids.len() > MAX_BATCH {
-                return Err(ApiError::invalid_request(format!("ids must list 1 to {MAX_BATCH} licences")));
-            }
-            let rows = repository::find_many(&state.pool, &ids).await?;
-            let missing: Vec<Uuid> = ids.iter().filter(|id| !rows.iter().any(|row| row.id == **id)).copied().collect();
-            if !missing.is_empty() {
-                return Err(ApiError::not_found().with_ids(missing));
-            }
-            rows
-        }
-        (None, Some(filter)) => {
-            let filter = filter.into_filter(&state.keys, admin.actor.at);
-            let rows = repository::page(&state.pool, &filter, Order::Newest, None, fetch_count(MAX_EXPORT)).await?;
-            if rows.len() > MAX_EXPORT as usize {
-                return Err(ApiError::invalid_request(format!(
-                    "the filter matches more than {MAX_EXPORT} licences; narrow it"
-                )));
-            }
-            rows
-        }
+        (Some(ids), None) => selected_rows(&state, ids).await?,
+        (None, Some(filter)) => filtered_rows(&state, &admin, filter).await?,
         _ => return Err(ApiError::invalid_request("give either ids or filter")),
     };
     let csv = disclosure::export(&state, &admin.actor, &rows).await?;
-    let filename = format!("attachment; filename=\"clavren-licences-{}.csv\"", admin.actor.at.format("%Y%m%d-%H%M%S"));
-    Ok(([(header::CONTENT_TYPE, "text/csv; charset=utf-8".to_string()), (header::CONTENT_DISPOSITION, filename)], csv)
-        .into_response())
+    Ok(csv_response(csv, admin.actor.at))
+}
+
+/// The licences with these IDs; refused, naming the missing ones, when one doesn't exist.
+async fn selected_rows(state: &AppState, ids: Vec<Uuid>) -> Result<Vec<LicenceRow>, ApiError> {
+    if ids.is_empty() || ids.len() > MAX_BATCH {
+        return Err(ApiError::invalid_request(format!("ids must list 1 to {MAX_BATCH} licences")));
+    }
+    let rows = repository::find_many(&state.pool, &ids).await?;
+    let missing: Vec<Uuid> = ids.iter().filter(|id| !rows.iter().any(|row| row.id == **id)).copied().collect();
+    if !missing.is_empty() {
+        return Err(ApiError::not_found().with_ids(missing));
+    }
+    Ok(rows)
+}
+
+/// The licences the filter matches; refused when there are more than an export takes.
+async fn filtered_rows(state: &AppState, admin: &Admin, filter: FilterParams) -> Result<Vec<LicenceRow>, ApiError> {
+    let filter = filter.into_filter(&state.keys, admin.actor.at);
+    let rows = repository::page(&state.pool, &filter, Order::Newest, None, fetch_count(MAX_EXPORT)).await?;
+    if rows.len() > MAX_EXPORT as usize {
+        return Err(ApiError::invalid_request(format!(
+            "the filter matches more than {MAX_EXPORT} licences; narrow it"
+        )));
+    }
+    Ok(rows)
+}
+
+/// The CSV as a download, named by the time it was made.
+fn csv_response(csv: String, at: DateTime<Utc>) -> Response {
+    let filename = format!("attachment; filename=\"clavren-licences-{}.csv\"", at.format("%Y%m%d-%H%M%S"));
+    ([(header::CONTENT_TYPE, "text/csv; charset=utf-8".to_string()), (header::CONTENT_DISPOSITION, filename)], csv)
+        .into_response()
 }

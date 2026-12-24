@@ -22,6 +22,12 @@ path = "src/bin/clavren.rs"
 name = "clavren-admin"
 path = "src/bin/clavren_admin.rs"
 
+[features]
+# `cargo test --features live`: the tests that talk to real outside services (Cloudflare's
+# Turnstile with its published test keys). Off by default; scripts/ci.sh and the coverage gate
+# never turn it on.
+live = []
+
 [dependencies]
 argon2 = "0.6.0"
 axum = "0.8.9"
@@ -58,6 +64,7 @@ zeroize = "1.9.1"
 workspace = true
 
 [dev-dependencies]
+clavren-sign = { path = "../clavren-sign" }
 proptest = "1.12.0"
 tempfile = "3.27.0"
 tower = { version = "0.5.3", features = ["util"] }

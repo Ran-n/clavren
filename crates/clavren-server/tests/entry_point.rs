@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 14:53:30.312147
-//+ Revised: 	2026/11/03 04:54:23.429909
+//+ Revised: 	2026/11/22 00:10:45.343518
 // -----------------------------------------------------------------------------
 
 //! The `clavren` and `clavren-admin` binaries themselves: they fail with a readable message and a
@@ -41,6 +41,34 @@ fn missing_configuration_fails_naming_the_variable() {
     assert_eq!(output.status.code(), Some(1));
     let printed = String::from_utf8_lossy(&output.stdout);
     assert!(printed.contains("CLAVREN_DATABASE_URL is not set"), "{printed}");
+}
+
+/// Both binaries print one name and one version, without any configuration; the updater reads
+/// the version as the last word.
+#[test]
+fn both_binaries_answer_version_without_any_configuration() {
+    let line = format!(
+        "Clavren {}
+",
+        env!("CARGO_PKG_VERSION")
+    );
+    for (mut command, flag) in
+        [(clavren(), "--version"), (clavren(), "-V"), (clavren_admin(), "--version"), (clavren_admin(), "-V")]
+    {
+        let output = command.arg(flag).output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{flag}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), line, "{flag}");
+    }
+}
+
+#[test]
+fn the_server_refuses_any_other_argument_with_its_usage() {
+    let output = clavren().arg("--port").arg("80").output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(said.lines().count(), 1, "{said}");
+    assert!(said.contains("usage: clavren [--version]"), "{said}");
+    assert!(output.stdout.is_empty(), "nothing started");
 }
 
 #[test]
@@ -162,4 +190,11 @@ async fn the_admin_tool_works_on_a_fresh_database(
     assert_eq!(output.status.code(), Some(1));
     let printed = String::from_utf8_lossy(&output.stderr);
     assert!(printed.starts_with("clavren-admin: ") && printed.contains("ghost"), "{printed}");
+    let logged: Vec<&str> = printed.lines().filter(|line| line.contains("clavren-admin failed")).collect();
+    assert_eq!(logged.len(), 1, "one error event for the failed command: {printed}");
+    assert!(logged[0].contains("ERROR") && logged[0].contains("disable-admin"), "{printed}");
+    assert!(
+        !String::from_utf8_lossy(&output.stdout).contains("clavren-admin failed"),
+        "the log stays off standard output"
+    );
 }

@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:12.829876
-//+ Revised: 	2026/11/14 00:38:42.173101
+//+ Revised: 	2026/11/22 00:10:41.137413
 // -----------------------------------------------------------------------------
 
 //! `/api/v1`: the endpoints applications call. Every answer, errors included, carries the server's
@@ -43,26 +43,33 @@ async fn activation(
     request: Result<ApiJson<ActivationRequest>, ApiError>,
 ) -> Result<Response, ApiError> {
     let now = state.clock.now();
-    let answer = async {
-        limit(&state.public_limits.activations, &limit_key(ip), now)?;
-        let ApiJson(request) = request?;
-        let activated = activate::activate(&state, &request, ip, now).await?;
-        let status = if activated.created { StatusCode::CREATED } else { StatusCode::OK };
-        if activated.created {
-            tracing::info!(activation = %activated.activation_id, %ip, "computer activated");
-        } else {
-            tracing::info!(activation = %activated.activation_id, %ip, "the same computer activated again");
-        }
-        let body = ActivationResponse {
-            activation: activated.activation_id,
-            token: activated.token.token,
-            token_expires_at: activated.token.expires_at,
-            licence_expires_at: activated.licence_expires_at,
-            server_time: now,
-        };
-        Ok((status, Json(body)).into_response())
+    answer_activation(&state, ip, request, now).await.map_err(|error| refused(error, "activation", ip, now))
+}
+
+/// Checks the limit, activates the computer and logs which of the two answers it got.
+async fn answer_activation(
+    state: &AppState,
+    ip: std::net::IpAddr,
+    request: Result<ApiJson<ActivationRequest>, ApiError>,
+    now: DateTime<Utc>,
+) -> Result<Response, ApiError> {
+    limit(&state.public_limits.activations, &limit_key(ip), now)?;
+    let ApiJson(request) = request?;
+    let activated = activate::activate(state, &request, ip, now).await?;
+    let status = if activated.created { StatusCode::CREATED } else { StatusCode::OK };
+    if activated.created {
+        tracing::info!(activation = %activated.activation_id, %ip, "computer activated");
+    } else {
+        tracing::info!(activation = %activated.activation_id, %ip, "the same computer activated again");
+    }
+    let body = ActivationResponse {
+        activation: activated.activation_id,
+        token: activated.token.token,
+        token_expires_at: activated.token.expires_at,
+        licence_expires_at: activated.licence_expires_at,
+        server_time: now,
     };
-    answer.await.map_err(|error| refused(error, "activation", ip, now))
+    Ok((status, Json(body)).into_response())
 }
 
 async fn challenge(

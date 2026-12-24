@@ -1,0 +1,3 @@
+licence_id,product_code,customer_name,customer_email,key,state,issued_at,expires_at,notes,test,price,currency
+019a0000-0000-7000-8000-000000000004,golden-app,,,BRN-3HTV-9C2M-XK4P-6WQD,unused,2027-01-16T11:30:00+00:00,,,true,,
+019a0000-0000-7000-8000-000000000003,golden-app,Ana López,ana@example.com,BRN-7KPX-4M9D-QW2R-8NFC,redeemed,2027-01-15T10:00:00+00:00,2099-01-15T00:00:00+00:00,"School order 42, ""room B""",false,19.99,EUR

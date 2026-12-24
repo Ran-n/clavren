@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:17.102897
-//+ Revised: 	2026/11/14 12:05:26.842846
+//+ Revised: 	2026/11/23 01:27:35.887613
 // -----------------------------------------------------------------------------
 
 //! Issuing and finding licences: keys stored only as hash and ciphertext, customers chosen or typed
@@ -156,8 +156,7 @@ async fn issue_with_key_bytes(
     use clavren::audit::Actor;
     use clavren::licences::{IssueRequest, issue_with_keys};
 
-    let actor =
-        Actor { admin_id: admin.fixture.admin.id, ip: [198, 51, 100, 10].into(), at: admin.fixture.clock.now() };
+    let actor = Actor::admin(admin.fixture.admin.id, [198, 51, 100, 10].into(), admin.fixture.clock.now());
     let request: IssueRequest =
         serde_json::from_value(json!({ "product": product["id"], "quantity": quantity })).unwrap();
     let mut bytes = bytes.iter().copied();

@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:15.557866
-//+ Revised: 	2026/11/14 00:38:43.947077
+//+ Revised: 	2026/11/23 10:48:17.072728
 // -----------------------------------------------------------------------------
 
 //! Licences: one key for one product, optionally for a customer, optionally until a date. The key
@@ -13,13 +13,16 @@
 
 mod batch;
 mod bulk_routes;
+mod changes;
 mod disclosure;
 mod editing;
 mod filter;
 mod issue;
 mod lifecycle;
+mod purchased;
 pub mod repository;
 mod routes;
+mod search;
 pub mod secrets;
 mod views;
 pub mod writes;
@@ -33,13 +36,14 @@ use crate::money::PriceColumns;
 
 pub use editing::{Edited, OnTestLicence};
 pub use issue::{IssueRequest, Issued, KeySource, issue_in, issue_test_licence, issue_with_keys};
-pub use lifecycle::{Deleted, delete_locked, end_activation, reset};
+pub use lifecycle::{Deleted, delete_locked, end_activation, reset, revoke_of_purchase};
+pub use purchased::{PurchasedKeys, issue_purchased_in};
 pub use routes::routes;
 pub use views::{LicenceView, present};
 
 /// Bulk requests take up to this many licences at once.
 pub const MAX_BATCH: usize = 1000;
-const MAX_NOTES: usize = 2000;
+pub(crate) const MAX_NOTES: usize = 2000;
 const MAX_REASON: usize = 500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -80,6 +84,8 @@ pub struct LicenceRow {
     /// What its key was charged; none on a test licence.
     #[sqlx(flatten)]
     pub price: PriceColumns,
+    /// The purchase that paid for it, when it was bought online.
+    pub purchase_id: Option<Uuid>,
 }
 
 impl LicenceRow {

@@ -1,51 +1,33 @@
-// The products table's columns: each field edited in place, the price, offline days, state, the
-// key page's open or closed switch with a link to copy, and the row's actions (licences, activate,
-// deactivate, delete).
+// The products table's columns: each field edited in place, the price, offline days, state, how
+// buyers get a key (applications and selling online, with their links to copy), and the row's
+// actions (licences, activate, deactivate, delete).
 
 import { Badge } from "../shared/components/Badge";
 import { Button } from "../shared/components/Button";
-import { CopyButton } from "../shared/components/Copy";
 import type { Column } from "../shared/components/DataTable";
 import { InlineText } from "../shared/components/InlineText";
 import { InlinePrice } from "../shared/components/PriceField";
 import { Link } from "../shared/router";
 import type { Price, Product } from "../shared/types";
+import { GettingAKey, type Selling } from "./GettingAKey";
 import { OfflineDays } from "./OfflineDays";
 
 export type Field = "code" | "name" | "description" | "message_template" | "key_instructions";
 
-type Ask = (product: Product, action: "deactivate" | "delete") => void;
+/** What the row's cells do. */
+export type RowActions = {
+  save: (product: Product, field: Field, value: string | null) => Promise<void>;
+  setActive: (product: Product, active: boolean) => void;
+  ask: (product: Product, action: "deactivate" | "delete") => void;
+  setApplications: (product: Product, open: boolean) => void;
+  setOfflineDays: (product: Product, days: number) => Promise<void>;
+  setPrice: (product: Product, price: Price | null) => Promise<void>;
+  selling: Selling;
+  /** The product whose licences the server is counting before a delete. */
+  counting: string | null;
+};
 
-/** The product's key page: how to get a key, and the form when it takes applications. */
-function keyPageLink(product: Product): string {
-  return `${window.location.origin}/apply?product=${encodeURIComponent(product.code)}`;
-}
-
-function Applications({ product, onChange }: { product: Product; onChange: (open: boolean) => void }) {
-  const copy = <CopyButton label="Copy key page link" text={() => Promise.resolve(keyPageLink(product))} />;
-  if (!product.accepts_applications) {
-    return (
-      <span className="button-row">
-        <Badge tone="neutral">Closed</Badge>
-        <Button size="small" variant="quiet" onClick={() => onChange(true)}>
-          Open
-        </Button>
-        {copy}
-      </span>
-    );
-  }
-  return (
-    <span className="button-row">
-      <Badge tone="good">Open</Badge>
-      <Button size="small" variant="quiet" onClick={() => onChange(false)}>
-        Close
-      </Button>
-      {copy}
-    </span>
-  );
-}
-
-export function columns(save: (product: Product, field: Field, value: string | null) => Promise<void>, setActive: (product: Product, active: boolean) => void, ask: Ask, setApplications: (product: Product, open: boolean) => void, setOfflineDays: (product: Product, days: number) => Promise<void>, setPrice: (product: Product, price: Price | null) => Promise<void>, counting: string | null): Column<Product>[] {
+export function columns({ save, setActive, ask, setApplications, setOfflineDays, setPrice, selling, counting }: RowActions): Column<Product>[] {
   return [
     { key: "name", label: "Name", render: (product) => <InlineText label="name" value={product.name} maxLength={200} onSave={(value) => save(product, "name", value)} /> },
     { key: "code", label: "Code", render: (product) => <InlineText label="code" value={product.code} maxLength={63} display={<code>{product.code}</code>} onSave={(value) => save(product, "code", value)} /> },
@@ -67,7 +49,7 @@ export function columns(save: (product: Product, field: Field, value: string | n
     },
     { key: "offline", label: "Offline", render: (product) => <OfflineDays days={product.offline_days} onSave={(days) => setOfflineDays(product, days)} /> },
     { key: "state", label: "State", render: (product) => (product.is_active ? <Badge tone="good">Active</Badge> : <Badge tone="neutral">Inactive</Badge>) },
-    { key: "applications", label: "Applications", render: (product) => <Applications product={product} onChange={(open) => setApplications(product, open)} /> },
+    { key: "getting_a_key", label: "Getting a key", render: (product) => <GettingAKey product={product} setApplications={setApplications} selling={selling} /> },
     {
       key: "actions",
       label: "",

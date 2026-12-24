@@ -1,0 +1,100 @@
+// Every text the public pages (applications and buying) show, in English. The other locales are
+// typed from this one, so a key missing there is a compile error. `{name}` is filled in when the text is shown.
+// Texts the administrator typed (product names, descriptions, instructions, a rejection's
+// reason) are shown as typed, never translated.
+
+export const en = {
+  "page.applyTitle": "Apply for a licence",
+  "page.statusTitle": "Your licence application",
+  "page.incompleteLink": "This link is incomplete: it should end with # and a long code. Open the whole link you were given.",
+  "page.failed": "Something went wrong while showing this page. Reload the page to try again.",
+  "page.reload": "Reload",
+
+  "form.loading": "Loading the form…",
+  "form.productClosed": "This product doesn't take applications at the moment.",
+  "form.noProducts": "No product takes licence applications at the moment.",
+  "form.product": "Product",
+  "form.name": "Your name",
+  "form.email": "Email",
+  "form.message": "Message (optional)",
+  "form.messagePlaceholder": "What you'll use it for, your school or company…",
+  "form.completeCheck": "Complete the check above first",
+  "form.send": "Send application",
+  "form.privacy":
+    "Your name, email and message go to the administrator only. After sending you get a private link to see how your application went.",
+  "form.checkFailed":
+    "The check that you're a person couldn't load. Allow challenges.cloudflare.com, or try another browser, then reload the page.",
+
+  "key.heading": "Get a licence key for {product}",
+  "key.headingPlain": "Get a licence key",
+  "key.unavailable": "This product isn't available.",
+  "key.loading": "Loading…",
+  "key.askSeller": "Ask the seller of {product} for a licence key.",
+  "key.buy": "Buy a key — {price}",
+
+  "status.looking": "Looking up your application…",
+  "status.sent": "Your application was sent. Keep this page's link: it is the only way to see how it went and to collect your key.",
+  "status.copyLink": "Copy link",
+  "status.pending":
+    "Your application is waiting for the administrator. This page checks again by itself; you can also come back later with the link.",
+  "status.approved": "Approved. Type this key into the application when it asks for one.",
+  "status.copyKey": "Copy key",
+  "status.until": "The licence works until {date}.",
+  "status.noExpiry": "The licence doesn't expire.",
+  "status.oneComputer": "It works on one computer at a time. Keep the key somewhere safe.",
+  "status.rejected": "Your application wasn't approved.",
+  "status.withdrawn": "Your application was approved, but its licence has been withdrawn since. Contact the administrator if you need one.",
+  "status.sentAt": "Sent {sent}.",
+  "status.sentAndDecided": "Sent {sent}, decided {decided}.",
+  "status.checkAgain": "Check again",
+
+  "buy.heading": "Buy a licence key for {product}",
+  "buy.headingPlain": "Buy a licence key",
+  "buy.unavailable": "This product can't be bought online.",
+  "buy.quantity": "How many keys",
+  "buy.fewer": "One key fewer",
+  "buy.more": "One key more",
+  "buy.total": "{count} × {price} = {total}",
+  "buy.taxIncluded": "Tax included.",
+  "buy.seller": "Sold and charged by our payment provider: their name is on the receipt and on your statement.",
+  "buy.oneComputer": "Each key works on one computer at a time.",
+  "buy.quantityRange": "Choose from {min} to {max} keys.",
+  "buy.noStorage": "This browser doesn't let the page keep your purchase while you pay. Allow this site to store data, or use another browser, then try again.",
+  "buy.pay": "Pay with card",
+
+  "purchase.title": "Your purchase",
+  "purchase.looking": "Looking up your purchase…",
+  "purchase.pending": "Waiting for the payment… This page checks again by itself.",
+  "purchase.paidOne": "Paid. Here is your key: type it into the application when it asks for one.",
+  "purchase.paidMany": "Paid. Here are your {count} keys: type one into the application on each computer.",
+  "purchase.noKeys": "Paid, but there is no key to show. Contact the seller.",
+  "purchase.copyKey": "Copy key",
+  "purchase.copyAll": "Copy all keys",
+  "purchase.bookmark": "Bookmark this page: it is the only way back to your keys.",
+  "purchase.ended": "This purchase wasn't paid. Nothing was charged.",
+  "purchase.refunded": "The money for this purchase went back to you, so its keys no longer work.",
+  "purchase.changed": "This purchase changed in a way this page doesn't know. Reload the page later.",
+  "purchase.incompleteLink": "This link is incomplete. Open it in the browser you paid in, or use the page you bookmarked. If you bought from inside the application, go back to it: it collects your key by itself.",
+  "purchase.startedAt": "Started {date}.",
+  "purchase.paidAt": "Started {date}, paid {paid}.",
+
+  "copy.copied": "Copied",
+  "copy.denied": "The browser didn't allow copying. Copy it by hand.",
+  "copy.insecure": "This browser only copies on HTTPS or localhost. Copy it by hand.",
+
+  "error.network": "The licence server can't be reached. Check your connection and try again.",
+  "error.product_unavailable": "This product doesn't take applications at the moment.",
+  "error.application_pending": "This address already has an application waiting for this product. You'll hear back once it is decided.",
+  "error.application_unknown": "This link doesn't name an application. It may be mistyped, or the application was deleted.",
+  "error.human_check_failed": "The check that you're a person didn't pass. Complete it again, then send the form.",
+  "error.internal_error": "Something went wrong on the licence server. Try again in a few minutes.",
+  "error.invalid_request": "Check what you typed, then send the form again.",
+  "error.payments_unavailable": "Payments are unavailable right now. Try again in a few minutes.",
+  "error.purchase_unknown": "No purchase has this link. It may be mistyped.",
+  "error.rateLimitedOne": "Too many attempts from your network. Wait {minutes} minute and try again.",
+  "error.rateLimitedMany": "Too many attempts from your network. Wait {minutes} minutes and try again.",
+  "error.unknown": "Something went wrong. Try again.",
+  "error.unexpected": "Something unexpected happened. Reload the page and try again.",
+};
+
+export type Messages = Record<keyof typeof en, string>;

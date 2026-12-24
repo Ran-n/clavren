@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:11.718170
-//+ Revised: 	2026/11/14 11:36:29.622142
+//+ Revised: 	2026/11/22 00:10:40.596734
 // -----------------------------------------------------------------------------
 
 //! Where the client's state lives between runs: a file whose contents are protected by the
@@ -121,7 +121,7 @@ impl SecretStore for FileStore {
         // reading without it risks only a write happening at the same moment
         let _lock = self
             .lock(false)
-            .inspect_err(|error| log::warn!("reading the licence state without its lock: {error}"))
+            .inspect_err(|error| tracing::warn!(%error, "reading the licence state without its lock"))
             .ok();
         self.read()
     }
@@ -165,7 +165,7 @@ impl FileStore {
             if let Err(cleanup) = std::fs::remove_file(&temporary)
                 && cleanup.kind() != std::io::ErrorKind::NotFound
             {
-                log::warn!("couldn't remove {}: {cleanup}", temporary.display());
+                tracing::warn!(file = %temporary.display(), error = %cleanup, "couldn't remove a temporary file");
             }
             return Err(self.io(error));
         }

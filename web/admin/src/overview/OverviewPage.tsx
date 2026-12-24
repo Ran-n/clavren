@@ -9,7 +9,7 @@ import { formatBytes, formatDateTime, formatNumber, formatPrice } from "../share
 import { useTitle } from "../shared/hooks";
 import { Link } from "../shared/router";
 import type { BackupRun, Overview, Updates } from "../shared/types";
-import { useUpdates } from "../shared/updates";
+import { useUpdates } from "../updates/UpdatesProvider";
 
 function Stat({ value, label, to }: { value: number | string; label: string; to?: string }) {
   const content = (
@@ -96,10 +96,10 @@ function sentence(text: string): string {
 function lastCheck(updates: Updates): string {
   if (updates.checking === "off") return "Checking for updates is off.";
   if (!updates.last_check) return "Not checked yet.";
-  const { checked_at: at, error } = updates.last_check;
+  const { checked_at: at, error, note } = updates.last_check;
   if (error) return `Last check failed at ${formatDateTime(at)}: ${sentence(error)}`;
   const newest = updates.available ? `Clavren ${updates.available.version} is available.` : "This is the newest release.";
-  return `Last checked ${formatDateTime(at)}. ${newest}`;
+  return `Last checked ${formatDateTime(at)}. ${note ? `${note} ` : ""}${newest}`;
 }
 
 function Server() {

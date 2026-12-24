@@ -1,21 +1,23 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:12.470214
-//+ Revised: 	2026/11/14 11:42:04.389697
+//+ Revised: 	2026/11/23 10:48:16.164132
 // -----------------------------------------------------------------------------
 
-//! The public API's requests, responses and error codes (`/api/v1`): activations, checks and
-//! licence applications. Binary values are base64url
+//! The public API's requests, responses and error codes (`/api/v1`): activations, checks,
+//! licence applications and purchases. Binary values are base64url
 //! strings; times are RFC 3339 in UTC. Every response carries the server's time, for diagnostics:
 //! it isn't signed, so clients take the server's time from the token's `iat` instead.
 
 mod applications;
+mod purchases;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub use applications::*;
+pub use purchases::*;
 
 /// `POST /api/v1/activations`
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +106,10 @@ pub enum ErrorCode {
     ApplicationUnknown,
     /// The web form's human check (Cloudflare Turnstile) failed.
     HumanCheckFailed,
+    /// No purchase has this secret (wrong).
+    PurchaseUnknown,
+    /// The payment provider couldn't open a checkout right now.
+    PaymentsUnavailable,
     RateLimited,
     InvalidRequest,
     InternalError,
@@ -122,6 +128,8 @@ impl ErrorCode {
             Self::ApplicationPending => "application_pending",
             Self::ApplicationUnknown => "application_unknown",
             Self::HumanCheckFailed => "human_check_failed",
+            Self::PurchaseUnknown => "purchase_unknown",
+            Self::PaymentsUnavailable => "payments_unavailable",
             Self::RateLimited => "rate_limited",
             Self::InvalidRequest => "invalid_request",
             Self::InternalError => "internal_error",

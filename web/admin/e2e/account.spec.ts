@@ -1,4 +1,4 @@
-// The Account page: password, recovery codes, a new authenticator app, other sessions. Each
+// The Account page: password, recovery codes, a new authenticator app, other sessions, About. Each
 // change is checked by signing in with what it produced.
 
 import { request } from "@playwright/test";
@@ -69,4 +69,31 @@ test("changing the password, and signing out everywhere else", async ({ admin, c
   await sessions.getByRole("button", { name: "Sign out everywhere else" }).click();
   await expect(sessions.getByRole("status")).toHaveText(/^(You weren't signed in anywhere else|Signed out \d+ other sessions?)\.$/);
   await expect(admin.getByRole("heading", { name: "Account" })).toBeVisible(); // still signed in here
+});
+
+test("the About card names the version and build, the author, Breren and the licence, with safe links", async ({ admin, api }) => {
+  const { running_version } = await api.get<{ running_version: string }>("/updates");
+  await admin.goto("/account");
+  const about = admin.getByRole("region", { name: "About" });
+  await expect(about).toContainText("Clavren · Licence server for desktop applications");
+  await expect(about).toContainText(`Version ${running_version} (`);
+  await expect(about).toContainText("Author: Ran#");
+  const links = {
+    Breren: "https://breren.com",
+    "PayBack License v2.0": "https://github.com/Ran-n/clavren/blob/main/LICENSE",
+    Source: "https://github.com/Ran-n/clavren",
+    Releases: "https://github.com/Ran-n/clavren/releases",
+    Changelog: "https://github.com/Ran-n/clavren/blob/main/CHANGELOG.md",
+    "Report a problem": "https://github.com/Ran-n/clavren/issues",
+  };
+  for (const [name, url] of Object.entries(links)) {
+    const link = about.getByRole("link", { name, exact: true });
+    await expect(link).toHaveAttribute("href", url);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  }
+  // exactly one of the three logo files shows, and it loaded
+  const shown = about.locator(".about__logo:visible");
+  await expect(shown).toHaveCount(1);
+  expect(await shown.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
 });

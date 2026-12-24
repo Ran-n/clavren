@@ -2,7 +2,10 @@
 // customer as the API takes it), and the IDs of every licence matching a filter (for bulk actions
 // on "all that match").
 
-import { ApiError, api, getAll, inTurn, query } from "../shared/api";
+import { ApiError, api } from "../shared/api";
+import { getAll } from "../shared/getAll";
+import { inTurn } from "../shared/inTurn";
+import { query } from "../shared/query";
 import { formatNumber } from "../shared/format";
 import type { Licence, Price } from "../shared/types";
 import type { CustomerChoice } from "./CustomerPicker";

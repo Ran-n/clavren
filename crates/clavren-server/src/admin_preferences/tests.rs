@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 11:36:30.151414
-//+ Revised: 	2026/11/14 11:36:30.151414
+//+ Revised: 	2026/11/22 00:10:41.781258
 // -----------------------------------------------------------------------------
 
 use super::*;
@@ -27,6 +27,8 @@ fn sensible_preferences_pass() {
             product: Some(Uuid::nil()),
             quantity: Some(1000),
             expires_at: NaiveDate::from_ymd_opt(2027, 12, 31),
+            customer: Some(Uuid::nil()),
+            notes: Some("School order 42".into()),
         }),
     };
     let preferences = Preferences { theme: Theme::Dark, last_page: Some("/licences".into()), ..with_table(table) };
@@ -42,6 +44,11 @@ fn keys_are_never_remembered() {
         ..Table::default()
     });
     assert!(filter.check().is_err());
+    let notes = with_table(Table {
+        issue: Some(IssueDraft { notes: Some("for BRN-79YN-44XQ-W025-377Z".into()), ..IssueDraft::default() }),
+        ..Table::default()
+    });
+    assert!(notes.check().is_err(), "nor in the Issue panel's notes");
 }
 
 #[test]
@@ -58,6 +65,10 @@ fn odd_preferences_are_refused() {
         }),
         with_table(Table {
             issue: Some(IssueDraft { quantity: Some(1001), ..IssueDraft::default() }),
+            ..Table::default()
+        }),
+        with_table(Table {
+            issue: Some(IssueDraft { notes: Some("n".repeat(2001)), ..IssueDraft::default() }),
             ..Table::default()
         }),
         Preferences {

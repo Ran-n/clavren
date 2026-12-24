@@ -1,10 +1,11 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:11.545654
-//+ Revised: 	2026/11/14 00:38:41.419009
+//+ Revised: 	2026/11/23 10:48:12.891210
 // -----------------------------------------------------------------------------
 
-//! What the application is told about its licence, and about sending a licence application. It
+//! What the application is told about its licence, about sending a licence application, and
+//! about starting a purchase. It
 //! shows its own (translated) message for each; the only text meant for users is the reason an
 //! administrator gave for rejecting an application.
 
@@ -45,6 +46,13 @@ pub enum Outcome {
     /// administrator's, written for the applicant. Show it, then ask for a key or offer to apply
     /// again ([`crate::Client::dismiss_application`] goes back to asking for a key).
     ApplicationRejected { reason: Option<String> },
+    /// A purchase from this computer waits for its payment. The background checker asks every
+    /// minute for 30 minutes, then at the application interval, and activates the first key once
+    /// it is paid ([`crate::Client::purchased_keys`] then gives every key).
+    PurchasePending,
+    /// The purchase ended unpaid, or the money went back (a refund or a lost dispute): it was
+    /// forgotten. Told once; [`crate::Client::status`] then says [`Outcome::NeedsActivation`].
+    PurchaseEnded,
 }
 
 /// What came of sending a licence application ([`crate::Client::apply`]).
@@ -61,6 +69,33 @@ pub enum Applied {
     ProductUnavailable,
     /// This computer already runs on a valid licence: nothing was sent.
     AlreadyLicensed,
+    /// A purchase from this computer waits for its payment: nothing was sent
+    /// ([`crate::Client::dismiss_purchase`] sets it aside).
+    PurchasePending,
+    /// Too many attempts from this network: wait this long.
+    RateLimited { retry_after: Duration },
+    /// The licence server couldn't be reached: try again later.
+    Unreachable,
+}
+
+/// What came of starting a purchase ([`crate::Client::buy`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Bought {
+    /// Started: open `checkout_url` in the default browser, where the buyer pays.
+    /// [`crate::Client::status`] says [`Outcome::PurchasePending`] until it is paid or ends.
+    Started { checkout_url: String },
+    /// Not 1 to 10 keys.
+    InvalidQuantity,
+    /// The product isn't sold online (now).
+    ProductUnavailable,
+    /// The licence server takes no payments now: try again later, or offer the key page.
+    PaymentsUnavailable,
+    /// This computer already runs on a valid licence: nothing was bought.
+    AlreadyLicensed,
+    /// A purchase from this computer already waits for its payment.
+    AlreadyPending,
+    /// A licence application from this computer waits for the administrator.
+    ApplicationPending,
     /// Too many attempts from this network: wait this long.
     RateLimited { retry_after: Duration },
     /// The licence server couldn't be reached: try again later.

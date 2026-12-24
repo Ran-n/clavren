@@ -3,7 +3,10 @@
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+/** `message` and `reload` replace the English texts (the public pages pass their language's). */
+type Props = { children: ReactNode; message?: string; reload?: string };
+
+export class ErrorBoundary extends Component<Props, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError(): { failed: boolean } {
@@ -18,9 +21,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
     if (!this.state.failed) return this.props.children;
     return (
       <div className="notice notice--error" role="alert">
-        <span>Something went wrong while showing this page. Reload the page to try again.</span>
+        <span>{this.props.message ?? "Something went wrong while showing this page. Reload the page to try again."}</span>
         <button type="button" className="link-button" onClick={() => window.location.reload()}>
-          Reload
+          {this.props.reload ?? "Reload"}
         </button>
       </div>
     );

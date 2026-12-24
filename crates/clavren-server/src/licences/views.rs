@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:15.810047
-//+ Revised: 	2026/11/14 11:42:03.314495
+//+ Revised: 	2026/11/23 10:48:17.218256
 // -----------------------------------------------------------------------------
 
 //! What the admin API shows of a licence. Related records are IDs unless expanded
@@ -42,44 +42,79 @@ pub struct LicenceView {
     pub internal_notes: Option<String>,
     /// What its key was charged; `null`: not recorded (always on a test licence).
     pub price: Option<Price>,
+    /// The purchase that paid for it, when it was bought online; `null` otherwise.
+    pub purchase: Option<Uuid>,
 }
 
 /// The views of `rows`, with the fields `expand` asks for loaded.
 pub async fn present(pool: &PgPool, rows: Vec<LicenceRow>, expand: &Expand) -> Result<Vec<LicenceView>, sqlx::Error> {
-    let products = if expand.has("product") {
-        by_id(products::repository::find_many(pool, &distinct(&rows, |row| Some(row.product_id))).await?, |p| p.id)
-    } else {
-        HashMap::new()
-    };
-    let customers = if expand.has("customer") {
-        by_id(customers::repository::find_many(pool, &distinct(&rows, |row| row.customer_id)).await?, |c| c.id)
-    } else {
-        HashMap::new()
-    };
-    let activations = if expand.has("active_activation") {
-        let ids = distinct(&rows, |row| row.active_activation_id);
-        by_id(activations::repository::find_many(pool, &ids).await?, |a| a.id)
-    } else {
-        HashMap::new()
-    };
-    Ok(rows
-        .into_iter()
-        .map(|row| LicenceView {
-            id: row.id,
-            product: Expandable::of(row.product_id, &products),
-            customer: row.customer_id.map(|id| Expandable::of(id, &customers)),
-            state: row.state(),
-            active_activation: row.active_activation_id.map(|id| Expandable::of(id, &activations)),
-            active_computers: row.active_computers,
-            is_test: row.is_test,
-            created_at: row.created_at,
-            expires_at: row.expires_at,
-            revoked_at: row.revoked_at,
-            revocation_reason: row.revocation_reason,
-            price: row.price.price(),
-            internal_notes: row.internal_notes,
-        })
-        .collect())
+    let products = expanded_products(pool, &rows, expand).await?;
+    let customers = expanded_customers(pool, &rows, expand).await?;
+    let activations = expanded_activations(pool, &rows, expand).await?;
+    Ok(rows.into_iter().map(|row| view(row, &products, &customers, &activations)).collect())
+}
+
+/// The products the rows are of, when the request expands them; empty otherwise.
+async fn expanded_products(
+    pool: &PgPool,
+    rows: &[LicenceRow],
+    expand: &Expand,
+) -> Result<HashMap<Uuid, Product>, sqlx::Error> {
+    if !expand.has("product") {
+        return Ok(HashMap::new());
+    }
+    let found = products::repository::find_many(pool, &distinct(rows, |row| Some(row.product_id))).await?;
+    Ok(by_id(found, |p| p.id))
+}
+
+/// The customers the rows belong to, when the request expands them; empty otherwise.
+async fn expanded_customers(
+    pool: &PgPool,
+    rows: &[LicenceRow],
+    expand: &Expand,
+) -> Result<HashMap<Uuid, Customer>, sqlx::Error> {
+    if !expand.has("customer") {
+        return Ok(HashMap::new());
+    }
+    let found = customers::repository::find_many(pool, &distinct(rows, |row| row.customer_id)).await?;
+    Ok(by_id(found, |c| c.id))
+}
+
+/// The computers the rows have active, when the request expands them; empty otherwise.
+async fn expanded_activations(
+    pool: &PgPool,
+    rows: &[LicenceRow],
+    expand: &Expand,
+) -> Result<HashMap<Uuid, Activation>, sqlx::Error> {
+    if !expand.has("active_activation") {
+        return Ok(HashMap::new());
+    }
+    let found = activations::repository::find_many(pool, &distinct(rows, |row| row.active_activation_id)).await?;
+    Ok(by_id(found, |a| a.id))
+}
+
+fn view(
+    row: LicenceRow,
+    products: &HashMap<Uuid, Product>,
+    customers: &HashMap<Uuid, Customer>,
+    activations: &HashMap<Uuid, Activation>,
+) -> LicenceView {
+    LicenceView {
+        id: row.id,
+        product: Expandable::of(row.product_id, products),
+        customer: row.customer_id.map(|id| Expandable::of(id, customers)),
+        state: row.state(),
+        active_activation: row.active_activation_id.map(|id| Expandable::of(id, activations)),
+        active_computers: row.active_computers,
+        is_test: row.is_test,
+        created_at: row.created_at,
+        expires_at: row.expires_at,
+        revoked_at: row.revoked_at,
+        revocation_reason: row.revocation_reason,
+        price: row.price.price(),
+        purchase: row.purchase_id,
+        internal_notes: row.internal_notes,
+    }
 }
 
 #[derive(Serialize)]

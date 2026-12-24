@@ -1,10 +1,12 @@
 [//]: # ( ---------------------------------------------------------------------- )
 [//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
 [//]: # (+ Created: 	2026/11/03 04:54:17.447469 )
-[//]: # (+ Revised: 	2026/11/14 00:38:46.013379 )
+[//]: # (+ Revised: 	2026/11/23 10:48:18.045604 )
 [//]: # ( ---------------------------------------------------------------------- )
 
 # Client integration
+
+[README](../README.md) · [Spec](spec.md) · [API](api.md) · **Client integration** · [Deployment](deployment.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · [Design decisions](design-decisions.md)
 
 How a desktop application uses Clavren through the `clavren-client` crate: activating a key,
 running offline, checking in once a day, and what to show for each outcome. An application in
@@ -43,7 +45,12 @@ protocol in [api.md](api.md#application-api).
 - **Keeps nothing it can't use**: an answer that isn't Clavren's (a proxy's page) or a token it
   can't verify changes nothing, and the check is retried with backoff.
 
-Logs go through the `log` crate; keys, tokens and device keys are never logged.
+The library emits [`tracing`](https://docs.rs/tracing) events, one target per module
+(`clavren_client::activating`, `clavren_client::online`, …); keys, tokens and device keys are
+never in them. An application with a `tracing` subscriber sees them like its own (filter with
+`clavren_client=info`, say). An application that only has a [`log`](https://docs.rs/log) logger
+receives them too, as `log` records with the same targets, as long as no `tracing` subscriber is
+installed.
 
 ---
 
@@ -156,6 +163,7 @@ match client.apply(&applicant)? {
     Applied::InvalidDetails => { /* "Check the name and email." */ }
     Applied::ProductUnavailable => { /* "Applications are closed." */ }
     Applied::RateLimited { retry_after } => { /* "Wait and try again." */ }
+    Applied::PurchasePending => { /* "A purchase waits for its payment." */ }
     Applied::AlreadyLicensed | Applied::Unreachable => { /* … */ }
 }
 ```
@@ -175,6 +183,45 @@ Without the crate: `POST /api/v1/applications` with `"source": "app"`, keep the 
 protected state, then `POST /api/v1/applications/status` with it now and then, and activate the
 `key` of an `approved` answer ([api.md](api.md#licence-applications)).
 
+## Buying a key
+
+When the product sells online (a payment provider is configured and the product has a price), the
+key prompt can offer **Buy a key**. The buyer pays on the provider's page in the default browser;
+card data never reaches the application:
+
+```rust
+use clavren_client::Bought;
+
+match client.buy(quantity)? {
+    Bought::Started { checkout_url } => { /* open checkout_url in the default browser */ }
+    Bought::AlreadyPending => { /* "A purchase waits for its payment." (dismiss_purchase to start over) */ }
+    Bought::ApplicationPending => { /* "A licence application waits." */ }
+    Bought::ProductUnavailable | Bought::PaymentsUnavailable => { /* offer the key page instead */ }
+    Bought::InvalidQuantity => { /* 1 to 10 keys (MAX_KEYS) */ }
+    Bought::RateLimited { retry_after } => { /* "Wait and try again." */ }
+    Bought::AlreadyLicensed | Bought::Unreachable => { /* … */ }
+}
+```
+
+Run it off the UI thread: it goes online. While it waits, `status()` says `PurchasePending`
+(across restarts too) and the background checker asks every minute for the first 30 minutes
+(`PURCHASE_CHECK_INTERVAL`, `PURCHASE_FAST_CHECKS`), then at `Config::application_check_interval`;
+`check()` asks at once. Once paid, the client activates the first key itself and the checker's
+callback gets `Licensed`. Then call `purchased_keys()` once and show every key, for the buyer's other
+computers: they are forgotten as soon as they are read. A purchase that ends unpaid or whose money
+went back (a refund, a lost dispute) is forgotten, and the callback gets `PurchaseEnded` once;
+`dismiss_purchase()` sets a waiting one aside: only this computer holds the secret that collects the
+keys, so offer it only to a buyer who didn't pay. Typing a key while a purchase waits licenses the
+computer with that key; the purchase is still asked about (every 15 minutes), and its keys wait in
+`purchased_keys()`. A purchase and a licence application never wait
+together: each refuses while the other waits (`Applied::PurchasePending`, `Bought::ApplicationPending`).
+After paying, the provider sends the browser to the purchase's page, which says to go back to the
+application.
+
+Without the crate: `POST /api/v1/purchases`, keep the `secret` in the protected state, open the
+`checkout_url`, then `POST /api/v1/purchases/status` with the secret now and then, and activate the
+first of the `keys` of a `paid` answer ([api.md](api.md)).
+
 ## Outcomes and what to show
 
 | Outcome | Meaning | The application |
@@ -191,6 +238,8 @@ protected state, then `POST /api/v1/applications/status` with it now and then, a
 | `Unreachable` | Activating needs the server, which can't be reached | Asks to try again later |
 | `ApplicationPending` | A licence application from this computer waits for the administrator | Says so; may offer to type a key instead |
 | `ApplicationRejected { reason }` | The application was rejected (or its licence withdrawn) | Shows `reason` (the administrator's, for the applicant); offers to apply again or to type a key, with the **How to get a key** link |
+| `PurchasePending` | A purchase from this computer waits for its payment | Says so; may offer to open the checkout again or to set it aside |
+| `PurchaseEnded` | The purchase ended unpaid, or its money went back | Says so once; then asks for a key as `NeedsActivation` |
 
 A temporary failure during a check (network, server error) changes nothing while the cached token
 is valid.

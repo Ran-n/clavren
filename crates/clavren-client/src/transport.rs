@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:11.787103
-//+ Revised: 	2026/11/12 23:57:43.332578
+//+ Revised: 	2026/11/22 00:10:40.673227
 // -----------------------------------------------------------------------------
 
 //! Talking to the server: `POST` JSON, get a status and JSON back. Behind a trait so tests can
@@ -54,7 +54,7 @@ impl HttpTransport {
         let config = ureq::Agent::config_builder().timeout_global(Some(TIMEOUT)).http_status_as_error(false).build();
         let refused = (!secure_or_local(base_url)).then(|| {
             let reason = format!("the licence server's address must start with https:// (it is {base_url})");
-            log::error!("{reason}");
+            tracing::error!(%reason, "the licence server's address is refused");
             reason
         });
         Self { agent: config.into(), base_url: base_url.trim_end_matches('/').to_string(), refused }

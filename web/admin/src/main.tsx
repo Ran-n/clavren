@@ -8,6 +8,7 @@ import "./shared/styles/layout.css";
 import "./shared/styles/buttons.css";
 import "./shared/styles/forms.css";
 import "./shared/styles/notices.css";
+import "./updates/update-notice.css";
 import "./shared/styles/toolbar.css";
 import "./shared/styles/tables.css";
 import "./shared/styles/inline-editing.css";
@@ -19,6 +20,7 @@ import "./shared/styles/customer-field.css";
 import "./shared/styles/pages.css";
 import "./shared/styles/responsive.css";
 import "./shared/styles/approve-form.css";
+import "./shared/styles/about.css";
 
 applyLastTheme();
 

@@ -3,7 +3,7 @@
 // empty means no customer.
 
 import { useState } from "react";
-import { query } from "../shared/api";
+import { query } from "../shared/query";
 import { Button } from "../shared/components/Button";
 import { Combobox } from "../shared/components/Combobox";
 import { useInfiniteList } from "../shared/paging";

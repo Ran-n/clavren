@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/11 16:32:48.815352
-//+ Revised: 	2026/11/12 23:57:44.183609
+//+ Revised: 	2026/11/23 10:48:16.545957
 // -----------------------------------------------------------------------------
 
 //! `/api/v1/applications`: what the form offers, a product's key page, sending an application,
@@ -13,19 +13,19 @@ use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use chrono::{DateTime, Utc};
 use clavren_protocol::wire::{
     ApplicationCreated, ApplicationFormResponse, ApplicationProduct, ApplicationRequest, ApplicationStatusRequest,
-    ApplicationStatusResponse, ErrorCode, KeyPageResponse,
+    ApplicationStatusResponse, KeyPageResponse,
 };
 
 use super::submit;
 use crate::activations::public_routes::MAX_BODY_BYTES;
 use crate::http::AppState;
-use crate::http::client_ip::{ClientIp, limit_key};
+use crate::http::client_ip::ClientIp;
 use crate::http::error::ApiError;
 use crate::http::extract::ApiJson;
-use crate::http::rate_limit::FailureLimiter;
+use crate::http::public::{limit, refused};
+use crate::money::Price;
 use crate::products;
 
 pub fn routes() -> Router<AppState> {
@@ -68,6 +68,8 @@ async fn key_page(
             description: product.description,
             key_instructions: product.key_instructions,
             accepts_applications: product.accepts_applications,
+            price: product.price.price().as_ref().map(Price::to_wire),
+            sells_online: product.sells_online && state.payments.for_method("card").is_some(),
             server_time: now,
         }))
     };
@@ -116,16 +118,4 @@ async fn status(
         }))
     };
     answer.await.map_err(|error| refused(error, "application status", ip, now))
-}
-
-fn limit(limiter: &FailureLimiter, ip: std::net::IpAddr, now: DateTime<Utc>) -> Result<(), ApiError> {
-    limiter.hit(&limit_key(ip), now).map_err(ApiError::rate_limited)
-}
-
-/// Logs a refusal (never the secret, the name or the email) and adds the server's time.
-fn refused(error: ApiError, what: &str, ip: std::net::IpAddr, now: DateTime<Utc>) -> ApiError {
-    if error.code() != ErrorCode::InternalError.as_str() {
-        tracing::warn!(%ip, code = error.code(), "{what} refused");
-    }
-    error.at(now)
 }

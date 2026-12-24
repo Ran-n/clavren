@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 14:53:30.139830
-//+ Revised: 	2026/11/14 12:05:27.921641
+//+ Revised: 	2026/11/23 01:27:37.964654
 // -----------------------------------------------------------------------------
 
 //! The database enforces the rules of docs/spec.md section 7 by itself: derived licence state, one
@@ -11,9 +11,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a test that fails should panic
 
 mod applications;
+mod audit;
 mod columns;
 mod customers_and_keys;
 mod products;
+mod purchases;
 
 use clavren::database;
 use sqlx::PgPool;

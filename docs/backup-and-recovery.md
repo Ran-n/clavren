@@ -1,10 +1,12 @@
 [//]: # ( ---------------------------------------------------------------------- )
 [//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
 [//]: # (+ Created: 	2026/11/03 04:54:17.375058 )
-[//]: # (+ Revised: 	2026/11/14 00:38:45.929777 )
+[//]: # (+ Revised: 	2026/11/22 00:10:47.592532 )
 [//]: # ( ---------------------------------------------------------------------- )
 
 # Backup and recovery
+
+[README](../README.md) · [Spec](spec.md) · [API](api.md) · [Client integration](client-integration.md) · [Deployment](deployment.md) · **Backup and recovery** · [Development](development.md) · [Design decisions](design-decisions.md)
 
 The database and `master.key` are useless without each other: the licence keys and the admins'
 TOTP secrets in the database are encrypted with keys derived from `master.key`. Losing either one

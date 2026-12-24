@@ -1,13 +1,14 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:35.553798
-//+ Revised: 	2026/11/14 00:38:42.424799
+//+ Revised: 	2026/11/22 00:10:41.549566
 // -----------------------------------------------------------------------------
 
 //! The `clavren-admin` commands.
 
 use clavren_protocol::encoding;
 use serde_json::json;
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::enrolment::{self, Enrolment};
@@ -16,7 +17,7 @@ use super::{CliContext, CliError};
 use crate::activations::tokens;
 use crate::admin_auth::repository::{self, AdminRecord, Credentials};
 use crate::admin_auth::{is_valid_username, recovery_codes, sessions, totp};
-use crate::audit::{self, AuditEntry};
+use crate::audit::{self, AuditAction, AuditEntry};
 
 pub async fn create_admin(context: &CliContext, terminal: &mut dyn Terminal, username: &str) -> Result<(), CliError> {
     if !is_valid_username(username) {
@@ -32,7 +33,8 @@ pub async fn create_admin(context: &CliContext, terminal: &mut dyn Terminal, use
     let mut transaction = context.pool.begin().await?;
     repository::insert(&mut *transaction, id, username, &credentials, now).await?;
     repository::replace_recovery_codes(&mut transaction, id, &credentials.recovery_code_hashes).await?;
-    audit::record(&mut *transaction, AuditEntry::admin_account("admin.created", None, Some(id), None, now)).await?;
+    audit::record(&mut *transaction, AuditEntry::admin_account(AuditAction::AdminCreated, None, Some(id), None, now))
+        .await?;
     enrolment::show_recovery_codes(terminal, &enrolment.recovery_codes)?;
     transaction.commit().await?;
     tracing::info!(admin = %username, "admin created with the CLI");
@@ -48,18 +50,9 @@ pub async fn reset_password(context: &CliContext, terminal: &mut dyn Terminal, u
     let credentials = credentials(context, admin.id, &enrolment)?;
     let now = context.clock.now();
     let mut transaction = context.pool.begin().await?;
-    repository::set_password(&mut *transaction, admin.id, &credentials.password_hash).await?;
-    repository::set_totp(
-        &mut *transaction,
-        admin.id,
-        &credentials.totp_secret_ciphertext,
-        &credentials.totp_secret_nonce,
-        credentials.totp_last_used_step,
-    )
-    .await?;
-    repository::replace_recovery_codes(&mut transaction, admin.id, &credentials.recovery_code_hashes).await?;
+    store_credentials(&mut transaction, admin.id, &credentials).await?;
     let revoked = sessions::revoke_all(&mut *transaction, admin.id, None, now).await?;
-    let entry = AuditEntry::admin_account("admin.password_reset", None, Some(admin.id), None, now)
+    let entry = AuditEntry::admin_account(AuditAction::AdminPasswordReset, None, Some(admin.id), None, now)
         .with_metadata(json!({ "sessions_revoked": revoked }));
     audit::record(&mut *transaction, entry).await?;
     enrolment::show_recovery_codes(terminal, &enrolment.recovery_codes)?;
@@ -67,6 +60,24 @@ pub async fn reset_password(context: &CliContext, terminal: &mut dyn Terminal, u
     tracing::info!(admin = %admin.username, "admin credentials reset with the CLI");
     terminal.say(&format!("\n{} has a new password and authenticator, and was signed out everywhere.", admin.username));
     Ok(())
+}
+
+/// Puts the new password, authenticator secret and recovery codes in place of the old ones.
+async fn store_credentials(
+    transaction: &mut Transaction<'_, Postgres>,
+    admin_id: Uuid,
+    credentials: &Credentials,
+) -> Result<(), sqlx::Error> {
+    repository::set_password(&mut **transaction, admin_id, &credentials.password_hash).await?;
+    repository::set_totp(
+        &mut **transaction,
+        admin_id,
+        &credentials.totp_secret_ciphertext,
+        &credentials.totp_secret_nonce,
+        credentials.totp_last_used_step,
+    )
+    .await?;
+    repository::replace_recovery_codes(transaction, admin_id, &credentials.recovery_code_hashes).await
 }
 
 pub async fn disable_admin(context: &CliContext, terminal: &mut dyn Terminal, username: &str) -> Result<(), CliError> {
@@ -78,7 +89,7 @@ pub async fn disable_admin(context: &CliContext, terminal: &mut dyn Terminal, us
         return Ok(());
     }
     let revoked = sessions::revoke_all(&mut *transaction, admin.id, None, now).await?;
-    let entry = AuditEntry::admin_account("admin.disabled", None, Some(admin.id), None, now)
+    let entry = AuditEntry::admin_account(AuditAction::AdminDisabled, None, Some(admin.id), None, now)
         .with_metadata(json!({ "sessions_revoked": revoked }));
     audit::record(&mut *transaction, entry).await?;
     transaction.commit().await?;
@@ -95,8 +106,11 @@ pub async fn enable_admin(context: &CliContext, terminal: &mut dyn Terminal, use
         terminal.say(&format!("{} is already enabled.", admin.username));
         return Ok(());
     }
-    audit::record(&mut *transaction, AuditEntry::admin_account("admin.enabled", None, Some(admin.id), None, now))
-        .await?;
+    audit::record(
+        &mut *transaction,
+        AuditEntry::admin_account(AuditAction::AdminEnabled, None, Some(admin.id), None, now),
+    )
+    .await?;
     transaction.commit().await?;
     tracing::info!(admin = %admin.username, "admin enabled with the CLI");
     terminal.say(&format!("{} can sign in again.", admin.username));

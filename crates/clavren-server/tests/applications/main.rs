@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/11 16:32:49.249876
-//+ Revised: 	2026/11/15 00:18:26.040800
+//+ Revised: 	2026/11/22 00:10:44.947943
 // -----------------------------------------------------------------------------
 
 //! Licence applications from the applicant's side and the administrator's: what the form offers,
@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 async fn audit_actions(pool: &PgPool) -> Vec<(String, Value)> {
-    sqlx::query_as("SELECT action, metadata FROM audit_logs WHERE entity_type = 'application' ORDER BY created_at, id")
+    sqlx::query_as("SELECT action, metadata FROM audit_logs WHERE action LIKE 'application.%' ORDER BY created_at, id")
         .fetch_all(pool)
         .await
         .unwrap()

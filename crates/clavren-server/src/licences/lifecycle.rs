@@ -1,11 +1,11 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:15.495003
-//+ Revised: 	2026/11/14 11:38:24.118744
+//+ Revised: 	2026/11/23 10:48:17.002958
 // -----------------------------------------------------------------------------
 
 //! Changing licences after issuing: editing every field but the product (customer, expiry, notes,
-//! price, and a revoked licence's reason), revoking, resetting (freeing a licence for another computer),
+//! price, and a revoked licence's reason), revoking (also a refunded purchase's keys), resetting (freeing a licence for another computer),
 //! and deleting. Each takes a batch of up to 1,000 licences, locks them, and
 //! either changes all of them or none, naming the licences that blocked it.
 
@@ -19,12 +19,10 @@ use uuid::Uuid;
 
 use super::{MAX_BATCH, MAX_REASON, State, repository, writes};
 use crate::activations::{self, RevocationReason};
-use crate::audit::{self, Actor};
+use crate::audit::{self, Actor, AuditAction};
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::fields;
-
-pub(super) const ENTITY: &str = "licence";
 
 /// Revokes for good: the keys are deleted, and the computers using them lock at their next check.
 pub async fn revoke(state: &AppState, actor: &Actor, ids: &[Uuid], reason: Option<&str>) -> Result<(), ApiError> {
@@ -35,14 +33,47 @@ pub async fn revoke(state: &AppState, actor: &Actor, ids: &[Uuid], reason: Optio
     if !revoked.is_empty() {
         return Err(ApiError::conflict("licence_revoked", "some licences are already revoked").with_ids(revoked));
     }
-    writes::revoke(&mut transaction, ids, reason.as_deref(), actor.at).await?;
-    let deactivated =
-        activations::repository::revoke_active(&mut *transaction, ids, RevocationReason::LicenceRevoked, actor.at)
-            .await?;
-    audit::record_for_each(&mut *transaction, actor, "licence.revoked", ENTITY, ids, json!({})).await?;
+    let computers = revoke_locked(&mut transaction, actor, ids, reason.as_deref(), json!({})).await?;
     transaction.commit().await?;
-    tracing::info!(count = ids.len(), computers = deactivated.len(), "licences revoked");
+    tracing::info!(count = ids.len(), computers, "licences revoked");
     Ok(())
+}
+
+/// Revokes every licence a purchase paid for that isn't revoked yet, with `reason`, inside the
+/// caller's transaction (which holds the purchase's lock). Returns how many it revoked.
+pub async fn revoke_of_purchase(
+    connection: &mut PgConnection,
+    actor: &Actor,
+    purchase: Uuid,
+    reason: &str,
+) -> Result<usize, ApiError> {
+    let ids = repository::ids_of_purchase(&mut *connection, purchase).await?;
+    let open: Vec<Uuid> = repository::lock(&mut *connection, &ids)
+        .await?
+        .into_iter()
+        .filter_map(|(id, revoked)| (!revoked).then_some(id))
+        .collect();
+    if !open.is_empty() {
+        revoke_locked(connection, actor, &open, Some(reason), json!({ "purchase": purchase })).await?;
+    }
+    Ok(open.len())
+}
+
+/// Revokes licences already locked (and not revoked) in this transaction, auditing each with
+/// `metadata`; returns how many computers it locked out.
+async fn revoke_locked(
+    connection: &mut PgConnection,
+    actor: &Actor,
+    ids: &[Uuid],
+    reason: Option<&str>,
+    metadata: serde_json::Value,
+) -> Result<usize, ApiError> {
+    writes::revoke(&mut *connection, ids, reason, actor.at).await?;
+    let deactivated =
+        activations::repository::revoke_active(&mut *connection, ids, RevocationReason::LicenceRevoked, actor.at)
+            .await?;
+    audit::record_for_each(connection, actor, AuditAction::LicenceRevoked, ids, metadata).await?;
+    Ok(deactivated.len())
 }
 
 /// What a delete removed (or, as a dry run, would remove): how many licences, and how many of
@@ -86,7 +117,7 @@ pub async fn delete_locked(
         let of_state: Vec<Uuid> = states.iter().filter(|(_, state)| state == was.as_str()).map(|(id, _)| *id).collect();
         if !of_state.is_empty() {
             let metadata = json!({ "was": was.as_str() });
-            audit::record_for_each(&mut *connection, actor, "licence.deleted", ENTITY, &of_state, metadata).await?;
+            audit::record_for_each(&mut *connection, actor, AuditAction::LicenceDeleted, &of_state, metadata).await?;
         }
     }
     Ok(deleted)
@@ -111,7 +142,7 @@ async fn reset_unless_moved(state: &AppState, actor: &Actor, id: Uuid, expected:
         return Err(ApiError::conflict("licence_revoked", "a revoked licence can't be reset"));
     }
     let metadata = end_computers(&mut transaction, id, expected, actor.at).await?;
-    audit::record_for_each(&mut *transaction, actor, "licence.reset", ENTITY, &[id], metadata).await?;
+    audit::record_for_each(&mut *transaction, actor, AuditAction::LicenceReset, &[id], metadata).await?;
     transaction.commit().await?;
     tracing::info!(licence = %id, "licence reset");
     Ok(())

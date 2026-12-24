@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:17.229725
-//+ Revised: 	2026/11/14 18:09:54.573683
+//+ Revised: 	2026/11/23 10:48:17.804004
 // -----------------------------------------------------------------------------
 
 //! `/api/admin/products` against a real database: creating, listing, editing and deleting
@@ -28,7 +28,7 @@ async fn create(admin: &Admin, code: &str, name: &str) -> Value {
 
 async fn audit(admin: &Admin) -> Vec<(String, Option<Uuid>, Value)> {
     sqlx::query_as(
-        "SELECT action, entity_id, metadata FROM audit_logs WHERE entity_type = 'product' ORDER BY created_at, id",
+        "SELECT action, entity_id, metadata FROM audit_logs WHERE action LIKE 'product.%' ORDER BY created_at, id",
     )
     .fetch_all(admin.pool())
     .await
@@ -73,6 +73,7 @@ async fn a_created_product_comes_back_with_its_defaults(pool: PgPool) {
             "name",
             "offline_days",
             "price",
+            "sells_online",
             "test_licence",
             "updated_at"
         ]

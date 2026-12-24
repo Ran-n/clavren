@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 12:05:25.320607
-//+ Revised: 	2026/11/14 12:05:25.320607
+//+ Revised: 	2026/11/23 10:48:17.571454
 // -----------------------------------------------------------------------------
 
 //! A product's key page.
@@ -28,6 +28,7 @@ async fn the_key_page_says_how_to_get_a_key_for_an_active_product(pool: PgPool) 
     assert_eq!((&open.body["code"], &open.body["name"]), (&json!(PRODUCT), &json!("Avalio Lite")));
     assert_eq!((&open.body["description"], &open.body["key_instructions"]), (&json!("Marks"), &json!(text)));
     assert_eq!(open.body["accepts_applications"], true);
+    assert_eq!((&open.body["price"], &open.body["sells_online"]), (&Value::Null, &json!(false)), "no price, no buying");
     assert!(open.body["server_time"].is_string());
 
     admin.call(Method::PATCH, &path, Some(json!({ "accepts_applications": false }))).await;

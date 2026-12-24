@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:13.342000
-//+ Revised: 	2026/11/14 11:36:30.837189
+//+ Revised: 	2026/11/23 01:27:36.419367
 // -----------------------------------------------------------------------------
 
 //! Customers: who received a key. Only administrators see them. Deleting one erases their name,
@@ -9,6 +9,7 @@
 //! customers by ID only, so nothing personal is left behind. A licence's customer is picked, or
 //! typed in place as a new one, the same way when issuing and when editing ([`choose`]).
 
+mod buyer;
 pub mod repository;
 mod routes;
 
@@ -17,15 +18,15 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
-use crate::audit::{self, Actor, AuditEntry};
+use crate::audit::{self, Actor, AuditAction, AuditEntry};
 use crate::database::violates_unique;
 use crate::http::error::ApiError;
 use crate::http::fields;
 use crate::http::patch::Patch;
+pub use buyer::{Buyer, for_buyer};
 pub use routes::routes;
 
-pub(crate) const ENTITY: &str = "customer";
-const MAX_NAME: usize = 200;
+pub(crate) const MAX_NAME: usize = 200;
 const MAX_NOTES: usize = 2000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromRow)]
@@ -87,7 +88,7 @@ pub async fn choose(
 /// Saves a new customer and audits it.
 pub(crate) async fn create(connection: &mut PgConnection, actor: &Actor, customer: &Customer) -> Result<(), ApiError> {
     repository::insert(&mut *connection, customer).await.map_err(email_taken)?;
-    audit::record(connection, AuditEntry::by(actor, "customer.created", ENTITY, customer.id)).await?;
+    audit::record(connection, AuditEntry::by(actor, AuditAction::CustomerCreated, customer.id)).await?;
     Ok(())
 }
 

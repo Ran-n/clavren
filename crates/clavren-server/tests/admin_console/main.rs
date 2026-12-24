@@ -1,17 +1,18 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:16.689302
-//+ Revised: 	2026/11/14 12:05:24.287323
+//+ Revised: 	2026/11/23 01:27:35.804569
 // -----------------------------------------------------------------------------
 
 //! The admin endpoints behind the dashboard's other pages: activations, the overview, the audit
-//! log, backups and preferences.
+//! log, backups, preferences and the Issue panel's draft.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a test that fails should panic
 
 mod audit_and_preferences;
 #[path = "../common/mod.rs"]
 mod common;
+mod issue_drafts;
 mod overview;
 
 use std::time::Duration;
@@ -95,11 +96,8 @@ async fn ending_an_activation_never_ends_the_computer_that_took_its_place(pool: 
     let second = Device::new(2).activate(licensing.app(), PRODUCT, &key).await.body["activation"].clone();
 
     let state = &licensing.admin.fixture.state;
-    let actor = clavren::audit::Actor {
-        admin_id: licensing.admin.fixture.admin.id,
-        ip: common::api::client().ip(),
-        at: licensing.now(),
-    };
+    let actor =
+        clavren::audit::Actor::admin(licensing.admin.fixture.admin.id, common::api::client().ip(), licensing.now());
     let licence_id: uuid::Uuid = licence.parse().unwrap();
     let first_id: uuid::Uuid = first.as_str().unwrap().parse().unwrap();
     let refused = clavren::licences::end_activation(state, &actor, licence_id, first_id).await.unwrap_err();

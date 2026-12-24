@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:36.097530
-//+ Revised: 	2026/11/14 11:36:30.641420
+//+ Revised: 	2026/11/23 01:27:37.464622
 // -----------------------------------------------------------------------------
 
 //! Every error the API returns: `{ "error": "<code>", "message": "<English, for logs>" }` with the
@@ -68,7 +68,8 @@ impl ApiError {
         let status = match code {
             ErrorCode::InvalidKey => StatusCode::NOT_FOUND,
             ErrorCode::AlreadyActivated | ErrorCode::ApplicationPending => StatusCode::CONFLICT,
-            ErrorCode::ApplicationUnknown => StatusCode::NOT_FOUND,
+            ErrorCode::ApplicationUnknown | ErrorCode::PurchaseUnknown => StatusCode::NOT_FOUND,
+            ErrorCode::PaymentsUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             ErrorCode::HumanCheckFailed => StatusCode::FORBIDDEN,
             ErrorCode::ChallengeInvalid => StatusCode::UNAUTHORIZED,
             ErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
@@ -86,6 +87,11 @@ impl ApiError {
     /// the same for an unknown code as for an inactive product.
     pub fn product_not_found() -> Self {
         Self::new(StatusCode::NOT_FOUND, ErrorCode::ProductUnavailable.as_str(), "this product isn't available")
+    }
+
+    /// No purchase has this secret or ID: 404 with `purchase_unknown`.
+    pub fn purchase_unknown() -> Self {
+        Self::refused(ErrorCode::PurchaseUnknown, "no purchase has this secret")
     }
 
     /// Adds the server's time, as every public API answer has.

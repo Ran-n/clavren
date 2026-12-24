@@ -2,57 +2,10 @@
 // the Update button with its confirmation. The specs stand in for the update scripts by writing
 // the files they would write in the server's data folder; every test removes them again.
 
-import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
-import { expect, test, type AdminApi } from "./fixtures";
-import { SERVERS } from "./servers";
-
-const DATA = SERVERS.flows.dataDir;
-const UPDATES = join(DATA, "updates");
-const STATUS = join(DATA, "clavren-update", "status.json");
-const INSTALLER = join(DATA, "clavren-update.sh");
-
-type Updates = { running_version: string };
-
-function newer(running: string): string {
-  const [major, minor] = running.split(".").map(Number);
-  return `${major}.${(minor ?? 0) + 1}.0`;
-}
-
-function writeLatest(version: string, changes: Record<string, unknown> = {}): void {
-  mkdirSync(UPDATES, { recursive: true });
-  const latest = {
-    checked_at: "2030-01-15T14:02:00Z",
-    version,
-    release_url: `https://github.com/Ran-n/clavren/releases/tag/v${version}`,
-    published_at: "2030-01-15T10:00:00Z",
-    installable: true,
-    bundle_url: null,
-    checksum_url: null,
-    backup_drive_mounted: true,
-    error: null,
-    ...changes,
-  };
-  writeFileSync(join(UPDATES, "latest.json"), JSON.stringify(latest));
-}
-
-function writeStatus(status: Record<string, unknown>): void {
-  mkdirSync(join(DATA, "clavren-update"), { recursive: true });
-  writeFileSync(STATUS, JSON.stringify(status));
-}
-
-function clean(): void {
-  for (const name of ["latest.json", "check-request", "request.json"]) rmSync(join(UPDATES, name), { force: true });
-  rmSync(STATUS, { force: true });
-  rmSync(INSTALLER, { force: true });
-}
-
-async function running(api: AdminApi): Promise<string> {
-  return (await api.get<Updates>("/updates")).running_version;
-}
-
-const notice = (page: Page) => page.getByRole("main").locator(".notice").first();
+import { expect, test } from "./fixtures";
+import { INSTALLER, UPDATES, clean, newer, notice, running, writeLatest, writeStatus } from "./updates-helpers";
 
 test.describe.configure({ mode: "serial" });
 test.beforeEach(clean);
@@ -69,7 +22,9 @@ test("a newer release shows on every page and on the Overview", async ({ admin, 
   const version = newer(await running(api));
   writeLatest(version);
   for (const path of ["/licences", "/audit", "/"]) {
-    await admin.goto(path);
+    // "/" by address would restore the last page (saved as the previous one closed): use the link
+    if (path === "/") await admin.getByRole("link", { name: "Overview" }).click();
+    else await admin.goto(path);
     await expect(notice(admin)).toContainText(`Clavren ${version} is available (this server runs ${await running(api)}).`);
     const link = notice(admin).getByRole("link", { name: "What's new" });
     await expect(link).toHaveAttribute("href", `https://github.com/Ran-n/clavren/releases/tag/v${version}`);
@@ -154,13 +109,6 @@ test("with a backup drive, Confirm needs no box", async ({ admin, api }) => {
   await expect(strip.getByRole("button", { name: "Confirm" })).toBeEnabled();
   await strip.getByRole("button", { name: "Cancel" }).click();
   await expect(strip).toHaveCount(0);
-});
-
-test("a release not uploaded yet can't be installed", async ({ admin, api }) => {
-  writeFileSync(INSTALLER, "#!/bin/sh\n");
-  writeLatest(newer(await running(api)), { installable: false });
-  await admin.goto("/");
-  await expect(admin.getByRole("button", { name: /^Update to/ })).toBeDisabled();
 });
 
 test("once the server runs the new version the page reloads once and says so", async ({ admin, api }) => {

@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:16.753452
-//+ Revised: 	2026/11/09 10:00:42.469994
+//+ Revised: 	2026/11/22 00:10:45.028812
 // -----------------------------------------------------------------------------
 
 //! Backups: a `pg_dump` archive, as `deploy/clavren-backup.sh` makes it, restores into an empty
@@ -12,7 +12,7 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
@@ -21,39 +21,11 @@ use common::admin::PASSWORD;
 use common::api::{Call, client, sign_in};
 use common::device::Device;
 use common::licensing::{Licensing, PRODUCT};
+use common::postgres::{database_url, pg_tool, run};
 use common::{test_app, test_state};
 use serde_json::json;
 // The database names are made here or by sqlx::test, never from input.
 use sqlx::{AssertSqlSafe, Connection, PgConnection, PgPool};
-
-/// A PostgreSQL client program: from `PATH`, or the newest Windows install.
-fn pg_tool(name: &str) -> PathBuf {
-    let on_path = Command::new(name).arg("--version").output().is_ok_and(|output| output.status.success());
-    if on_path {
-        return PathBuf::from(name);
-    }
-    let mut installed: Vec<PathBuf> = std::fs::read_dir(r"C:\Program Files\PostgreSQL")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|version| version.path().join("bin").join(format!("{name}.exe")))
-        .filter(|path| path.exists())
-        .collect();
-    installed.sort();
-    installed.pop().unwrap_or_else(|| panic!("{name} not found: put PostgreSQL's bin folder on PATH"))
-}
-
-fn run(program: &Path, args: &[&str]) {
-    let output = Command::new(program).args(args).output().unwrap();
-    assert!(output.status.success(), "{} failed: {}", program.display(), String::from_utf8_lossy(&output.stderr));
-}
-
-/// The URL of database `name` in the test cluster.
-fn database_url(name: &str) -> String {
-    let server = std::env::var("DATABASE_URL").unwrap();
-    let (server, _) = server.rsplit_once('/').unwrap();
-    format!("{server}/{name}")
-}
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
 async fn a_backup_restores_into_an_empty_database(pool: PgPool) {
@@ -119,6 +91,7 @@ fn the_deploy_scripts_parse() {
         "clavren-new-admin.sh",
         "clavren-update-check.sh",
         "clavren-update.sh",
+        "clavren-release-verify.sh",
     ] {
         // On stdin: bash on Windows would read a backslashed path as escapes.
         let source = std::fs::File::open(deploy.join(script)).unwrap();

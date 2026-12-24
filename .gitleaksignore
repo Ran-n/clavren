@@ -1,0 +1,18 @@
+# False positives of the leak scan (gitleaks), each with what it is.
+#
+# The sample licence key BRN-7KPX-4M9D-QW2R-8NFC: made up to show the key format in the docs, the
+# protocol crate's module comment and the dashboard's screenshot fixtures. It was never issued.
+# In the history (commit:file:rule:line):
+cfa43dd101fce4d6413d04c8dd0b15742ec0b367:crates/clavren-protocol/src/licence_key.rs:generic-api-key:7
+cfa43dd101fce4d6413d04c8dd0b15742ec0b367:docs/api.md:generic-api-key:408
+25dcc874160a229907435115cdefd7b7cc5556eb:docs/api.md:generic-api-key:175
+25dcc874160a229907435115cdefd7b7cc5556eb:web/admin/e2e/rendered.spec.ts:generic-api-key:277
+# In the current files (file:rule:line), for `gitleaks dir` and the pre-commit scan:
+crates/clavren-protocol/src/licence_key.rs:generic-api-key:7
+web/admin/e2e/rendered.spec.ts:generic-api-key:87
+docs/api.md:generic-api-key:178
+docs/api.md:generic-api-key:539
+web/admin/e2e/rendered-languages.spec.ts:generic-api-key:27
+crates/clavren-server/tests/golden/main.rs:generic-api-key:73
+# Another made-up key, for the golden licences CSV:
+crates/clavren-server/tests/golden/main.rs:generic-api-key:83

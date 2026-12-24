@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:16.059583
-//+ Revised: 	2026/11/12 23:57:45.423313
+//+ Revised: 	2026/11/23 01:27:35.960895
 // -----------------------------------------------------------------------------
 
 //! Database access for products.
@@ -19,7 +19,7 @@ macro_rules! select_products {
     ($rest:literal) => {
         concat!(
             "SELECT id, code, name, description, message_template, is_active, accepts_applications, key_instructions,
-                    offline_days, price_amount, price_currency, created_at, updated_at
+                    offline_days, price_amount, price_currency, sells_online, created_at, updated_at
              FROM products ",
             $rest
         )
@@ -30,8 +30,8 @@ pub async fn insert(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     sqlx::query(
         "INSERT INTO products
              (id, code, name, description, message_template, is_active, accepts_applications, key_instructions,
-              offline_days, price_amount, price_currency, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+              offline_days, price_amount, price_currency, sells_online, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
     )
     .bind(product.id)
     .bind(&product.code)
@@ -44,6 +44,7 @@ pub async fn insert(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     .bind(product.offline_days)
     .bind(product.price.price_amount)
     .bind(&product.price.price_currency)
+    .bind(product.sells_online)
     .bind(product.created_at)
     .bind(product.updated_at)
     .execute(executor)
@@ -64,7 +65,7 @@ pub async fn update(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     sqlx::query(
         "UPDATE products SET code = $2, name = $3, description = $4, message_template = $5, is_active = $6,
          accepts_applications = $7, key_instructions = $8, offline_days = $9, price_amount = $10,
-         price_currency = $11, updated_at = $12 WHERE id = $1",
+         price_currency = $11, sells_online = $12, updated_at = $13 WHERE id = $1",
     )
     .bind(product.id)
     .bind(&product.code)
@@ -77,6 +78,7 @@ pub async fn update(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     .bind(product.offline_days)
     .bind(product.price.price_amount)
     .bind(&product.price.price_currency)
+    .bind(product.sells_online)
     .bind(product.updated_at)
     .execute(executor)
     .await?;

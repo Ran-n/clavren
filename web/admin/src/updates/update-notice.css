@@ -1,0 +1,21 @@
+/* The update notice: its text, then its links and button on the same line when they fit. */
+.update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+}
+.update-notice__text {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+.update-notice__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+}
+.update-notice .confirm-strip {
+  flex-basis: 100%;
+  margin: 0.25rem 0 0;
+}

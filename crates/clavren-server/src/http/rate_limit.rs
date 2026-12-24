@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:36.214266
-//+ Revised: 	2026/11/14 11:36:30.061197
+//+ Revised: 	2026/11/23 10:48:16.932818
 // -----------------------------------------------------------------------------
 
 //! Counting failures per key (a client address, a username) over a sliding window, in memory.
@@ -110,14 +110,17 @@ impl FailureLimiter {
 }
 
 /// The public API's limits, per hour: activations per client address, challenges and checks per
-/// client address, checks per activation, licence applications sent per client address, and
-/// questions about how an application went per client address.
+/// client address, checks per activation, licence applications sent per client address,
+/// questions about how an application went per client address, purchases started per client
+/// address, and questions about how a purchase went per client address.
 pub struct PublicLimits {
     pub activations: FailureLimiter,
     pub checks_per_ip: FailureLimiter,
     pub checks_per_activation: FailureLimiter,
     pub applications: FailureLimiter,
     pub application_status: FailureLimiter,
+    pub purchases: FailureLimiter,
+    pub purchase_status: FailureLimiter,
 }
 
 impl Default for PublicLimits {
@@ -129,6 +132,9 @@ impl Default for PublicLimits {
             checks_per_activation: FailureLimiter::new(30, hour),
             applications: FailureLimiter::new(5, hour),
             application_status: FailureLimiter::new(120, hour),
+            // higher than applications: a buyer giving up on a checkout and starting again is normal
+            purchases: FailureLimiter::new(10, hour),
+            purchase_status: FailureLimiter::new(120, hour),
         }
     }
 }
@@ -140,6 +146,8 @@ impl PublicLimits {
         self.checks_per_activation.prune(now);
         self.applications.prune(now);
         self.application_status.prune(now);
+        self.purchases.prune(now);
+        self.purchase_status.prune(now);
     }
 }
 

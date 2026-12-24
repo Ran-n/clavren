@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 11:42:04.302841
-//+ Revised: 	2026/11/14 11:42:04.302841
+//+ Revised: 	2026/11/23 10:48:16.233552
 // -----------------------------------------------------------------------------
 
 //! The messages of licence applications: the form, a product's key page, sending one and asking
@@ -10,6 +10,8 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+use super::PurchasePrice;
 
 /// `GET /api/v1/applications/form`: what the application form offers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +41,11 @@ pub struct KeyPageResponse {
     pub key_instructions: Option<String>,
     /// Whether the page also shows the application form.
     pub accepts_applications: bool,
+    /// The price of one key; `None` without one.
+    pub price: Option<PurchasePrice>,
+    /// Whether the page offers to buy a key: the product sells online and a payment provider takes
+    /// cards.
+    pub sells_online: bool,
     pub server_time: DateTime<Utc>,
 }
 

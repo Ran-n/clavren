@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:15.963172
-//+ Revised: 	2026/11/14 11:42:03.988263
+//+ Revised: 	2026/11/23 01:27:36.047934
 // -----------------------------------------------------------------------------
 
 //! Products: the applications that use Clavren. A product's `code` is the audience of every token
@@ -14,6 +14,7 @@
 
 mod automatic_code;
 mod checks;
+mod create;
 mod input;
 pub mod message_template;
 pub mod repository;
@@ -25,7 +26,7 @@ use serde_json::json;
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
-use crate::audit::{self, Actor, AuditEntry};
+use crate::audit::{self, Actor, AuditAction, AuditEntry};
 use crate::http::error::ApiError;
 use crate::licences::{self, Deleted};
 use crate::money::PriceColumns;
@@ -59,6 +60,9 @@ pub struct Product {
     /// Its price per key, which issuing fills in for each new licence; `null`: none.
     #[sqlx(flatten)]
     pub price: PriceColumns,
+    /// Whether buyers can buy its keys online, through a payment provider. Only with a price
+    /// above 0.
+    pub sells_online: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -83,7 +87,7 @@ pub async fn delete_with_licences(
     let metadata = json!({ "licences": deleted.deleted, "in_use": deleted.in_use });
     audit::record(
         &mut *connection,
-        AuditEntry::by(actor, "product.deleted", "product", product.id).with_metadata(metadata),
+        AuditEntry::by(actor, AuditAction::ProductDeleted, product.id).with_metadata(metadata),
     )
     .await?;
     Ok(deleted)

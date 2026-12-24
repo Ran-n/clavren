@@ -1,7 +1,7 @@
 // Every computer a licence was activated on, newest first, with why each one stopped.
 
 import { useEffect, useState } from "react";
-import { getAll } from "../shared/api";
+import { getAll } from "../shared/getAll";
 import { ErrorNotice, Loading } from "../shared/components/Notice";
 import { formatDateTime } from "../shared/format";
 import type { Activation } from "../shared/types";

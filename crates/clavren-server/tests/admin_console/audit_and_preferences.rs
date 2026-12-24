@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 12:05:24.193082
-//+ Revised: 	2026/11/14 12:05:24.193082
+//+ Revised: 	2026/11/23 10:48:17.499073
 // -----------------------------------------------------------------------------
 
 //! The audit log and the saved preferences.
@@ -19,6 +19,15 @@ async fn the_audit_log_filters_and_names_admins(pool: PgPool) {
         all["data"].as_array().unwrap().iter().map(|entry| entry["action"].as_str().unwrap()).collect();
     assert_eq!(&actions[..3], ["licence.revoked", "licence.issued", "product.created"], "newest first");
     assert_eq!(all["data"][0]["ip_address"], "198.51.100.10");
+    let types: Vec<&str> =
+        all["data"].as_array().unwrap().iter().take(3).map(|entry| entry["entity_type"].as_str().unwrap()).collect();
+    assert_eq!(types, ["licence", "licence", "product"], "worked out from the action");
+    let products = licensing.admin.get("/api/admin/audit?entity_type=product").await.body;
+    let product_actions: Vec<&str> =
+        products["data"].as_array().unwrap().iter().map(|entry| entry["action"].as_str().unwrap()).collect();
+    assert_eq!(product_actions, ["product.created"], "a record type filters by its actions");
+    let nothing = licensing.admin.get("/api/admin/audit?entity_type=spaceship").await.body;
+    assert!(nothing["data"].as_array().unwrap().is_empty());
 
     let licence_entries = licensing.admin.get("/api/admin/audit?action=licence.").await.body;
     assert_eq!(licence_entries["data"].as_array().unwrap().len(), 2);
@@ -67,7 +76,7 @@ async fn preferences_are_saved_restored_and_checked(pool: PgPool) {
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
     assert_eq!(licensing.admin.get("/api/admin/preferences").await.body, chosen, "restored on the next visit");
 
-    for table in ["licences", "customers", "products", "activations", "applications", "audit", "backups"] {
+    for table in ["licences", "customers", "products", "activations", "applications", "purchases", "audit", "backups"] {
         let remembered =
             json!({ "version": 1, "tables": { table: { "filters": { "state": "pending" }, "page_size": 100 } } });
         let saved = licensing.admin.call(Method::PUT, "/api/admin/preferences", Some(remembered)).await;
@@ -85,7 +94,7 @@ async fn preferences_are_saved_restored_and_checked(pool: PgPool) {
         json!({ "version": 1, "colour": "red" }),
         json!({ "version": 1, "tables": { "customers": { "issue": { "open": true } } } }),
         json!({ "version": 1, "tables": { "licences": { "issue": { "open": true, "quantity": 0 } } } }),
-        json!({ "version": 1, "tables": { "licences": { "issue": { "open": true, "notes": "School order" } } } }),
+        json!({ "version": 1, "tables": { "licences": { "issue": { "open": true, "notes": "key BRN-79YN-44XQ-W025-377Z" } } } }),
         json!({ "version": 1, "tables": { "licences": { "issue": { "open": true, "customer": "Ana López" } } } }),
         json!({ "version": 1, "tables": { "licences": { "issue": { "open": true, "expires_at": "someday" } } } }),
     ] {
@@ -93,4 +102,19 @@ async fn preferences_are_saved_restored_and_checked(pool: PgPool) {
         assert_eq!((reply.status, reply.error()), (StatusCode::BAD_REQUEST, "invalid_request"), "{bad}");
     }
     assert_eq!(licensing.admin.get("/api/admin/preferences").await.body, chosen, "nothing invalid was saved");
+}
+
+/// An entry of an action this version doesn't know (written by a newer one before a downgrade) is
+/// listed, as record type "unknown", and logged.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn an_unknown_action_is_shown_as_unknown_and_logged(pool: PgPool) {
+    let licensing = Licensing::new(pool).await;
+    sqlx::query("INSERT INTO audit_logs (action) VALUES ('licence.teleported')")
+        .execute(licensing.admin.pool())
+        .await
+        .unwrap();
+    let (logs, _guard) = common::capture_logs();
+    let all = licensing.admin.get("/api/admin/audit?action=licence.teleported").await.body;
+    assert_eq!(all["data"][0]["entity_type"], "unknown");
+    assert!(logs.text().contains("actions this version doesn't know"), "{}", logs.text());
 }

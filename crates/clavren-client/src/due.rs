@@ -1,20 +1,20 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 11:48:57.550384
-//+ Revised: 	2026/11/14 11:48:57.550384
+//+ Revised: 	2026/11/23 10:48:12.759962
 // -----------------------------------------------------------------------------
 
 //! When the next online check is due.
 
 use crate::client::Client;
-use crate::state::Application;
+use crate::state::{Application, Purchase, State};
 use chrono::{DateTime, TimeDelta, Utc};
 use std::time::Duration;
 
 impl Client {
     /// Whether an online check is due: the last successful one is older than the interval, or
-    /// there is nothing valid to run on, or a waiting licence application is due to be asked
-    /// about. A revoked licence is never checked again.
+    /// there is nothing valid to run on, or a waiting licence application or purchase is due to be
+    /// asked about. A revoked licence is never checked again.
     pub fn needs_check(&self) -> bool {
         self.time_until_due().is_zero()
     }
@@ -29,17 +29,42 @@ impl Client {
                     until(*last, self.config.application_check_interval, now)
                 }
                 Some(Application::Pending { last_check: None, .. }) => Duration::ZERO,
-                _ => Duration::MAX,
+                _ => self.waiting_purchase_due(&state, now),
             };
         }
-        let licensed = self.offline_outcome(&state, now).is_licensed();
+        self.licence_due(&state, now).min(self.waiting_purchase_due(&state, now))
+    }
+
+    fn licence_due(&self, state: &State, now: DateTime<Utc>) -> Duration {
+        let licensed = self.offline_outcome(state, now).is_licensed();
         match state.last_check {
             // a refusal is an answer too: ask again at the usual pace (an expiry may be extended)
             Some(last) if licensed || state.refusal.is_some() => until(last, self.config.check_interval, now),
             _ => Duration::ZERO,
         }
     }
+
+    fn waiting_purchase_due(&self, state: &State, now: DateTime<Utc>) -> Duration {
+        let activated = state.activation.is_some();
+        state.purchase.as_ref().map_or(Duration::MAX, |purchase| self.purchase_due(purchase, activated, now))
+    }
+
+    /// A purchase is asked about at once, then every [`PURCHASE_CHECK_INTERVAL`] for the first
+    /// [`PURCHASE_FAST_CHECKS`] (the buyer is likely paying right now), then at the application
+    /// interval; always at that interval on an `activated` computer, where each question comes with
+    /// a licence check, which the server limits per hour.
+    pub(crate) fn purchase_due(&self, purchase: &Purchase, activated: bool, now: DateTime<Utc>) -> Duration {
+        let Some(last) = purchase.last_check else { return Duration::ZERO };
+        let fast = !activated && now.signed_duration_since(purchase.started_at) < PURCHASE_FAST_CHECKS;
+        let interval = if fast { PURCHASE_CHECK_INTERVAL } else { self.config.application_check_interval };
+        until(last, interval, now)
+    }
 }
+
+/// How often a purchase is asked about while the buyer is likely paying.
+pub const PURCHASE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
+/// How long after starting a purchase it is asked about every [`PURCHASE_CHECK_INTERVAL`].
+pub const PURCHASE_FAST_CHECKS: TimeDelta = TimeDelta::minutes(30);
 
 /// How long from `now` until `interval` has passed since `last` (zero when it has).
 fn until(last: DateTime<Utc>, interval: Duration, now: DateTime<Utc>) -> Duration {

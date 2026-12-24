@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/11/03 05:07:51.919967
-#+ Revised: 	2026/11/08 14:55:47.790924
+#+ Revised: 	2026/11/22 00:28:31.352957
 # ------------------------------------------------------------------------------
 
 # Restores a Clavren backup made by clavren-backup.sh onto this machine: checks the BLAKE3
@@ -52,4 +52,5 @@ install -d -o clavren -g clavren -m 0700 "$data_dir"
 install -o clavren -g clavren -m 0600 "$work/master.key" "$data_dir/master.key"
 systemctl start clavren
 
+# shellcheck disable=SC2016 # the backquotes are shown, not run
 printf 'clavren-restore: restored %s; check `systemctl status clavren` and the Overview\n' "$(basename "$archive")"

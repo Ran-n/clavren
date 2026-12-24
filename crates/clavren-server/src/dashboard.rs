@@ -1,11 +1,12 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:16.251546
-//+ Revised: 	2026/11/14 17:13:09.036972
+//+ Revised: 	2026/11/23 10:48:16.777615
 // -----------------------------------------------------------------------------
 
-//! The admin dashboard and the public licence application form, embedded in the binary by
-//! `build.rs`: their files by path, `apply.html` for `/apply` and the pages under it, and
+//! The admin dashboard and the public pages (the licence application form and the buy pages),
+//! embedded in the binary by `build.rs`: their files by path, `apply.html` for `/apply`, `/buy`
+//! and the pages under them, and
 //! `index.html` for every other page path so the dashboard's own routes survive a reload. Unknown
 //! paths under `/api` and `/health` stay JSON `not_found` errors.
 
@@ -31,30 +32,56 @@ const NOT_BUILT: &str = "<!doctype html><title>Clavren</title><p>The dashboard i
 /// The router's fallback: everything no API route matched.
 pub async fn serve(method: Method, uri: Uri) -> Response {
     let path = uri.path();
-    if path.starts_with("/api/") || path == "/api" || path.starts_with("/health") {
+    if is_api(path) {
         return ApiError::not_found().into_response();
     }
     if method != Method::GET && method != Method::HEAD {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
     let relative = path.trim_start_matches('/');
-    if relative == "apply" || relative.starts_with("apply/") {
-        return match find(APPLY) {
-            Some(form) => page(StatusCode::OK, form, APPLY_CONTENT_SECURITY_POLICY),
-            None => page(StatusCode::SERVICE_UNAVAILABLE, NOT_BUILT.as_bytes(), CONTENT_SECURITY_POLICY),
-        };
+    if is_public_page(relative) {
+        return apply_form();
     }
     match find(relative) {
         Some(bytes) => file(relative, bytes),
-        // A missing file is a 404; any other path is a page of the dashboard.
-        None if relative.rsplit('/').next().is_some_and(|name| name.contains('.')) => {
-            StatusCode::NOT_FOUND.into_response()
-        }
-        None => match find(INDEX) {
-            Some(index) => file(INDEX, index),
-            None => page(StatusCode::SERVICE_UNAVAILABLE, NOT_BUILT.as_bytes(), CONTENT_SECURITY_POLICY),
-        },
+        None => missing(relative),
     }
+}
+
+/// The public pages, all in `apply.html`: the key page and application form under `apply`, the buy
+/// page and the purchase status page under `buy`.
+fn is_public_page(relative: &str) -> bool {
+    ["apply", "buy"]
+        .iter()
+        .any(|page| relative == *page || relative.strip_prefix(page).is_some_and(|rest| rest.starts_with('/')))
+}
+
+/// The paths the API owns: nothing in the dashboard answers them.
+fn is_api(path: &str) -> bool {
+    path.starts_with("/api/") || path == "/api" || path.starts_with("/health")
+}
+
+fn apply_form() -> Response {
+    match find(APPLY) {
+        Some(form) => page(StatusCode::OK, form, APPLY_CONTENT_SECURITY_POLICY),
+        None => not_built(),
+    }
+}
+
+/// A path with no file: a 404 when it names a file (its last part has a dot), otherwise the
+/// dashboard's own page, which routes it.
+fn missing(relative: &str) -> Response {
+    if relative.rsplit('/').next().is_some_and(|name| name.contains('.')) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    match find(INDEX) {
+        Some(index) => file(INDEX, index),
+        None => not_built(),
+    }
+}
+
+fn not_built() -> Response {
+    page(StatusCode::SERVICE_UNAVAILABLE, NOT_BUILT.as_bytes(), CONTENT_SECURITY_POLICY)
 }
 
 fn find(path: &str) -> Option<&'static [u8]> {

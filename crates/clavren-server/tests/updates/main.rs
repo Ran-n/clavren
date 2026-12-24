@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/09 09:57:45.846323
-//+ Revised: 	2026/11/14 12:05:28.491086
+//+ Revised: 	2026/11/22 00:10:47.131569
 // -----------------------------------------------------------------------------
 
 //! `/api/admin/updates`: what the update scripts left in the data folder, as the dashboard sees
@@ -101,7 +101,7 @@ impl Updates {
 
     async fn audited(&self) -> Vec<Value> {
         sqlx::query_scalar(
-            "SELECT jsonb_build_object('entity_type', entity_type, 'entity_id', entity_id, 'metadata', metadata)
+            "SELECT jsonb_build_object('entity_id', entity_id, 'metadata', metadata)
              FROM audit_logs WHERE action = 'server.update_requested'",
         )
         .fetch_all(self.admin.pool())
@@ -130,7 +130,7 @@ async fn a_newer_release_is_available(pool: PgPool) {
     updates.latest(&newer(), json!({}));
     let body = updates.get().await;
     assert_eq!(body["checking"], "on");
-    assert_eq!(body["last_check"], json!({ "checked_at": "2027-01-15T14:02:00Z", "error": null }));
+    assert_eq!(body["last_check"], json!({ "checked_at": "2027-01-15T14:02:00Z", "error": null, "note": null }));
     assert_eq!(
         body["available"],
         json!({
@@ -138,6 +138,7 @@ async fn a_newer_release_is_available(pool: PgPool) {
             "release_url": format!("https://github.com/Ran-n/clavren/releases/tag/v{}", newer()),
             "published_at": "2027-01-15T10:00:00Z",
             "installable": true,
+            "not_installable": null,
         })
     );
     assert_eq!((&body["backup_drive_mounted"], &body["can_install"]), (&json!(true), &json!(true)));

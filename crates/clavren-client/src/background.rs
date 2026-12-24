@@ -1,18 +1,21 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:09.222740
-//+ Revised: 	2026/11/14 00:38:41.107280
+//+ Revised: 	2026/11/22 00:10:40.114041
 // -----------------------------------------------------------------------------
 
 //! Checking in the background: a thread that checks whenever a check is due, retries a failed one
 //! after 1, 5, 15, then every 60 minutes, and tells the application when the outcome changes. It
 //! never touches the UI thread; the application decides what to do with each outcome.
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
+
+mod checker;
+
+use checker::Checker;
 
 use crate::client::Client;
 use crate::outcome::{Outcome, Temporary};
@@ -34,45 +37,8 @@ impl Background {
     /// different kind of outcome from the last one reported (starting from [`Client::status`]).
     pub fn spawn(client: Arc<Client>, on_change: impl Fn(Outcome) + Send + 'static) -> std::io::Result<Self> {
         let (stop, stopped) = mpsc::channel();
-        let thread = std::thread::Builder::new().name("licence-checks".into()).spawn(move || {
-            let mut reported = client.status();
-            let mut retry = Retry::default();
-            loop {
-                let wait = if let Some(wait) = retry.pending(Instant::now()) {
-                    wait
-                } else if client.needs_check() {
-                    match client.check() {
-                        Ok(outcome) => {
-                            retry = Retry::default();
-                            // a renewal moves `offline_until`; only a different kind of outcome is news
-                            if std::mem::discriminant(&outcome) != std::mem::discriminant(&reported) {
-                                reported = outcome.clone();
-                                if catch_unwind(AssertUnwindSafe(|| on_change(outcome))).is_err() {
-                                    log::error!("the application's licence callback panicked; checks go on");
-                                }
-                            }
-                            // never again at once: a check that answered but left nothing to run
-                            // on would otherwise ask the server in a tight loop
-                            let due = client.time_until_due();
-                            if due.is_zero() { retry.wait_at_least(Instant::now(), BACKOFF[0]) } else { due }
-                        }
-                        Err(problem) => {
-                            log::warn!("licence check failed, retrying later: {problem}");
-                            retry.failed(Instant::now(), &problem)
-                        }
-                    }
-                } else {
-                    client.time_until_due()
-                };
-                save_time_seen(&client);
-                match stopped.recv_timeout(wait.min(LONGEST_SLEEP)) {
-                    Err(RecvTimeoutError::Timeout) => continue,
-                    Ok(()) | Err(RecvTimeoutError::Disconnected) => break,
-                }
-            }
-            save_time_seen(&client);
-            log::info!("licence checks stopped");
-        })?;
+        let checker = Checker::new(client, on_change);
+        let thread = std::thread::Builder::new().name("licence-checks".into()).spawn(move || checker.run(&stopped))?;
         Ok(Self { stop: Some(stop), thread: Some(thread) })
     }
 
@@ -93,7 +59,7 @@ impl Background {
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
-            log::error!("the licence check thread panicked");
+            tracing::error!("the licence check thread panicked");
         }
     }
 }
@@ -133,7 +99,7 @@ impl Retry {
 
 fn save_time_seen(client: &Client) {
     if let Err(error) = client.save_time_seen() {
-        log::error!("couldn't save the time seen: {error}");
+        tracing::error!(%error, "couldn't save the time seen");
     }
 }
 

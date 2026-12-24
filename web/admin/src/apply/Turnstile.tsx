@@ -2,6 +2,7 @@
 // script loads from Cloudflare only on this page, and only then.
 
 import { useEffect, useRef, useState } from "react";
+import { currentLocale, t } from "./i18n";
 
 type TurnstileApi = {
   render: (element: HTMLElement, options: Record<string, unknown>) => string;
@@ -55,6 +56,7 @@ export function Turnstile({ siteKey, onAnswer, round }: Props) {
         if (cancelled || !box.current) return;
         widget = turnstile.render(box.current, {
           sitekey: siteKey,
+          language: currentLocale(),
           callback: (answer: string) => onAnswer(answer),
           "expired-callback": () => onAnswer(null),
           "error-callback": () => onAnswer(null),
@@ -70,7 +72,7 @@ export function Turnstile({ siteKey, onAnswer, round }: Props) {
   if (failed) {
     return (
       <p className="notice notice--error" role="alert">
-        The check that you're a person couldn't load. Allow challenges.cloudflare.com, or try another browser, then reload the page.
+        {t("form.checkFailed")}
       </p>
     );
   }

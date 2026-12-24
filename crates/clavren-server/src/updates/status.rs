@@ -1,22 +1,28 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 11:38:23.579523
-//+ Revised: 	2026/11/14 11:39:41.047133
+//+ Revised: 	2026/11/22 00:10:44.611971
 // -----------------------------------------------------------------------------
 
 //! What the dashboard is told about updates: the running version, the last check, the newer
 //! release and how an update in progress is going, read from the files the scripts write.
 
-use super::files::{self, FileError, InstallRequest, LatestCheck, ReleaseUrl, UpdateStage, UpdateState, UpdateStatus};
+use super::current::current_update;
+#[cfg(test)]
+use super::current::{UNANSWERED_MESSAGE, UNANSWERED_REQUEST};
+#[cfg(test)]
+use super::files::UpdateStage;
+use super::files::{
+    self, FileError, InstallRequest, LatestCheck, NotInstallable, ReleaseUrl, UpdateState, UpdateStatus,
+};
+use super::sources;
 use super::version::Version;
 use crate::config::UpdateSettings;
 use crate::http::error::ApiError;
-use chrono::{DateTime, TimeDelta, Utc};
+#[cfg(test)]
+use chrono::TimeDelta;
+use chrono::{DateTime, Utc};
 use serde::Serialize;
-
-/// `clavren-update.service` gives up after 15 minutes; an update still "running" well after that
-/// died without saying so (power cut, killed), and must not block the button for ever.
-const STALE_UPDATE: TimeDelta = TimeDelta::minutes(20);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -30,6 +36,9 @@ pub enum Checking {
 pub struct LastCheck {
     pub checked_at: DateTime<Utc>,
     pub error: Option<String>,
+    /// A forge that failed while the other answered, in one sentence ("GitHub didn't answer (the
+    /// request timed out); checked GitLab."); `None` when both answered or the check failed.
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -37,8 +46,10 @@ pub struct Available {
     pub version: Version,
     pub release_url: Option<ReleaseUrl>,
     pub published_at: Option<DateTime<Utc>>,
-    /// Both bundle files are uploaded; until then the release can't be installed.
+    /// Its files are uploaded and its signature verifies; until then it can't be installed.
     pub installable: bool,
+    /// Why it can't be installed, when it can't.
+    pub not_installable: Option<NotInstallable>,
 }
 
 #[derive(Debug, Serialize)]
@@ -91,37 +102,6 @@ pub(super) async fn find(settings: &UpdateSettings) -> Result<Found, ApiError> {
     Ok(Found { latest: latest.map_err(unreadable)?, status: status.map_err(unreadable)?, requested, installer_present })
 }
 
-/// The update as the dashboard should see it: a request not yet picked up counts as starting (or
-/// as failed once it has waited too long), and a run that died without a word as failed.
-pub(super) fn current_update(found: &Found, running: Version, now: DateTime<Utc>) -> Option<UpdateStatus> {
-    if let Some(Requested { request, waiting }) = &found.requested {
-        let picked_up = found
-            .status
-            .as_ref()
-            .is_some_and(|status| status.state == UpdateState::Running && status.version == Some(request.version));
-        if !picked_up {
-            let unanswered = *waiting > UNANSWERED_REQUEST;
-            return Some(UpdateStatus {
-                version: Some(request.version),
-                state: if unanswered { UpdateState::Failed } else { UpdateState::Running },
-                stage: Some(UpdateStage::Starting),
-                message: unanswered.then(|| UNANSWERED_MESSAGE.to_string()),
-                started_at: now,
-                finished_at: unanswered.then_some(now),
-            });
-        }
-    }
-    let mut status = found.status.clone()?;
-    if status.state == UpdateState::Running && now - status.started_at > STALE_UPDATE {
-        status.state = UpdateState::Failed;
-        status.message =
-            Some("The update stopped without finishing; see journalctl -u clavren-update on the server.".into());
-    }
-    // A finished update is news only until the server runs a newer version; a running one always.
-    let relevant = status.state == UpdateState::Running || status.version.is_none_or(|version| version > running);
-    relevant.then_some(status)
-}
-
 pub(super) fn view(found: &Found, settings: &UpdateSettings, now: DateTime<Utc>) -> Updates {
     let running = Version::running();
     let checking = match (&found.latest, settings.checking) {
@@ -130,22 +110,14 @@ pub(super) fn view(found: &Found, settings: &UpdateSettings, now: DateTime<Utc>)
         (Some(_), true) => Checking::On,
     };
     let latest = found.latest.as_ref().filter(|_| settings.checking);
-    let available = latest.and_then(|latest| {
-        let version = latest.version.filter(|version| *version > running)?;
-        Some(Available {
-            version,
-            release_url: latest.release_url.clone(),
-            published_at: latest.published_at,
-            installable: latest.installable,
-        })
-    });
+    let available = available_release(latest, running);
     let update = current_update(found, running, now);
     let busy = update.as_ref().is_some_and(|update| update.state == UpdateState::Running);
     let can_install = found.installer_present && available.as_ref().is_some_and(|release| release.installable) && !busy;
     Updates {
         running_version: running,
         checking,
-        last_check: latest.map(|latest| LastCheck { checked_at: latest.checked_at, error: latest.error.clone() }),
+        last_check: latest.map(last_check),
         available,
         backup_drive_mounted: latest.is_some_and(|latest| latest.backup_drive_mounted),
         update,
@@ -154,12 +126,26 @@ pub(super) fn view(found: &Found, settings: &UpdateSettings, now: DateTime<Utc>)
     }
 }
 
-/// `clavren-update.path` hands a request to the updater within seconds; one still waiting after
-/// this was never picked up (the path unit isn't running) and must not block the button for ever.
-const UNANSWERED_REQUEST: std::time::Duration = std::time::Duration::from_secs(120);
+/// The newer release the last check found, when there is one.
+fn available_release(latest: Option<&LatestCheck>, running: Version) -> Option<Available> {
+    let latest = latest?;
+    let version = latest.version.filter(|version| *version > running)?;
+    Some(Available {
+        version,
+        release_url: latest.release_url.clone(),
+        published_at: latest.published_at,
+        installable: latest.installable,
+        not_installable: (!latest.installable).then_some(latest.reason.unwrap_or(NotInstallable::NotUploaded)),
+    })
+}
 
-const UNANSWERED_MESSAGE: &str = "The updater never picked up the request; turn it on with \
-    sudo systemctl enable --now clavren-update.path on the server, then try again.";
+fn last_check(latest: &LatestCheck) -> LastCheck {
+    LastCheck {
+        checked_at: latest.checked_at,
+        error: latest.error.clone(),
+        note: sources::note(&latest.sources, latest.error.is_some()),
+    }
+}
 
 /// An install request still waiting for the updater, and how long it has waited (by the file's
 /// age on the system clock, which the updater shares, not the server's own clock).

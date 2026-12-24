@@ -1,5 +1,8 @@
-// The public application API (`/api/v1/applications`), and what each of its errors means to an
-// applicant. Nothing here touches the dashboard's session.
+// The public API the pages use (`/api/v1/applications` and `/api/v1/purchases`), and what each of
+// its errors means to an applicant or a buyer. Nothing here touches the dashboard's session.
+
+import { failureOf, jsonOf, reach, Unreachable } from "../shared/http";
+import { currentLocale, langQuery, t, type MessageKey } from "./i18n";
 
 export type FormProduct = { code: string; name: string; description: string | null };
 export type Form = { products: FormProduct[]; turnstile_site_key: string | null };
@@ -9,7 +12,11 @@ export type KeyPage = {
   description: string | null;
   key_instructions: string | null;
   accepts_applications: boolean;
+  price: Price | null;
+  /** Whether the product can be bought online now. */
+  sells_online: boolean;
 };
+export type Price = { amount: number; currency: string };
 export type Created = { application: string; secret: string };
 export type Status = {
   application: string;
@@ -32,45 +39,56 @@ export class PublicError extends Error {
   }
 }
 
-const MESSAGES: Record<string, string> = {
-  network: "The licence server can't be reached. Check your connection and try again.",
-  product_unavailable: "This product doesn't take applications at the moment.",
-  application_pending: "This address already has an application waiting for this product. You'll hear back once it is decided.",
-  application_unknown: "This link doesn't name an application. It may be mistyped, or the application was deleted.",
-  human_check_failed: "The check that you're a person didn't pass. Complete it again, then send the form.",
-  internal_error: "Something went wrong on the licence server. Try again in a few minutes.",
-};
+/** The server's error codes the pages explain in words of their own. */
+const EXPLAINED = [
+  "network",
+  "product_unavailable",
+  "application_pending",
+  "application_unknown",
+  "human_check_failed",
+  "payments_unavailable",
+  "purchase_unknown",
+  "internal_error",
+];
 
-/** The error in plain words, with what to do. */
+function rateLimited(seconds: number | undefined): string {
+  const minutes = Math.max(1, Math.ceil((seconds ?? 60) / 60));
+  return t(minutes === 1 ? "error.rateLimitedOne" : "error.rateLimitedMany", { minutes });
+}
+
+/** The error in plain words, with what to do, in the page's language. */
 export function explain(error: unknown): string {
-  if (!(error instanceof PublicError)) return "Something unexpected happened. Reload the page and try again.";
-  if (error.code === "rate_limited") {
-    const minutes = Math.max(1, Math.ceil((error.retryAfterSeconds ?? 60) / 60));
-    return `Too many attempts from your network. Wait ${minutes} minute${minutes === 1 ? "" : "s"} and try again.`;
+  if (!(error instanceof PublicError)) return t("error.unexpected");
+  if (error.code === "rate_limited") return rateLimited(error.retryAfterSeconds);
+  if (error.code === "invalid_request") {
+    // the server's own words name the field, but only in English
+    const own = currentLocale() === "en" && error.message;
+    return own ? `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.` : t("error.invalid_request");
   }
-  if (error.code === "invalid_request" && error.message) {
-    return `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.`;
-  }
-  return MESSAGES[error.code] ?? MESSAGES.internal_error ?? "";
+  if (EXPLAINED.includes(error.code)) return t(`error.${error.code}` as MessageKey);
+  console.error("the licence server answered an error code these pages don't know", error.code);
+  return t("error.unknown");
 }
 
 async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api/v1${path}`, {
+    response = await reach(`/api/v1${path}`, {
       method,
       headers: body === undefined ? {} : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "omit",
     });
-  } catch {
-    throw new PublicError("network", "");
+  } catch (error: unknown) {
+    if (error instanceof Unreachable) throw new PublicError("network", "");
+    throw error;
   }
-  const parsed = (await response.json().catch(() => null)) as (T & { error?: string; message?: string }) | null;
-  if (!response.ok || parsed === null) {
-    const retryAfter = Number(response.headers.get("Retry-After")) || undefined;
-    throw new PublicError(parsed?.error ?? "internal_error", parsed?.message ?? "", retryAfter);
+  if (!response.ok) {
+    const { code, message, retryAfterSeconds } = await failureOf(response);
+    throw new PublicError(code, message, retryAfterSeconds);
   }
+  const parsed = await jsonOf<T>(response);
+  if (parsed === null) throw new PublicError("internal_error", "");
   return parsed;
 }
 
@@ -95,5 +113,34 @@ export const askStatus = (secret: string) => call<Status>("POST", "/applications
 /** The page that shows how the application with `secret` went. The secret is in the fragment, so
  * it never reaches the server's or any proxy's logs. */
 export function statusLink(secret: string): string {
-  return `${window.location.origin}/apply/status#${secret}`;
+  return `${window.location.origin}/apply/status${langQuery()}#${secret}`;
+}
+
+export type PurchaseStarted = { purchase: string; secret: string; checkout_url: string };
+export type Purchase = {
+  purchase: string;
+  product: string | null;
+  /** A status this page doesn't know (a newer server) reads as "changed". */
+  status: "pending" | "paid" | "ended" | "refunded" | (string & {});
+  quantity: number;
+  unit_price: Price;
+  created_at: string;
+  paid_at: string | null;
+  keys: string[];
+};
+
+export const startPurchase = (product: string, quantity: number) =>
+  call<PurchaseStarted>("POST", "/purchases", { product, quantity, method: "card" });
+
+export const askPurchase = (secret: string) => call<Purchase>("POST", "/purchases/status", { secret });
+
+/** The product's buy page. */
+export function buyLink(code: string): string {
+  const lang = langQuery();
+  return `/buy${lang ? `${lang}&` : "?"}product=${encodeURIComponent(code)}`;
+}
+
+/** The purchase's own page; the secret is in the fragment, so it never reaches any log. */
+export function purchaseStatusPath(secret: string): string {
+  return `/buy/status${langQuery()}#${secret}`;
 }

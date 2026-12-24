@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:35.787308
-//+ Revised: 	2026/11/03 04:54:19.137987
+//+ Revised: 	2026/11/22 00:10:42.425143
 // -----------------------------------------------------------------------------
 
 //! `clavren-admin`: manage administrator accounts. Uses the same `CLAVREN_*` configuration as the
@@ -24,7 +24,7 @@ const CLI_LOG_FILTER: &str = "warn";
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let filter = std::env::var(logging::LOG_VAR).unwrap_or_else(|_| CLI_LOG_FILTER.into());
-    if let Err(error) = logging::init(&filter) {
+    if let Err(error) = logging::init_to_stderr(&filter) {
         eprintln!("clavren-admin: {error}");
         return ExitCode::FAILURE;
     }
@@ -32,6 +32,8 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("clavren-admin: {message}");
+            // for the journal: the message names the account at most, never a password or code
+            tracing::error!(target: "clavren::admin_cli", command = cli.command.name(), error = %message, "clavren-admin failed");
             ExitCode::FAILURE
         }
     }

@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:13.438401
-//+ Revised: 	2026/11/09 22:30:54.712521
+//+ Revised: 	2026/11/23 01:27:36.506599
 // -----------------------------------------------------------------------------
 
 //! Database access for customers.
@@ -63,6 +63,39 @@ pub async fn find_for_share(connection: &mut PgConnection, id: Uuid) -> Result<O
         .bind(id)
         .fetch_optional(connection)
         .await
+}
+
+/// The customer with `email`, ignoring case, share-locked like [`find_for_share`].
+pub async fn find_by_email_for_share(
+    connection: &mut PgConnection,
+    email: &str,
+) -> Result<Option<Customer>, sqlx::Error> {
+    sqlx::query_as(select_customers!("AND lower(email) = lower($2) FOR SHARE"))
+        .bind(None::<String>)
+        .bind(email)
+        .fetch_optional(connection)
+        .await
+}
+
+/// Inserts `customer` unless another one has its email (ignoring case); `false` when it was
+/// skipped. A customer without an email is always inserted.
+pub async fn insert_unless_email_taken(
+    executor: impl PgExecutor<'_>,
+    customer: &Customer,
+) -> Result<bool, sqlx::Error> {
+    let inserted = sqlx::query(
+        "INSERT INTO customers (id, name, email, notes, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT ((lower(email))) WHERE email IS NOT NULL DO NOTHING",
+    )
+    .bind(customer.id)
+    .bind(&customer.name)
+    .bind(&customer.email)
+    .bind(&customer.notes)
+    .bind(customer.created_at)
+    .bind(customer.updated_at)
+    .execute(executor)
+    .await?;
+    Ok(inserted.rows_affected() == 1)
 }
 
 pub async fn find_for_update(connection: &mut PgConnection, id: Uuid) -> Result<Option<Customer>, sqlx::Error> {

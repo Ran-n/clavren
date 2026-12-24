@@ -1,7 +1,7 @@
 [//]: # ( ---------------------------------------------------------------------- )
 [//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
 [//]: # (+ Created: 	2026/11/03 16:07:10.331288 )
-[//]: # (+ Revised: 	2026/11/13 19:49:13.022652 )
+[//]: # (+ Revised: 	2026/11/23 10:48:12.525348 )
 [//]: # ( ---------------------------------------------------------------------- )
 
 # TODO
@@ -10,7 +10,11 @@ The planned work. Each item is self-contained: reading it alone is enough to
 implement it fully, without asking anything. Work top to bottom unless an item
 says otherwise. Ideas not planned yet live in `BACKLOG.md`.
 
-Next item number: 24
+| To do | Backlog |
+|:-----:|:-------:|
+| **0** | **3** |
+
+Next item number: 56
 
 ## Index
 
@@ -31,6 +35,9 @@ Next item number: 24
   the lowest number in use) and update every reference to them.
 - Keep the Index in file order: one `- [<n>. title](#anchor)` line per item;
   update it whenever an item is added, retitled, moved or deleted.
+- Keep the count table above the Index equal to the items here and in
+  `BACKLOG.md`, in both files; update it whenever an item is added, deleted,
+  promoted or parked.
 - Screenshots go in `docs/todo/<n>-<slug>.png`, linked from the item.
 - Split anything bigger than one sitting into items that ship alone.
 

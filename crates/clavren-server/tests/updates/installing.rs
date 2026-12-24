@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 12:05:28.272737
-//+ Revised: 	2026/11/14 12:05:28.272737
+//+ Revised: 	2026/11/22 00:10:47.056315
 // -----------------------------------------------------------------------------
 
 //! Asking for an update to be installed, and how it then goes.
@@ -20,7 +20,6 @@ async fn installing_writes_the_request_and_audits_it(pool: PgPool) {
     assert_eq!(
         updates.audited().await,
         [json!({
-            "entity_type": "server",
             "entity_id": null,
             "metadata": { "from": running(), "to": newer(), "skip_backup": false },
         })]

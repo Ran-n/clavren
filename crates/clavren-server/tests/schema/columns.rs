@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 12:05:27.616868
-//+ Revised: 	2026/11/14 12:05:27.616868
+//+ Revised: 	2026/11/23 10:48:17.884482
 // -----------------------------------------------------------------------------
 
 //! Every table's columns, against the documented schema.
@@ -49,10 +49,7 @@ async fn table_columns_match_the_documented_schema(pool: PgPool) {
                 "disabled_at",
             ],
         ),
-        (
-            "audit_logs",
-            &["id", "admin_user_id", "action", "entity_type", "entity_id", "metadata", "ip_address", "created_at"],
-        ),
+        ("audit_logs", &["id", "admin_user_id", "action", "entity_id", "metadata", "ip_address", "created_at"]),
         ("backup_runs", &["id", "finished_at", "archive_name", "size_bytes"]),
         ("check_counts", &["hour", "checks"]),
         ("customers", &["id", "name", "email", "notes", "created_at", "updated_at"]),
@@ -90,6 +87,7 @@ async fn table_columns_match_the_documented_schema(pool: PgPool) {
                 "is_test",
                 "price_amount",
                 "price_currency",
+                "purchase_id",
             ],
         ),
         (
@@ -108,6 +106,31 @@ async fn table_columns_match_the_documented_schema(pool: PgPool) {
                 "offline_days",
                 "price_amount",
                 "price_currency",
+                "sells_online",
+            ],
+        ),
+        (
+            "purchases",
+            &[
+                "id",
+                "product_id",
+                "quantity",
+                "unit_amount",
+                "currency",
+                "method",
+                "provider",
+                "checkout_ref",
+                "payment_ref",
+                "secret_hash",
+                "customer_id",
+                "created_at",
+                "paid_at",
+                "ended_at",
+                "keys_collected_at",
+                "refunded_amount",
+                "refunded_at",
+                "disputed_at",
+                "dispute_lost_at",
             ],
         ),
         ("verification_challenges", &["id", "activation_id", "nonce_hash", "created_at", "expires_at", "consumed_at"]),

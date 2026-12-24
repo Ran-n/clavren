@@ -79,6 +79,12 @@
   align-items: center;
   gap: 0.5rem;
 }
+/* Rows of buttons stacked in one cell, such as a product's ways of getting a key. */
+.getting-a-key {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
 .link-button {
   font: inherit;
   background: none;

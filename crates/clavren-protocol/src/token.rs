@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:12.407002
-//+ Revised: 	2026/11/14 00:38:41.898076
+//+ Revised: 	2026/11/22 00:10:40.752785
 // -----------------------------------------------------------------------------
 
 //! Activation tokens: JWTs signed with Ed25519 (`alg` `EdDSA`), which applications check offline
@@ -55,11 +55,17 @@ struct Header {
 /// The public keys an application trusts, by key ID (`v1`, `v2`…).
 pub type TrustedKeys = BTreeMap<String, VerifyingKey>;
 
+#[expect(
+    clippy::expect_used,
+    reason = "a header and claims of strings, integers and booleans always serialise; an empty token would hide a bug"
+)]
 pub fn sign(claims: &Claims, kid: &str, key: &SigningKey) -> String {
     let header = Header { alg: "EdDSA".into(), typ: "JWT".into(), kid: kid.into() };
-    // serialising plain structs can't fail
-    let header = encoding::encode(&serde_json::to_vec(&header).unwrap_or_default());
-    let claims = encoding::encode(&serde_json::to_vec(claims).unwrap_or_default());
+    let header =
+        encoding::encode(&serde_json::to_vec(&header).expect("a token header always serialises: only strings"));
+    let claims = encoding::encode(
+        &serde_json::to_vec(claims).expect("a token payload always serialises: only strings, integers and booleans"),
+    );
     let signing_input = format!("{header}.{claims}");
     let signature = encoding::encode(&key.sign(signing_input.as_bytes()).to_bytes());
     format!("{signing_input}.{signature}")

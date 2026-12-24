@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:35.077667
-//+ Revised: 	2026/11/09 22:30:54.232587
+//+ Revised: 	2026/11/22 00:10:41.309594
 // -----------------------------------------------------------------------------
 
 //! Admin login: password and second factor in one request, rate limited per client address and
@@ -18,7 +18,7 @@ use super::factors::second_factor_matches;
 use super::passwords;
 use super::repository::{self, AdminRecord};
 use super::sessions::{self, NewSession};
-use crate::audit::{self, AuditEntry};
+use crate::audit::{self, AuditAction, AuditEntry};
 use crate::http::AppState;
 use crate::http::client_ip::limit_key;
 use crate::http::error::ApiError;
@@ -122,7 +122,7 @@ async fn succeed(
     let session =
         sessions::create(&mut *transaction, admin.id, now, &state.settings.admin).await.map_err(ApiError::internal)?;
     repository::record_login(&mut *transaction, admin.id, now).await?;
-    let entry = AuditEntry::admin_account("admin.login", Some(admin.id), Some(admin.id), Some(ip), now);
+    let entry = AuditEntry::admin_account(AuditAction::AdminLogin, Some(admin.id), Some(admin.id), Some(ip), now);
     audit::record(&mut *transaction, entry).await?;
     transaction.commit().await?;
     tracing::info!(admin = %admin.username, %ip, "admin signed in");
@@ -142,8 +142,9 @@ async fn fail(state: &AppState, failure: Failure, ip: IpAddr, now: DateTime<Utc>
         Some(admin) => tracing::warn!(admin = %admin.username, %ip, reason, "admin login failed"),
         None => tracing::warn!(%ip, reason, "admin login failed"),
     }
-    let entry = AuditEntry::admin_account("admin.login_failed", None, admin.map(|admin| admin.id), Some(ip), now)
-        .with_metadata(json!({ "reason": reason }));
+    let entry =
+        AuditEntry::admin_account(AuditAction::AdminLoginFailed, None, admin.map(|admin| admin.id), Some(ip), now)
+            .with_metadata(json!({ "reason": reason }));
     audit::record(&state.pool, entry).await?;
     Ok(())
 }

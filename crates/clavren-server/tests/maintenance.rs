@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/02 19:43:36.821456
-//+ Revised: 	2026/11/11 17:53:41.844917
+//+ Revised: 	2026/11/23 01:27:37.044969
 // -----------------------------------------------------------------------------
 
 //! The hourly housekeeping task: which sessions it deletes, and that it stops when told to.
@@ -47,7 +47,7 @@ async fn only_sessions_that_can_never_be_used_again_are_deleted(pool: PgPool) {
 
     assert_eq!(
         maintenance::run_once(&fixture.state).await.unwrap(),
-        Cleaned { sessions: 3, challenges: 0, check_counts: 0 }
+        Cleaned { sessions: 3, challenges: 0, check_counts: 0, purchases_ended: 0 }
     );
     assert_eq!(session_count(&fixture).await, 1);
     let still_there: i64 = sqlx::query_scalar("SELECT count(*) FROM admin_sessions WHERE token_hash = $1")

@@ -1,5 +1,6 @@
 // A product's "how to get a key" page at `/apply?product=<code>`: the administrator's
-// instructions, and the application form when the product takes applications. Applications link
+// instructions, Buy a key when it sells online (the main action, on its own row), and the
+// application form when the product takes applications. Applications link
 // to it from their key prompt (`Client::get_key_url()`), so its text changes for every installed
 // copy at once. The instructions are plain text: line breaks are kept and `https://` addresses
 // become links, built as React elements so the text can never add markup.
@@ -7,7 +8,8 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Loading } from "../shared/components/Notice";
 import { ApplyForm } from "./ApplyForm";
-import { explain, loadKeyPage, PublicError, type KeyPage as KeyPageData } from "./publicApi";
+import { formatMoney, t } from "./i18n";
+import { buyLink, explain, loadKeyPage, PublicError, type KeyPage as KeyPageData } from "./publicApi";
 
 const LINK = /(https:\/\/\S+)/g;
 /** Punctuation that ends a sentence rather than the address. */
@@ -31,7 +33,7 @@ export function linkify(text: string): ReactNode[] {
 }
 
 function headingFor(page: KeyPageData | null): string {
-  return page ? `Get a licence key for ${page.name}` : "Get a licence key";
+  return page ? t("key.heading", { product: page.name }) : t("key.headingPlain");
 }
 
 export function KeyPage({ code, onSent }: { code: string; onSent: (secret: string) => void }) {
@@ -50,7 +52,7 @@ export function KeyPage({ code, onSent }: { code: string; onSent: (secret: strin
     return (
       <>
         <h1>{headingFor(null)}</h1>
-        <p className="notice notice--info">This product isn't available.</p>
+        <p className="notice notice--info">{t("key.unavailable")}</p>
       </>
     );
   }
@@ -64,19 +66,26 @@ export function KeyPage({ code, onSent }: { code: string; onSent: (secret: strin
       </>
     );
   }
-  if (!page) return <Loading label="Loading…" />;
+  if (!page) return <Loading label={t("key.loading")} />;
   return (
     <>
       <h1>{headingFor(page)}</h1>
       {page.description && <p className="apply-key-page__description">{page.description}</p>}
       {page.key_instructions && <p className="apply-key-page__instructions">{linkify(page.key_instructions)}</p>}
+      {page.sells_online && page.price && (
+        <p className="apply-key-page__buy">
+          <a className="button button--primary button--large" href={buyLink(page.code)}>
+            {t("key.buy", { price: formatMoney(page.price) })}
+          </a>
+        </p>
+      )}
       {page.accepts_applications ? (
         <section className="apply-key-page__form" aria-labelledby="apply-heading">
-          <h2 id="apply-heading">Apply for a licence</h2>
-          <ApplyForm product={page.code} onSent={onSent} />
+          <h2 id="apply-heading">{t("page.applyTitle")}</h2>
+          <ApplyForm product={page.code} onSent={onSent} secondary={page.sells_online} />
         </section>
       ) : (
-        !page.key_instructions && <p className="notice notice--info">Ask the seller of {page.name} for a licence key.</p>
+        !page.key_instructions && !page.sells_online && <p className="notice notice--info">{t("key.askSeller", { product: page.name })}</p>
       )}
     </>
   );

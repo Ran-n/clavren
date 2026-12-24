@@ -1,9 +1,10 @@
-# Formatting, lints, tests and the dashboard's type check on every push; the steps are in
-# scripts/ci.sh, shared with GitLab.
+# Formatting, lints, tests and the dashboard's type check, for pull requests and by hand (gh workflow run
+# checks.yml --ref <branch>). A push to main runs the same scripts/ci.sh on the maintainer's PC first, and a
+# version tag is only pushed on a commit that passed there.
 name: checks
 on:
-  push:
   pull_request:
+  workflow_dispatch:
 jobs:
   checks:
     runs-on: ubuntu-24.04

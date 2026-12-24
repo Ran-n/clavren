@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/03 04:54:13.529185
-//+ Revised: 	2026/11/14 00:38:43.276145
+//+ Revised: 	2026/11/22 00:10:42.812234
 // -----------------------------------------------------------------------------
 
 //! `/api/admin/customers`: search, create, read, edit and delete customers. Logs and audit entries
@@ -17,10 +17,11 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::repository::{self, Order};
-use super::{Customer, CustomerChanges, ENTITY, NewCustomer, email_taken};
+use super::{Customer, CustomerChanges, NewCustomer, email_taken};
 use crate::admin_auth::guard::Admin;
+use crate::admin_preferences;
 use crate::applications;
-use crate::audit::{self, AuditEntry};
+use crate::audit::{self, AuditAction, AuditEntry};
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::extract::{ApiJson, ApiPath, ApiQuery};
@@ -94,7 +95,8 @@ async fn edit(
         return Ok(Json(customer));
     }
     repository::update(&mut *transaction, &customer).await.map_err(email_taken)?;
-    let entry = AuditEntry::by(&admin.actor, "customer.updated", ENTITY, id).with_metadata(json!({ "fields": fields }));
+    let entry =
+        AuditEntry::by(&admin.actor, AuditAction::CustomerUpdated, id).with_metadata(json!({ "fields": fields }));
     audit::record(&mut *transaction, entry).await?;
     transaction.commit().await?;
     tracing::info!(customer = %id, admin = %admin.username, ?fields, "customer updated");
@@ -110,8 +112,9 @@ async fn remove(
     repository::find_for_update(&mut transaction, id).await?.ok_or_else(ApiError::not_found)?;
     // the name and email they applied with go too
     applications::repository::delete_of_customer(&mut *transaction, id).await?;
+    admin_preferences::forget_customer(&mut *transaction, id).await?;
     repository::delete(&mut *transaction, id).await?;
-    audit::record(&mut *transaction, AuditEntry::by(&admin.actor, "customer.deleted", ENTITY, id)).await?;
+    audit::record(&mut *transaction, AuditEntry::by(&admin.actor, AuditAction::CustomerDeleted, id)).await?;
     transaction.commit().await?;
     tracing::info!(customer = %id, admin = %admin.username, "customer deleted; their licences keep working");
     Ok(StatusCode::NO_CONTENT)

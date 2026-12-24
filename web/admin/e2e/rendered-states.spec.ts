@@ -2,7 +2,8 @@
 // width: the issue panel with the list of every customer, and with its keys just issued; a licence's
 // customer being changed; a licence and a product being deleted; a product's offline days being
 // lowered; a test licence being reset; a new product with its test licence; an application being
-// approved; the theme button hovered; and an update confirmed without a backup drive, and running. The
+// approved; the theme button hovered; an update confirmed without a backup drive, and running; and a
+// release whose signature doesn't verify. The
 // same fixed data and keys rules as rendered.spec.ts apply.
 
 import { expect, test } from "./fixtures";
@@ -39,9 +40,20 @@ const ISSUED_THREE = {
 
 const UPDATE_AVAILABLE = {
   ...NO_UPDATE,
-  available: { version: "1.1.0", release_url: "https://github.com/Ran-n/clavren/releases/tag/v1.1.0", published_at: "2027-02-28T10:00:00Z", installable: true },
+  available: {
+    version: "1.1.0",
+    release_url: "https://github.com/Ran-n/clavren/releases/tag/v1.1.0",
+    published_at: "2027-02-28T10:00:00Z",
+    installable: true,
+    not_installable: null,
+  },
   backup_drive_mounted: false,
   can_install: true,
+};
+const UPDATE_UNSIGNED = {
+  ...UPDATE_AVAILABLE,
+  available: { ...UPDATE_AVAILABLE.available, installable: false, not_installable: "unsigned" },
+  can_install: false,
 };
 const UPDATE_RUNNING = {
   ...UPDATE_AVAILABLE,
@@ -133,6 +145,13 @@ test.describe("every page, light and dark, desktop and phone", () => {
     const confirm = admin.getByRole("group", { name: "Confirm" }).getByRole("button", { name: "Confirm" });
     await expect(confirm).toBeDisabled();
     expect(Number(await confirm.evaluate((element) => getComputedStyle(element).opacity))).toBeLessThan(0.6);
+  });
+  test("a release whose signature doesn't verify", async ({ admin }) => {
+    await answerUpdates(admin, UPDATE_UNSIGNED);
+    await capture(admin, "update-unsigned", "/", undefined, async (page) => {
+      await expect(page.getByText(/its signature doesn't verify/)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Update to 1.1.0" })).toBeDisabled();
+    });
   });
   test("an update running", async ({ admin }) => {
     await answerUpdates(admin, UPDATE_RUNNING);

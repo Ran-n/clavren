@@ -1,10 +1,12 @@
-[//]: # ( ---------------------------------------------------------------------- )
-[//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
-[//]: # (+ Created: 	2026/11/03 04:54:17.627908 )
-[//]: # (+ Revised: 	2026/11/14 00:38:46.097785 )
-[//]: # ( ---------------------------------------------------------------------- )
+<!--
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:17.627908
++ Revised: 	2026/12/23 23:17:27.103984
+-->
 
 # Deployment
+
+[README](../README.md) · [Spec](spec.md) · [API](api.md) · [Client integration](client-integration.md) · **Deployment** · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · [Design decisions](design-decisions.md)
 
 This guide puts Clavren on a server for real use: a Raspberry Pi (or another arm64 Debian machine)
 running Clavren as a service, with its database, nightly backups and HTTPS. No Docker.
@@ -82,19 +84,22 @@ Choose **one**.
 
 ### From a release (recommended)
 
-1. On the Pi, download `clavren-X.Y.Z-aarch64-linux.tar.gz` and `clavren-X.Y.Z-aarch64-linux.tar.gz.b3`
-   from the [latest release](https://github.com/Ran-n/clavren/releases/latest) (also on GitLab and
-   Codeberg).
-2. Check and unpack it:
+1. On the Pi, download `clavren-X.Y.Z-aarch64-linux.tar.gz`, its `.b3` and its `.minisig` from
+   the [latest release](https://github.com/Ran-n/clavren/releases/latest) (also on
+   GitLab).
+2. Check and unpack it. The signature proves the bundle is the one Clavren's release key signed
+   (releases from 0.8.0 on; the key is also in the README):
 
    ```sh
-   sudo apt install b3sum
+   sudo apt install b3sum minisign
    b3sum -c clavren-X.Y.Z-aarch64-linux.tar.gz.b3
+   minisign -Vm clavren-X.Y.Z-aarch64-linux.tar.gz -P RWSeVHL0kmMcts798vEs53odT4r0t8PStLiezJ3lbhlFmm273RvGtmi3
    tar xzf clavren-X.Y.Z-aarch64-linux.tar.gz
    cd clavren-X.Y.Z-aarch64-linux
    ```
 
-**Check**: `b3sum` printed `OK`, and `./bin/clavren-admin --help` lists the commands. If it
+**Check**: `b3sum` printed `OK`, `minisign` printed `Signature and comment signature verified`
+with the trusted comment naming this version and file, and `./bin/clavren-admin --help` lists the commands. If it
 says `Exec format error` or `GLIBC_… not found`, this machine can't run the release: build from
 source instead.
 
@@ -196,7 +201,7 @@ The same as the script, one command at a time. Run them from the folder of step 
 
 ```sh
 sudo apt update
-sudo apt install postgresql postgresql-client b3sum age curl jq
+sudo apt install postgresql postgresql-client b3sum age curl jq openssl
 ```
 
 **Check**: `systemctl is-active postgresql` prints `active`.
@@ -258,6 +263,7 @@ values.
 ```sh
 sudo install -m 0755 bin/clavren bin/clavren-admin /usr/local/bin/
 sudo install -m 0755 deploy/clavren-new-admin.sh /usr/local/bin/clavren-new-admin
+sudo install -m 0644 deploy/clavren-release-verify.sh /usr/local/lib/clavren/
 sudo install -m 0750 -g clavren deploy/clavren-backup.sh deploy/clavren-restore.sh deploy/clavren-update-check.sh /usr/local/lib/clavren/
 sudo install -m 0700 deploy/clavren-update.sh /usr/local/lib/clavren/
 sudo install -m 0644 deploy/clavren*.service deploy/clavren*.timer deploy/clavren*.path /etc/systemd/system/
@@ -474,8 +480,8 @@ last check, and every page says when a newer release is out.
 
 When a newer release is out, every page of the dashboard says so, with **What's new** (the release
 notes) and **Update to X.Y.Z**. Click it, read what will happen, and **Confirm**. Clavren backs
-up, downloads the release, checks it against its BLAKE3 checksum, installs it exactly as the
-script below does, and restarts; the dashboard follows along and reloads itself when the new
+up, checks the release's signature, downloads it, checks it against the signed BLAKE3 hash,
+installs it exactly as the script below does, and restarts; the dashboard follows along and reloads itself when the new
 version answers. Apps can't activate or check in for about a minute meanwhile; they keep working
 offline.
 
@@ -484,7 +490,12 @@ offline.
 - **It failed**: the notice says why and offers the button again. Nothing was installed when it
   failed while downloading, checking or backing up. When it failed while installing, it says to
   go back to the previous version with the commands in [Going back](#going-back).
+- **"Its signature doesn't verify"**: the release isn't signed with Clavren's release key (or was
+  changed after signing), so the dashboard won't install it. Don't install it by hand either;
+  check the release page and [report it](https://github.com/Ran-n/clavren/issues).
 - **Details**: `journalctl -u clavren-update`.
+- **The first signed release (0.8.0)** is installed by the updater of 0.7.0 and older, which only
+  checks the BLAKE3 sum; every update after it checks the signature too.
 
 **Offline days per product (this release).** Each product now has its own offline limit, and
 products made before it get 30. If the server had another `CLAVREN_TOKEN_DAYS`, set each
@@ -514,6 +525,7 @@ sudo cp /usr/local/bin/clavren /usr/local/bin/clavren.previous        # 2. keep 
 sudo cp /usr/local/bin/clavren-admin /usr/local/bin/clavren-admin.previous
 sudo install -m 0755 bin/clavren bin/clavren-admin /usr/local/bin/   # 3. install the new ones
 sudo install -m 0755 deploy/clavren-new-admin.sh /usr/local/bin/clavren-new-admin
+sudo install -m 0644 deploy/clavren-release-verify.sh /usr/local/lib/clavren/
 sudo install -m 0750 -g clavren deploy/clavren-backup.sh deploy/clavren-restore.sh deploy/clavren-update-check.sh /usr/local/lib/clavren/
 sudo install -m 0700 deploy/clavren-update.sh /usr/local/lib/clavren/
 sudo install -m 0644 deploy/clavren*.service deploy/clavren*.timer deploy/clavren*.path /etc/systemd/system/
@@ -563,7 +575,8 @@ All settings live in `/etc/clavren/clavren.env`. After changing it, run
 | `CLAVREN_BACKUP_AGE_RECIPIENT` | (none) | An `age1…` public key: backups are encrypted to it |
 | `CLAVREN_TURNSTILE_SITE_KEY` | (none) | The licence application form's [Cloudflare Turnstile](#the-application-forms-human-check) site key. Set both or neither |
 | `CLAVREN_TURNSTILE_SECRET` | (none) | Its secret key |
-| `CLAVREN_UPDATE_SOURCE` | GitHub's latest release of `Ran-n/clavren` | Where to look for a new release (any https:// address that answers in GitHub's release format, such as Codeberg's `/api/v1/repos/Ran-n/clavren/releases/latest`), or `off`: no checks and no Update button |
+| `CLAVREN_UPDATE_SOURCE` | GitHub's latest release of `Ran-n/clavren` | Where to look for a new release, asked together with the GitLab source below (any https:// address that answers in GitHub's release format, such as a Forgejo server's `/api/v1/repos/<owner>/<repo>/releases/latest`), or `off`: no checks and no Update button |
+| `CLAVREN_UPDATE_SOURCE_GITLAB` | GitLab's latest release of `Ran-n/clavren` | The second source, any https:// address that answers in GitLab's release format. The newer release of the two wins; one failing is skipped while the other answers |
 | `CLAVREN_UPDATE_STATUS` | `/var/lib/clavren-update/status.json` | Where the root updater reports how an update went, read by the server. Leave it alone: its folder must be one only root can write |
 
 **Another backup folder**: change `CLAVREN_BACKUP_DIR`, and change both `/mnt/clavren-backups`

@@ -1,7 +1,7 @@
 [//]: # ( ---------------------------------------------------------------------- )
 [//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
 [//]: # (+ Created: 	2026/11/13 19:46:08.759494 )
-[//]: # (+ Revised: 	2026/11/13 19:49:12.515397 )
+[//]: # (+ Revised: 	2026/11/23 10:48:12.459186 )
 [//]: # ( ---------------------------------------------------------------------- )
 
 # Backlog
@@ -11,20 +11,21 @@ Ideas worth keeping that aren't planned yet. Planned work lives in
 purpose: the full spec is written when an item is promoted to `TODO.md`,
 against the code as it is then.
 
+| To do | Backlog |
+|:-----:|:-------:|
+| **0** | **3** |
+
 Next backlog number: 7
 
 ## Index
 
-- [B1. Take payments for keys through Stripe Checkout with Managed Payments](#b1-take-payments-for-keys-through-stripe-checkout-with-managed-payments)
-- [B2. Add the public buy page and the purchase status page](#b2-add-the-public-buy-page-and-the-purchase-status-page)
-- [B3. Show purchases in the dashboard and handle refunds](#b3-show-purchases-in-the-dashboard-and-handle-refunds)
-- [B4. Let the application buy a key](#b4-let-the-application-buy-a-key)
+- [B1. Add Stripe Checkout with Managed Payments as the payment provider](#b1-add-stripe-checkout-with-managed-payments-as-the-payment-provider)
 - [B5. Take Bitcoin into a watch-only wallet checked through public explorers](#b5-take-bitcoin-into-a-watch-only-wallet-checked-through-public-explorers)
 - [B6. Take Monero into a view-only wallet on a public node](#b6-take-monero-into-a-view-only-wallet-on-a-public-node)
 
-B1 to B6 (payments) were parked on 2026-11-13 until the administrator decides how to take
-payments. They build on each other: B1 first, then B2, then B3 and B4; B5 after B1 and B2, B6
-after B5.
+B1, B5 and B6 (payments) were parked on 2026-11-13 until the administrator decides how to take
+payments. The provider-neutral parts (the old B2, B3 and B4) are built. What stays builds on each
+other: B1 first, then B5, then B6.
 
 ## Using the backlog
 
@@ -34,6 +35,8 @@ after B5.
   end, then increase that number. Deleting leaves a gap; nothing is renumbered.
 - Keep the Index in file order: one `- [B<n>. title](#anchor)` line per item;
   update it whenever an item is added, retitled or deleted.
+- Keep the count table above the Index equal to the items here and in `TODO.md`,
+  in both files.
 - Screenshots go in `docs/todo/B<n>-<slug>.png`, linked from the item.
 - To build an item, promote it: it becomes a full `TODO.md` item and leaves
   this file.
@@ -54,7 +57,7 @@ after B5.
 
 ---
 
-## B1. Take payments for keys through Stripe Checkout with Managed Payments
+## B1. Add Stripe Checkout with Managed Payments as the payment provider
 
 **Added:** 2026-11-13
 **Why:** second step of "charge per key" (decided 2026-11-12: record prices first, then sell
@@ -67,6 +70,10 @@ name and email, with the price recorded. The buyer collects the keys with a secr
 applicant collects an approved key.
 
 ### Notes
+- **Split on 2026-11-23:** the provider-neutral part (purchases, fulfilment, the public purchase
+  endpoints, `PaymentProvider`) was built first, because the administrator
+  isn't sure about Stripe yet. What stays here is the Stripe adapter: its configuration, the
+  Checkout Session call, the webhook and the manual test-mode checks below.
 - **Stripe is the Merchant of Record** through Stripe Managed Payments (decided 2026-11-13: the
   administrator sells as a hobby and wants no VAT registration or returns). Chosen over Paddle
   (strict seller review, leans to businesses), Polar (dearer on non-US cards), Lemon Squeezy
@@ -106,87 +113,12 @@ applicant collects an approved key.
 - `docs/spec.md` §1 lists selling as out of scope today: change it first when building.
 - Manual test to do when built: in Stripe test mode, check the seller shows as Link, the total
   equals the price, `charge.refunded` / `charge.dispute.*` reach the webhook for Managed Payments
-  payments (B3 relies on it), and whether the `#secret` fragment survives the redirect (else B2
-  keeps the secret in `sessionStorage`).
-- Out of scope: the pages (B2), the Purchases page and refunds (B3), buying from the client (B4),
+  payments (they call `purchases::refunded`, with the total
+  refunded so far, and `purchases::disputed`), and whether the `#secret` fragment survives the redirect (the buy
+  page keeps the secret in `localStorage` either way).
+- Out of scope: the pages, the Purchases page, acting on refunds, and buying from the client (all built),
   coins (B5, B6), other providers, coupons, subscriptions, any tax handling in Clavren, emailing
   keys (Clavren sends no email).
-
-## B2. Add the public buy page and the purchase status page
-
-**Added:** 2026-11-13
-**Why:** after B1, a purchase can be made through the API only; a buyer needs a page to click,
-and the administrator needs a way to turn selling on for a product.
-**Goal:** a product that sells online shows **Buy a key — €19.99** on its key page; the buy page
-`/buy?product=<code>` asks how many keys, sends the buyer to Stripe, and after paying the buyer
-lands on `/buy/status#<secret>`, which shows the keys with **Copy**. On the Products page the
-administrator turns **Sells online** on and copies the buy link.
-
-### Notes
-- Products page: the Applications column becomes "Getting a key" with Open/Close applications and
-  Sell online / Stop selling (disabled with a reason when there is no price, a free price, or no
-  payment provider; Stop selling uses an inline confirmation strip). The dashboard learns the
-  configured methods from a `payment_methods` list on `GET /api/admin/overview`.
-- Key page (`/apply?product=<code>`): a primary Buy button on its own row above the application
-  form (CTA hierarchy).
-- `/buy`: quantity 1–10 with live total and "Tax included", a line saying it's sold through Link
-  (so the seller name on Stripe's page and the statement doesn't surprise), primary **Pay with
-  card**; plain-English notices for unavailable, 503 and 429.
-- `/buy/status#<secret>`: pending (poll every 5 s for 2 min, then every minute), paid (keys with
-  Copy and Copy all, "Bookmark this page"), ended, unknown. The secret stays in the fragment;
-  `Referrer-Policy: no-referrer` as `/apply/status`.
-- Likely files: `web/admin/buy.html`, `web/admin/src/buy/`, `vite.config.ts` input and dev
-  routing, `crates/clavren-server/src/dashboard.rs`, `overview.rs`, `ProductsPage.tsx`; reuse
-  `apply/apply.css`, `shared/format.ts` `formatPrice`, `Button`, `Notice`, `ConfirmStrip`,
-  `CopyButton`. A `GET /api/v1/purchases/product?code=` for the page's data.
-- Rendered baselines for every state, desktop and phone, light and dark.
-- Out of scope: a shop listing every product, coupons, a tax breakdown.
-
-## B3. Show purchases in the dashboard and handle refunds
-
-**Added:** 2026-11-13
-**Why:** once keys are sold online (B1), the administrator needs to see every purchase and what
-happens on a refund or dispute; otherwise a refunded buyer keeps working keys, and a paid
-purchase whose product was deleted has nowhere to be seen.
-**Goal:** a **Purchases** page lists every purchase with its state, and a refund made in Stripe
-revokes the keys it paid for by itself.
-
-### Notes
-- Page after Applications in the menu: started, paid, customer, product, quantity, unit price,
-  total, state (Pending, Paid, Ended, Refunded, Disputed), keys, **Open in Stripe**; filters and
-  search remembered through `admin_preferences`; a "Paid, no keys" warning badge.
-- Full refund (`charge.refunded`, `amount_refunded` = `amount`) revokes every key with reason
-  "Refunded"; a partial refund revokes nothing (which keys is the administrator's call). A dispute
-  revokes nothing until `charge.dispute.closed` is `lost` (disputes can be won). Revoke through
-  `licences::lifecycle` so audit and locking match a manual revocation.
-- Refunds are made in Stripe, not Clavren (one place for money). Under Managed Payments Stripe
-  may refund by itself and fights disputes, which is why these come from webhook events. Confirm
-  which events actually arrive for Managed Payments payments (B1's manual test).
-- Overview's Charged section subtracts refunds; licence detail links to its purchase. Admin routes
-  follow the expand pattern (`?expand=customer,product,licences`).
-- Out of scope: starting refunds from the dashboard, editing or exporting purchases.
-
-## B4. Let the application buy a key
-
-**Added:** 2026-11-13
-**Why:** after B1 and B2. An application can already apply for a key from its key prompt
-(`Client::apply` in `crates/clavren-client/src/applying.rs`) and pick up the approved key by
-itself; a buyer today must leave the app, buy on the web page and type the key in.
-**Goal:** the app's key prompt can offer **Buy a key**: the client crate starts a purchase,
-opens Stripe's page in the browser, and activates the paid key by itself, as it does for an
-approved application.
-
-### Notes
-- API sketch: `client.buy(quantity, method)` → `Bought { checkout_url }` (`PaymentMethod` is
-  `#[non_exhaustive]` so coins can be added); `check_purchase()` activates the first key when paid,
-  the rest readable once via `purchased_keys()`; `dismiss_purchase()`. Outcomes `PurchasePending`,
-  `PurchaseEnded`, `PurchaseUnavailable`.
-- The secret is kept in the client's state file beside an application's secret (DPAPI-encrypted).
-  Background check every minute for 30 minutes after `buy`, then at the application interval.
-- A purchase and an application can't both wait: one prompt state.
-- Wire types go in `crates/clavren-protocol/src/wire.rs`, shared with the server; fake server in
-  `crates/clavren-client/tests/fake_server/mod.rs`.
-- Out of scope: paying inside the app (card data only on Stripe's page); editing any other app.
 
 ## B5. Take Bitcoin into a watch-only wallet checked through public explorers
 

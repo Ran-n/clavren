@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 //+ Authors: 	Ran# <ran.hash@proton.me>
 //+ Created: 	2026/11/14 12:05:26.629803
-//+ Revised: 	2026/11/14 12:05:26.629803
+//+ Revised: 	2026/11/23 10:48:17.733903
 // -----------------------------------------------------------------------------
 
 //! Pages in either order, and related records expanded.
@@ -77,6 +77,7 @@ async fn related_records_expand_on_request(pool: PgPool) {
             "is_test",
             "price",
             "product",
+            "purchase",
             "revocation_reason",
             "revoked_at",
             "state"

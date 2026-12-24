@@ -1,10 +1,11 @@
 // End-to-end and rendered tests of the dashboard against a real Clavren server
-// (crates/clavren-server/examples/e2e_server.rs), in headless Chromium. Nothing here touches the
-// real mouse or keyboard. `npm run e2e`; `npm run e2e -- --update-snapshots` after reviewing a
+// (crates/clavren-server/examples/e2e_server.rs), in headless Chromium (CLAVREN_SHOW_TEST_WINDOW=1
+// shows it). Nothing here touches the real mouse or keyboard. `npm run e2e`; `npm run e2e -- --update-snapshots` after reviewing a
 // deliberate visual change.
 
 import { defineConfig, devices } from "@playwright/test";
 import { SERVERS } from "./e2e/servers";
+import { headlessFor } from "./e2e/showWindow";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -18,7 +19,7 @@ export default defineConfig({
   snapshotPathTemplate: "{testDir}/baselines/{arg}{ext}",
   use: {
     ...devices["Desktop Chrome"],
-    headless: true,
+    headless: headlessFor(process.env),
     locale: "en-GB",
     timezoneId: "UTC",
     trace: "retain-on-failure",

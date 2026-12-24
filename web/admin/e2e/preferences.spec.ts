@@ -1,7 +1,8 @@
 // Settings the admin sets are remembered on the server and come back after signing in again: the
 // theme (its button, by mouse and keyboard), a table's filters (exclusions too), order, page size and
 // columns, the Issue panel, and a remembered product filter, which is dropped once its product is
-// deleted. A licence key is never saved. Saving, and what happens when it fails, is in
+// deleted. A licence key is never saved. The Issue panel's customer and notes are in
+// preferences-issue-draft.spec.ts; saving, and what happens when it fails, in
 // preferences-saving.spec.ts.
 
 import { createProduct } from "./data";
@@ -116,7 +117,7 @@ test("a remembered product filter on Activations is dropped once that product is
   expect((await put).request().postData()).not.toContain(product.id);
 });
 
-test("the Issue panel is remembered open, with its product, quantity and expiry but never its customer or notes", async ({ admin, api }) => {
+test("the Issue panel is remembered open, with its product, quantity and expiry, but never a new customer typed in", async ({ admin, api }) => {
   const product = await createProduct(api);
   const bodies: string[] = [];
   admin.on("request", (request) => {
@@ -131,7 +132,6 @@ test("the Issue panel is remembered open, with its product, quantity and expiry 
   await panel.getByLabel("Expires (optional)").fill("2027-12-31");
   await panel.getByRole("combobox", { name: "Customer (optional)" }).fill("Remembered Nobody");
   let put = saved();
-  await panel.getByLabel("Notes (optional)").fill("Never stored note");
   await panel.getByLabel("How many").fill("4");
   await put;
 
@@ -142,7 +142,6 @@ test("the Issue panel is remembered open, with its product, quantity and expiry 
   await expect(panel.getByLabel("Expires (optional)")).toHaveValue("2027-12-31");
   await expect(panel.getByRole("combobox", { name: "Customer (optional)" })).toHaveValue("");
   expect(bodies.join("\n")).not.toContain("Remembered Nobody");
-  expect(bodies.join("\n")).not.toContain("Never stored note");
 
   put = saved();
   await panel.getByRole("button", { name: "Issue", exact: true }).click();

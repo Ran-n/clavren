@@ -1,0 +1,66 @@
+{
+  "name": "Clavren 0.7.0",
+  "tag_name": "v0.7.0",
+  "description": "### Added\n\n- `clavren-client`: `SecretStore::save_if_unchanged` (with a default, so a store written outside the crate keeps working) and `StoreError::ChangedElsewhere`.\n- API errors `method_not_allowed` (405) and `request_timeout` (408), in the same shape as every other error.\n- `BACKLOG.md`, where the payment items wait until it is decided how to take payments.\n\n### Changed\n\n- Deleting a customer now also deletes every licence application sent from their email address (waiting, rejected, or approved for a licence deleted since), so no name or email of theirs is left.\n- Confirmation strips open with the keyboard on Cancel, not on Confirm: pressing Enter twice on Delete or Revoke no longer goes through with it.\n- Issued, Added and \"ended\" days are shown in the browser's time zone, like every other time; expiry dates stay whole days in UTC.\n- `clavren-client`: `apply()` answers `AlreadyPending`, sending nothing, while an application from this computer still waits.\n- `clavren-admin` shows the recovery codes before it saves the account: when they can't be written (stdout closed), nothing is changed.\n- Every source, test and style file over about 200 lines is split by what changes together, with no change in behaviour: unit tests moved to `tests.rs` beside their module, long integration tests turned into folders (same test binary names), the dashboard's stylesheet into one file per component. The two deploy scripts that must run as one file stay whole (`docs/design-decisions.md`).\n- The end-to-end tests wait for what they depend on (the saved settings, the dashboard's own timers) instead of a fixed time.\n\n### Fixed\n\n- `clavren-client`: a copy of the application left at the key prompt saved its empty state over the licence another copy had just activated; a copy now takes what the other saved.\n- `clavren-client`: a device key that couldn't be saved stayed in memory and was sent with the next activation, binding the licence to a key forgotten at the next start.\n- `clavren-client`: a huge `Retry-After` ended the background checker's thread; waits are now at most a day.\n- `clavren-client`: an empty or over-long device name made every activation fail as \"unreachable\"; it is trimmed, cut to 200 characters and never empty.\n- A cursor from one list (or one order) given to another returned a wrong page instead of `invalid_request`, on products, activations, applications and the audit log.\n- A check arriving in the same moment as its licence's revoke could be refused with `activation_revoked` instead of `licence_revoked`.\n- A 405 or a 408 from the API had an empty body.\n- A wrong password while changing account settings stayed counted towards the sign-in limit when the check itself failed.\n- The CSV export wrote an empty key for a licence that isn't revoked but has no stored key; it now fails and logs it.\n- The issue answer's message could name the key of a licence another admin deleted in the same moment.\n- The root updater could delete `request.json` through a link before checking the updates folder, when started by hand during a running update.\n- Dashboard: an update that stopped being reported showed \"restarting\" for five minutes instead of the server's error; closing an inline editor or a confirmation strip with the keyboard lost the place in the page; a late answer could replace a newer one (per-field saves, the application status page, the approve form's customer lookup); Export, bulk Delete and Reject, product Delete, Check now and Download CSV showed nothing while working; a mangled status link broke the page; the bold part of a customer name could land on the wrong letters.\n\n\n### Install\n\nOn a server already on 0.4.0 or newer, the dashboard's **Update** button installs it. Otherwise download `clavren-0.7.0-aarch64-linux.tar.gz` (64-bit Raspberry Pi OS or Debian 12 or newer), unpack it on the Pi and run `sudo ./deploy/install.sh --public-url https://…`; running it again from a newer bundle upgrades. The step-by-step guide is `docs/deployment.md` (included in the bundle). Check the download with `b3sum -c clavren-0.7.0-aarch64-linux.tar.gz.b3`.\n\nApplications using `clavren-client` with their own `SecretStore` keep working as they are; code that names every `StoreError` variant needs `ChangedElsewhere`.\n",
+  "created_at": "2026-11-14T22:55:06.822Z",
+  "released_at": "2026-11-14T22:55:06.822Z",
+  "upcoming_release": false,
+  "author": {
+    "username": "Ran-n"
+  },
+  "commit": null,
+  "commit_path": "/Ran-n/clavren/-/commit/e10569729e31767fb6a0098b87a70681d97a6315",
+  "tag_path": "/Ran-n/clavren/-/tags/v0.7.0",
+  "assets": {
+    "count": 6,
+    "sources": [
+      {
+        "format": "zip",
+        "url": "https://gitlab.com/Ran-n/clavren/-/archive/v0.7.0/clavren-v0.7.0.zip"
+      },
+      {
+        "format": "tar.gz",
+        "url": "https://gitlab.com/Ran-n/clavren/-/archive/v0.7.0/clavren-v0.7.0.tar.gz"
+      },
+      {
+        "format": "tar.bz2",
+        "url": "https://gitlab.com/Ran-n/clavren/-/archive/v0.7.0/clavren-v0.7.0.tar.bz2"
+      },
+      {
+        "format": "tar",
+        "url": "https://gitlab.com/Ran-n/clavren/-/archive/v0.7.0/clavren-v0.7.0.tar"
+      }
+    ],
+    "links": [
+      {
+        "id": 14307267,
+        "name": "clavren-0.7.0-aarch64-linux.tar.gz.b3",
+        "url": "https://gitlab.com/-/project/88449225/uploads/eac5175aee31f51d3d3699274e484153/clavren-0.7.0-aarch64-linux.tar.gz.b3",
+        "direct_asset_url": "https://gitlab.com/Ran-n/clavren/-/releases/v0.7.0/downloads/clavren-0.7.0-aarch64-linux.tar.gz.b3",
+        "link_type": "other"
+      },
+      {
+        "id": 14307266,
+        "name": "clavren-0.7.0-aarch64-linux.tar.gz",
+        "url": "https://gitlab.com/-/project/88449225/uploads/adea49bf3831eb2c85164e7b60d36960/clavren-0.7.0-aarch64-linux.tar.gz",
+        "direct_asset_url": "https://gitlab.com/Ran-n/clavren/-/releases/v0.7.0/downloads/clavren-0.7.0-aarch64-linux.tar.gz",
+        "link_type": "other"
+      }
+    ]
+  },
+  "evidences": [
+    {
+      "sha": "67e391e7c9b2d3ab519bdbbf023ade2194100be2db0d",
+      "filepath": "https://gitlab.com/Ran-n/clavren/-/releases/v0.7.0/evidences/26283928.json",
+      "collected_at": "2026-11-14T22:55:07.204Z"
+    }
+  ],
+  "_links": {
+    "closed_issues_url": "https://gitlab.com/Ran-n/clavren/-/issues?release_tag=v0.7.0&scope=all&state=closed",
+    "closed_merge_requests_url": "https://gitlab.com/Ran-n/clavren/-/merge_requests?release_tag=v0.7.0&scope=all&state=closed",
+    "merged_merge_requests_url": "https://gitlab.com/Ran-n/clavren/-/merge_requests?release_tag=v0.7.0&scope=all&state=merged",
+    "opened_issues_url": "https://gitlab.com/Ran-n/clavren/-/issues?release_tag=v0.7.0&scope=all&state=opened",
+    "opened_merge_requests_url": "https://gitlab.com/Ran-n/clavren/-/merge_requests?release_tag=v0.7.0&scope=all&state=opened",
+    "self": "https://gitlab.com/Ran-n/clavren/-/releases/v0.7.0"
+  }
+}

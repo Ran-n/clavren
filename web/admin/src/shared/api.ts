@@ -1,7 +1,8 @@
 // The admin API client: JSON in and out, the session's CSRF token on every change, and one error
 // type for everything that can go wrong, network included.
 
-import type { Page, Session } from "./types";
+import { failureOf, jsonOf, reach, Unreachable } from "./http";
+import type { Session } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -16,6 +17,9 @@ export class ApiError extends Error {
 }
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+/** `keepalive`: the request is still sent when the page is being closed. */
+export type RequestOptions = { keepalive?: boolean };
 
 /** The session this page acts for: its CSRF token, and whose it is. */
 let current: { csrfToken: string; adminId: string } | null = null;
@@ -45,27 +49,34 @@ export function onSessionReplaced(handler: (session: Session) => void): void {
   sessionReplaced = handler;
 }
 
-async function request(method: Method, path: string, csrfToken: string, body?: unknown): Promise<Response> {
+async function request(method: Method, path: string, csrfToken: string, body?: unknown, options: RequestOptions = {}): Promise<Response> {
   const headers: Record<string, string> = {};
   if (method !== "GET") headers["X-CSRF-Token"] = csrfToken;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   try {
-    return await fetch(`/api/admin${path}`, {
+    return await reach(`/api/admin${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
+      keepalive: options.keepalive,
     });
-  } catch {
-    throw new ApiError("network", "the server could not be reached", 0);
+  } catch (error: unknown) {
+    if (error instanceof Unreachable) throw new ApiError("network", error.message, 0);
+    throw error;
   }
 }
 
 async function failure(response: Response): Promise<ApiError> {
-  const parsed = (await response.json().catch(() => null)) as { error?: string; message?: string; ids?: string[] } | null;
-  const code = parsed?.error ?? (response.status >= 500 ? "internal_error" : "unexpected");
-  const retryAfter = Number(response.headers.get("Retry-After")) || undefined;
-  return new ApiError(code, parsed?.message ?? "", response.status, parsed?.ids ?? [], retryAfter);
+  const { code, message, ids, retryAfterSeconds } = await failureOf(response);
+  return new ApiError(code, message, response.status, ids, retryAfterSeconds);
+}
+
+/** A successful answer's JSON; one that isn't JSON is a server fault, not a crash. */
+async function answerOf<T>(response: Response): Promise<T> {
+  const parsed = await jsonOf<T>(response);
+  if (parsed === null) throw new ApiError("internal_error", "the server's answer is not JSON", response.status);
+  return parsed;
 }
 
 function refreshSession(): Promise<Session> {
@@ -73,7 +84,7 @@ function refreshSession(): Promise<Session> {
     refreshing = (async () => {
       const response = await request("GET", "/session", "");
       if (!response.ok) throw await failure(response);
-      return (await response.json()) as Session;
+      return answerOf<Session>(response);
     })().finally(() => {
       refreshing = null;
     });
@@ -108,9 +119,9 @@ async function recover(method: Method, path: string, sent: Sent, refused: ApiErr
   return send(method, path, body, true);
 }
 
-async function send(method: Method, path: string, body?: unknown, retried = false): Promise<Response> {
+async function send(method: Method, path: string, body?: unknown, retried = false, options: RequestOptions = {}): Promise<Response> {
   const sent: Sent = { csrfToken: current?.csrfToken ?? "", adminId: current?.adminId ?? null };
-  const response = await request(method, path, sent.csrfToken, body);
+  const response = await request(method, path, sent.csrfToken, body, options);
   if (response.ok) return response;
   const error = await failure(response);
   if (error.code === "csrf_failed" && !retried && sent.adminId) return recover(method, path, sent, error, body);
@@ -121,53 +132,14 @@ async function send(method: Method, path: string, body?: unknown, retried = fals
   throw error;
 }
 
-export async function api<T>(method: Method, path: string, body?: unknown): Promise<T> {
-  const response = await send(method, path, body);
+export async function api<T>(method: Method, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
+  const response = await send(method, path, body, false, options);
   if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  return answerOf<T>(response);
 }
 
 export function get<T>(path: string): Promise<T> {
   return api<T>("GET", path);
-}
-
-/** The most rows a list answers at once. */
-const LARGEST_PAGE = 100;
-
-/**
- * Every row of the list at `path` (which holds its filters), page after page. Stops once more
- * than `atMost` rows came, for callers that refuse more than that anyway.
- */
-export async function getAll<T>(path: string, atMost = Number.POSITIVE_INFINITY): Promise<T[]> {
-  const rows: T[] = [];
-  let after: string | null = null;
-  do {
-    const cursor: string = after ? `&after=${encodeURIComponent(after)}` : "";
-    const page: Page<T> = await get(`${path}${path.includes("?") ? "&" : "?"}limit=${LARGEST_PAGE}${cursor}`);
-    rows.push(...page.data);
-    after = page.next_cursor;
-  } while (after && rows.length <= atMost);
-  return rows;
-}
-
-const turns = new Map<string, Promise<unknown>>();
-
-/**
- * Runs `change` once every earlier change to the same `record` has been answered. Each answer is
- * the whole record and replaces the one on screen, so two changes sent together could otherwise
- * be answered out of order and leave the older record showing.
- */
-export function inTurn<T>(record: string, change: () => Promise<T>): Promise<T> {
-  const mine = (turns.get(record) ?? Promise.resolve()).then(change, change);
-  const settled = mine.then(
-    () => undefined,
-    () => undefined,
-  );
-  turns.set(record, settled);
-  void settled.then(() => {
-    if (turns.get(record) === settled) turns.delete(record);
-  });
-  return mine;
 }
 
 /** POSTs `body` and saves the answer as a file named `filename`. */
@@ -179,16 +151,4 @@ export async function download(path: string, body: unknown, filename: string): P
   link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-type QueryValue = string | number | boolean | null | undefined;
-
-/** `?a=1&b=2` from the values that are set; an empty string when none is. */
-export function query(values: Record<string, QueryValue>): string {
-  const params = new URLSearchParams();
-  for (const [name, value] of Object.entries(values)) {
-    if (value !== undefined && value !== null && value !== "") params.set(name, String(value));
-  }
-  const text = params.toString();
-  return text ? `?${text}` : "";
 }
