@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:53:29.794899
-+ Revised: 	2026/12/24 17:30:04.334021
++ Revised: 	2026/12/24 18:33:19.882139
 */
 
 //! The HTTP side: the router, its shared state and the layers every request goes through.
@@ -154,7 +154,8 @@ async fn method_not_allowed() -> ApiError {
     ApiError::method_not_allowed()
 }
 
-/// Everything under `/api/v1`: what applications and the application form use.
+/// Everything under `/api/v1`: what applications and the public pages use. Only the logos may be
+/// cached.
 fn public_routes() -> Router<AppState> {
     activations::public_routes::routes()
         .merge(applications::public_routes())
@@ -162,6 +163,7 @@ fn public_routes() -> Router<AppState> {
         .merge(payments::stripe::routes())
         .method_not_allowed_fallback(method_not_allowed)
         .layer(no_store())
+        .merge(products::logo::public_routes().method_not_allowed_fallback(method_not_allowed))
 }
 
 /// Everything under `/api/admin`. No response may be cached anywhere: they hold CSRF tokens,

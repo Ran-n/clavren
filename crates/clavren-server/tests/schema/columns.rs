@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:05:27.616868
-//+ Revised: 	2026/11/23 10:48:17.884482
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:05:27.616868
++ Revised: 	2026/12/24 18:33:20.769308
+*/
 
 //! Every table's columns, against the documented schema.
 
@@ -107,6 +107,8 @@ async fn table_columns_match_the_documented_schema(pool: PgPool) {
                 "price_amount",
                 "price_currency",
                 "sells_online",
+                "logo_svg",
+                "website_url",
             ],
         ),
         (

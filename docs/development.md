@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.213599
-+ Revised: 	2026/12/24 17:30:04.888418
++ Revised: 	2026/12/24 18:33:21.350947
 -->
 
 # Development
@@ -37,7 +37,7 @@ git clone https://gitlab.com/Ran-n/clavren.git    # or git@gitlab.com:Ran-n/clav
 | `crates/clavren-client/` | The library Breren applications use to activate, check and renew a licence |
 | `crates/clavren-sign/` | Signs release files in minisign's format and checks them against the release keys |
 | `xtask/` | Repository tasks, run as `cargo xtask <task>`: `dev` (`cargo dev`) sets up and runs everything locally; `release` builds the release bundle; `check-links` and `check-changelog` check the Markdown |
-| `web/admin/` | The admin dashboard (React, TypeScript, Vite) and the public licence application form (`src/apply/`), both embedded in the server binary. Their HTML entry pages are in `pages/` (`index.html`, `apply.html`), apart from the project's own files, and build to the top of `dist/`. `npm run dev` serves the form at `/apply` too |
+| `web/admin/` | The admin dashboard (React, TypeScript, Vite) and the public pages (`src/apply/`), both embedded in the server binary. Their HTML entry pages are in `pages/` (`index.html`, `apply.html`), apart from the project's own files, and build to the top of `dist/`. `npm run dev` serves them where the server does: the dashboard at `/admin`, the public pages at `/`, `/apply` and `/buy` |
 | `docs/` | Specification, design decisions and the guides |
 
 Inside each crate, folders are named after the domain (`licences/`, `products/`,
@@ -116,7 +116,7 @@ has a file of its own beside it. It is still one test binary, named after the fo
 | `tests/stripe/` | Stripe against a stand-in for its API: the exact request that opens a checkout, a page without Managed Payments refused, errors that leak nothing; its signed reports (paid now or days later, expired, refunded in full or in part, disputed), the ones that aren't Clavren's, and the unsigned ones |
 | `tests/application_rules/` | The rules around applications: the rate limits, the web form's human check (passing, failing, unable to run), bulk decisions, the list's filters, history, what deleting a customer or a product takes with it |
 | `tests/admin_console/` | Activations list and revoke, the overview and its backup warning, the audit log, backups, preferences |
-| `tests/dashboard.rs` | The embedded dashboard: its files, every page path, cache and security headers, API paths that stay JSON errors |
+| `tests/dashboard.rs` | The embedded pages: their files, the public ones and the dashboard under `/admin`, its old addresses, cache and security headers, API paths that stay JSON errors |
 | `tests/updates/` | Updates: what the scripts' files say (newer only, failed checks, unreadable files), Check now, the install request and its refusals, audit and rollback, session and CSRF |
 | `tests/backup_restore.rs` | A `pg_dump` archive restores into an empty database and everything still works with the same master key; the deploy scripts parse |
 | `tests/golden/` | Formats that outlive a version, against checked-in files: the licences CSV byte for byte, and every kept `backup-vN.dump` restoring with the restore script's flags and migrating to today's schema (a fresh dump must list the same objects as the newest one). After a deliberate change: `CLAVREN_UPDATE_GOLDEN=1 cargo test --test golden`, keeping the old dump as the next `backup-vN.dump` |
@@ -151,7 +151,7 @@ cargo dev
 3. Builds the server.
 4. When the database has no admin, asks for a username (your account name by default) and runs
    `clavren-admin create-admin` (below).
-5. Runs the server on `http://localhost:8080` until Ctrl+C, then stops the database if step 1
+5. Runs the server on `http://localhost:8080` (the dashboard at `/admin`) until Ctrl+C, then stops the database if step 1
    started it.
 
 Ctrl+C at the username prompt, or a second Ctrl+C when the server doesn't stop, ends `cargo dev`
@@ -236,7 +236,8 @@ needed; the `rendered` one has no provider, so its screenshots show selling as n
 place, resets, revokes, deletes, works in bulk, and checks every result through the API. The `rendered`
 project compares every page, light and dark, at desktop and phone width, with the reviewed
 baselines in `web/admin/e2e/baselines`, and checks that no page scrolls sideways and that disabled
-actions are dimmed. Before every capture a guard (`e2e/personalGuard.ts`) fails the test when the
+actions are dimmed. Captures use Consolas for monospace text
+(`e2e/rendered-helpers.ts`), whatever other fonts the computer has. Before every capture a guard (`e2e/personalGuard.ts`) fails the test when the
 page's text shows the machine's account name or home folder, read at run time and never written
 in the repository (names shorter than 3 letters and `runner`, `root` and `user` are not checked:
 they are CI defaults or ordinary words). After a deliberate visual change, run

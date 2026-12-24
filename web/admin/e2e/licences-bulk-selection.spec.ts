@@ -14,7 +14,7 @@ test("filters hide what they name, in the list, in bulk and in the CSV", async (
   await issue(api, product.id, { customer: { name: hidden } });
   await api.call("POST", `/licences/${licences[0]!.id}/revoke`, {});
   await new Device("EXCEPT-PC").activate(request, product.code, licences[1]!.key, "203.0.113.31");
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByLabel("Rows").selectOption("25");
   await productFilter(admin).selectOption({ label: product.name });
   const rows = admin.getByRole("row").filter({ hasText: product.name });
@@ -45,7 +45,7 @@ test("filters hide what they name, in the list, in bulk and in the CSV", async (
 test("unticking a row of all that match keeps the rest of the page ticked", async ({ admin, api }) => {
   const product = await createProduct(api);
   await issue(api, product.id, { quantity: 12 });
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await productFilter(admin).selectOption({ label: product.name });
   await admin.getByLabel("Rows").selectOption("10");
   const boxes = admin.getByRole("table", { name: "Licences" }).getByLabel("Select this row");

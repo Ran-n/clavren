@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:16.190589
-//+ Revised: 	2026/11/14 11:59:42.041206
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:16.190589
++ Revised: 	2026/12/24 18:33:20.388606
+*/
 
 use chrono::{DateTime, Utc};
 
@@ -25,6 +25,7 @@ fn new(code: &str, name: &str) -> NewProduct {
         is_active: None,
         accepts_applications: None,
         key_instructions: None,
+        website_url: None,
         offline_days: None,
         price: None,
         test_licence: true,

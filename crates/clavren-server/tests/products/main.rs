@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:17.229725
-//+ Revised: 	2026/11/23 10:48:17.804004
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:17.229725
++ Revised: 	2026/12/24 18:33:20.551333
+*/
 
 //! `/api/admin/products` against a real database: creating, listing, editing and deleting
 //! products (with their licences), with the rules on codes and the audit trail.
@@ -15,6 +15,7 @@ mod common;
 mod deleting;
 mod fields;
 mod listing;
+mod logo;
 
 use axum::http::{Method, StatusCode, header};
 use common::api::{Admin, Call};
@@ -66,6 +67,7 @@ async fn a_created_product_comes_back_with_its_defaults(pool: PgPool) {
             "code",
             "created_at",
             "description",
+            "has_logo",
             "id",
             "is_active",
             "key_instructions",
@@ -75,7 +77,8 @@ async fn a_created_product_comes_back_with_its_defaults(pool: PgPool) {
             "price",
             "sells_online",
             "test_licence",
-            "updated_at"
+            "updated_at",
+            "website_url"
         ]
     );
     assert_eq!(product["test_licence"], Value::Null, "none was asked for");

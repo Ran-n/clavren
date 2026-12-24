@@ -68,7 +68,7 @@ test.describe("every page, light and dark, desktop and phone", () => {
   });
 
   test("issuing, with the list of every customer open", async ({ admin }) =>
-    capture(admin, "issue-customers", "/licences", undefined, async (page) => {
+    capture(admin, "issue-customers", "/admin/licences", undefined, async (page) => {
       // the panel is remembered open after the first size and scheme
       const open = page.getByRole("button", { name: "Issue licences" });
       if (await open.isVisible()) await open.click();
@@ -80,7 +80,7 @@ test.describe("every page, light and dark, desktop and phone", () => {
     await admin.route("**/api/admin/licences", (route) =>
       route.request().method() === "POST" ? route.fulfill({ status: 201, json: ISSUED_THREE }) : route.fallback(),
     );
-    await capture(admin, "issued-keys", "/licences", undefined, async (page) => {
+    await capture(admin, "issued-keys", "/admin/licences", undefined, async (page) => {
       const open = page.getByRole("button", { name: "Issue licences" });
       if (await open.isVisible()) await open.click();
       await page.getByRole("region", { name: "Issue licences" }).getByRole("button", { name: "Issue", exact: true }).click();
@@ -88,17 +88,17 @@ test.describe("every page, light and dark, desktop and phone", () => {
     });
   });
   test("a licence's customer being changed", async ({ admin }) =>
-    capture(admin, "licence-customer-editor", `/licences/${seeded.activeLicence}`, LICENCE_ID, async (page) => {
+    capture(admin, "licence-customer-editor", `/admin/licences/${seeded.activeLicence}`, LICENCE_ID, async (page) => {
       await page.getByRole("button", { name: "Change" }).click();
       await expect(page.getByRole("group", { name: "Customer" })).toBeVisible();
     }));
   test("deleting a licence in use", async ({ admin }) =>
-    capture(admin, "licence-delete", `/licences/${seeded.activeLicence}`, LICENCE_ID, async (page) => {
+    capture(admin, "licence-delete", `/admin/licences/${seeded.activeLicence}`, LICENCE_ID, async (page) => {
       await page.getByRole("button", { name: "Delete" }).click();
       await expect(page.getByRole("group", { name: "Delete" })).toContainText("locks at its next check");
     }));
   test("a product's offline days being lowered", async ({ admin }) =>
-    capture(admin, "product-offline", "/products", undefined, async (page) => {
+    capture(admin, "product-offline", "/admin/products", undefined, async (page) => {
       const row = page.getByRole("row").filter({ hasText: "Avalio Lite" });
       await row.getByRole("button", { name: "Edit days offline" }).click();
       await row.getByLabel("days offline").fill("7");
@@ -106,12 +106,12 @@ test.describe("every page, light and dark, desktop and phone", () => {
       await expect(page.getByRole("group", { name: "Limit" })).toBeVisible();
     }));
   test("deleting a product with licences", async ({ admin }) =>
-    capture(admin, "product-delete", "/products", undefined, async (page) => {
+    capture(admin, "product-delete", "/admin/products", undefined, async (page) => {
       await page.getByRole("row").filter({ hasText: "Avalio Lite" }).getByRole("button", { name: "Delete" }).click();
       await expect(page.getByRole("group", { name: "Delete" })).toContainText("Type avalio-lite to confirm");
     }));
   test("a test licence on two computers, being reset", async ({ admin }) =>
-    capture(admin, "licence-test-reset", `/licences/${seeded.testLicence}`, LICENCE_ID, async (page) => {
+    capture(admin, "licence-test-reset", `/admin/licences/${seeded.testLicence}`, LICENCE_ID, async (page) => {
       await page.getByRole("button", { name: "Reset" }).click();
       await expect(page.getByRole("group", { name: "Reset" })).toContainText("Every computer using it locks");
     }));
@@ -120,7 +120,7 @@ test.describe("every page, light and dark, desktop and phone", () => {
     await admin.route("**/api/admin/products", (route) =>
       route.request().method() === "POST" ? route.fulfill({ status: 201, json: CREATED_PRODUCT }) : route.fallback(),
     );
-    await capture(admin, "product-test-licence", "/products", undefined, async (page) => {
+    await capture(admin, "product-test-licence", "/admin/products", undefined, async (page) => {
       await page.getByRole("button", { name: "New product" }).click();
       await page.getByLabel("New product's name").fill(CREATED_PRODUCT.name);
       await page.getByLabel("New product's name").press("Enter");
@@ -128,17 +128,17 @@ test.describe("every page, light and dark, desktop and phone", () => {
     });
   });
   test("an application being approved", async ({ admin }) =>
-    capture(admin, "application-approving", "/applications", () => [], async (page) => {
+    capture(admin, "application-approving", "/admin/applications", () => [], async (page) => {
       await page.getByRole("row").filter({ hasText: "Dana Ruiz" }).getByRole("button", { name: "Approve" }).click();
       await expect(page.getByRole("combobox", { name: /^Customer/ })).toHaveValue("Dana Ruiz");
     }));
   test("the theme button hovered", async ({ admin }) =>
-    capture(admin, "theme-button-hover", "/", undefined, async (page) => {
+    capture(admin, "theme-button-hover", "/admin", undefined, async (page) => {
       await page.getByRole("button", { name: /^Theme:/ }).hover();
     }));
   test("an update being confirmed without a backup drive", async ({ admin }) => {
     await answerUpdates(admin, UPDATE_AVAILABLE);
-    await capture(admin, "update-confirm", "/", undefined, async (page) => {
+    await capture(admin, "update-confirm", "/admin", undefined, async (page) => {
       await page.getByRole("button", { name: "Update to 1.1.0" }).click();
       await expect(page.getByRole("group", { name: "Confirm" })).toContainText("Update without a backup");
     });
@@ -148,14 +148,14 @@ test.describe("every page, light and dark, desktop and phone", () => {
   });
   test("a release whose signature doesn't verify", async ({ admin }) => {
     await answerUpdates(admin, UPDATE_UNSIGNED);
-    await capture(admin, "update-unsigned", "/", undefined, async (page) => {
+    await capture(admin, "update-unsigned", "/admin", undefined, async (page) => {
       await expect(page.getByText(/its signature doesn't verify/)).toBeVisible();
       await expect(page.getByRole("button", { name: "Update to 1.1.0" })).toBeDisabled();
     });
   });
   test("an update running", async ({ admin }) => {
     await answerUpdates(admin, UPDATE_RUNNING);
-    await capture(admin, "update-running", "/licences", undefined, async (page) => {
+    await capture(admin, "update-running", "/admin/licences", undefined, async (page) => {
       await expect(page.getByText("Updating to 1.1.0…")).toBeVisible();
     });
   });

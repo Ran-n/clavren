@@ -12,7 +12,7 @@ async function signInWorks(baseURL: string, username: string, password: string, 
 }
 
 test("new recovery codes replace the old ones", async ({ admin, credentials, baseURL }) => {
-  await admin.goto("/account");
+  await admin.goto("/admin/account");
   const card = admin.getByRole("form", { name: "Recovery codes" });
   await card.getByLabel("Password").fill(credentials.info.password);
   await card.getByLabel("Code from the authenticator app").fill(credentials.totp());
@@ -26,7 +26,7 @@ test("new recovery codes replace the old ones", async ({ admin, credentials, bas
 });
 
 test("moving to a new authenticator app", async ({ admin, credentials, baseURL }) => {
-  await admin.goto("/account");
+  await admin.goto("/admin/account");
   await admin.getByRole("button", { name: "Move to a new authenticator app" }).click();
   const card = admin.getByRole("form", { name: "Authenticator app" });
   await expect(card.getByRole("img", { name: "QR code for the authenticator app" })).toBeVisible();
@@ -41,7 +41,7 @@ test("moving to a new authenticator app", async ({ admin, credentials, baseURL }
 test("changing the password, and signing out everywhere else", async ({ admin, credentials }) => {
   const original = credentials.info.password;
   const changed = `${original} changed`;
-  await admin.goto("/account");
+  await admin.goto("/admin/account");
   const card = admin.getByRole("form", { name: "Password" });
   const change = async (from: string, to: string) => {
     await card.getByLabel("Current password").fill(from);
@@ -60,7 +60,7 @@ test("changing the password, and signing out everywhere else", async ({ admin, c
   } finally {
     // And back, whatever failed above: every other spec signs in with the original.
     if (current !== original) {
-      await admin.goto("/account");
+      await admin.goto("/admin/account");
       await change(changed, original);
     }
   }
@@ -73,7 +73,7 @@ test("changing the password, and signing out everywhere else", async ({ admin, c
 
 test("the About card names the version and build, the author, Breren and the licence, with safe links", async ({ admin, api }) => {
   const { running_version } = await api.get<{ running_version: string }>("/updates");
-  await admin.goto("/account");
+  await admin.goto("/admin/account");
   const about = admin.getByRole("region", { name: "About" });
   await expect(about).toContainText("Clavren · Licence server for desktop applications");
   await expect(about).toContainText(`Version ${running_version} (`);

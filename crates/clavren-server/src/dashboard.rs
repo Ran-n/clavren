@@ -1,18 +1,18 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:16.251546
-//+ Revised: 	2026/11/23 10:48:16.777615
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:16.251546
++ Revised: 	2026/12/24 18:33:19.804936
+*/
 
-//! The admin dashboard and the public pages (the licence application form and the buy pages),
-//! embedded in the binary by `build.rs`: their files by path, `apply.html` for `/apply`, `/buy`
-//! and the pages under them, and
-//! `index.html` for every other page path so the dashboard's own routes survive a reload. Unknown
-//! paths under `/api` and `/health` stay JSON `not_found` errors.
+//! The admin dashboard and the public pages, embedded in the binary by `build.rs`: their files by
+//! path, `apply.html` for the public pages (the front page at `/`, `/apply`, `/buy` and their
+//! status pages) and `index.html` for `/admin` and everything under it, so the dashboard's own routes
+//! survive a reload. The addresses the dashboard had before it moved under `/admin` redirect there.
+//! Unknown paths under `/api` and `/health` stay JSON `not_found` errors.
 
 use axum::body::Body;
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 
 use crate::http::error::ApiError;
 
@@ -20,6 +20,15 @@ include!(concat!(env!("OUT_DIR"), "/dashboard_assets.rs"));
 
 const INDEX: &str = "index.html";
 const APPLY: &str = "apply.html";
+/// Where the dashboard lives.
+const ADMIN: &str = "admin";
+/// The public pages besides the front page: the key page and application form, an application's
+/// status, the buy page and a purchase's status.
+const PUBLIC_PAGES: [&str; 4] = ["apply", "apply/status", "buy", "buy/status"];
+/// The dashboard's pages that were at the top before it moved under `/admin`. A page added since
+/// was never there, so it doesn't belong here.
+const MOVED_PAGES: [&str; 8] =
+    ["licences", "customers", "products", "activations", "applications", "purchases", "audit", "account"];
 /// Only the dashboard's own files: no inline scripts, nothing from elsewhere, no framing. Images
 /// may be `data:` URIs (the authenticator QR code).
 const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
@@ -39,21 +48,42 @@ pub async fn serve(method: Method, uri: Uri) -> Response {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
     let relative = path.trim_start_matches('/');
-    if is_public_page(relative) {
-        return apply_form();
+    if relative.is_empty() || PUBLIC_PAGES.contains(&relative.trim_end_matches('/')) {
+        return public_page(StatusCode::OK);
+    }
+    if is_under(ADMIN, relative) {
+        return if names_a_file(relative) { StatusCode::NOT_FOUND.into_response() } else { dashboard() };
+    }
+    if let Some(address) = moved_to(relative, uri.query()) {
+        return Redirect::permanent(&address).into_response();
     }
     match find(relative) {
         Some(bytes) => file(relative, bytes),
-        None => missing(relative),
+        None if names_a_file(relative) => StatusCode::NOT_FOUND.into_response(),
+        None => public_page(StatusCode::NOT_FOUND),
     }
 }
 
-/// The public pages, all in `apply.html`: the key page and application form under `apply`, the buy
-/// page and the purchase status page under `buy`.
-fn is_public_page(relative: &str) -> bool {
-    ["apply", "buy"]
-        .iter()
-        .any(|page| relative == *page || relative.strip_prefix(page).is_some_and(|rest| rest.starts_with('/')))
+/// Whether `relative` is `page` or a path under it.
+fn is_under(page: &str, relative: &str) -> bool {
+    relative.strip_prefix(page).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// Whether the path's last part has a dot, as a file's name does and no page's does.
+fn names_a_file(relative: &str) -> bool {
+    relative.rsplit('/').next().is_some_and(|name| name.contains('.'))
+}
+
+/// Where a page of the dashboard is now, when `relative` is its address from before `/admin`. The
+/// query (a table's filters) goes along.
+fn moved_to(relative: &str, query: Option<&str>) -> Option<String> {
+    let page = match relative {
+        INDEX => "",
+        _ if MOVED_PAGES.iter().any(|page| is_under(page, relative)) => relative,
+        _ => return None,
+    };
+    let query = query.map(|query| format!("?{query}")).unwrap_or_default();
+    Some(format!("/{ADMIN}/{page}{query}"))
 }
 
 /// The paths the API owns: nothing in the dashboard answers them.
@@ -61,21 +91,18 @@ fn is_api(path: &str) -> bool {
     path.starts_with("/api/") || path == "/api" || path.starts_with("/health")
 }
 
-fn apply_form() -> Response {
+/// The public pages' document, which shows the page the address names; with a 404, that there is
+/// none there.
+fn public_page(status: StatusCode) -> Response {
     match find(APPLY) {
-        Some(form) => page(StatusCode::OK, form, APPLY_CONTENT_SECURITY_POLICY),
+        Some(bytes) => page(status, bytes, APPLY_CONTENT_SECURITY_POLICY),
         None => not_built(),
     }
 }
 
-/// A path with no file: a 404 when it names a file (its last part has a dot), otherwise the
-/// dashboard's own page, which routes it.
-fn missing(relative: &str) -> Response {
-    if relative.rsplit('/').next().is_some_and(|name| name.contains('.')) {
-        return StatusCode::NOT_FOUND.into_response();
-    }
+fn dashboard() -> Response {
     match find(INDEX) {
-        Some(index) => file(INDEX, index),
+        Some(bytes) => page(StatusCode::OK, bytes, CONTENT_SECURITY_POLICY),
         None => not_built(),
     }
 }
@@ -85,15 +112,10 @@ fn not_built() -> Response {
 }
 
 fn find(path: &str) -> Option<&'static [u8]> {
-    let path = if path.is_empty() { INDEX } else { path };
     ASSETS.iter().find(|(name, _)| *name == path).map(|(_, bytes)| *bytes)
 }
 
 fn file(path: &str, bytes: &'static [u8]) -> Response {
-    let path = if path.is_empty() { INDEX } else { path };
-    if path == INDEX {
-        return page(StatusCode::OK, bytes, CONTENT_SECURITY_POLICY);
-    }
     if path == APPLY {
         return page(StatusCode::OK, bytes, APPLY_CONTENT_SECURITY_POLICY);
     }

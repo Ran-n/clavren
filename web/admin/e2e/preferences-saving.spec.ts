@@ -8,7 +8,7 @@ import { DEFAULT_PREFERENCES, expect, lastPageSaved, test } from "./fixtures";
 import { savedPreferences, savesNothing, themeButton } from "./preferences-helpers";
 
 test("a theme that can't be saved still applies and says so", async ({ admin, api }) => {
-  await admin.goto("/");
+  await admin.goto("/admin");
   await expect(themeButton(admin)).toBeVisible();
   await lastPageSaved(api, "/");
   await admin.route("**/api/admin/preferences", (route) =>
@@ -43,7 +43,7 @@ test("settings that couldn't be loaded are never saved over", async ({ admin, ap
   });
   try {
     await admin.clock.install();
-    await admin.goto("/licences");
+    await admin.goto("/admin/licences");
     await expect(admin.getByRole("alert").filter({ hasText: "couldn't be loaded" })).toContainText("Reload the page to try again.");
     await admin.getByLabel("Rows").selectOption("25");
     await savesNothing(admin);
@@ -63,7 +63,7 @@ test("a change made just before signing out is saved first", async ({ admin }) =
     if (request.url().endsWith("/api/admin/preferences") && request.method() === "PUT") sent.push(`PUT ${request.postData() ?? ""}`);
     if (request.url().endsWith("/api/admin/session") && request.method() === "DELETE") sent.push("DELETE session");
   });
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await expect(admin.getByLabel("Rows")).toBeVisible();
   await admin.getByLabel("Rows").selectOption("50");
   await admin.getByRole("button", { name: "Sign out" }).click(); // within the save delay
@@ -74,7 +74,7 @@ test("a change made just before signing out is saved first", async ({ admin }) =
 });
 
 test("a setting that couldn't be saved keeps you signed in, with the error", async ({ admin, api }) => {
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await expect(admin.getByLabel("Rows")).toBeVisible();
   await lastPageSaved(api, "/licences");
   await admin.route("**/api/admin/preferences", (route) =>
@@ -92,10 +92,10 @@ test("a setting that couldn't be saved keeps you signed in, with the error", asy
 // Regression: every save sent the whole record from this page's memory, so a tab opened before
 // another one changed the theme put the old theme back with its next change.
 test("a tab left open never undoes what another tab changed", async ({ admin, api }) => {
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await expect(admin.getByLabel("Rows")).toBeVisible();
   const other = await admin.context().newPage();
-  await other.goto("/");
+  await other.goto("/admin");
   const saved = savedPreferences(other);
   await themeButton(other).click(); // System → Light
   await themeButton(other).click(); // Light → Dark
@@ -113,7 +113,7 @@ test("a tab left open never undoes what another tab changed", async ({ admin, ap
 
 // Regression: opening Licences saved the settings again each time, though nothing had changed.
 test("opening a page that changes nothing saves nothing", async ({ admin, api }) => {
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await expect(admin.getByLabel("Rows")).toBeVisible();
   await lastPageSaved(api, "/licences");
   const puts: string[] = [];

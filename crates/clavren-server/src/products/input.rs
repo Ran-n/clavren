@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:42:03.889848
-//+ Revised: 	2026/11/23 01:27:36.125675
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:42:03.889848
++ Revised: 	2026/12/24 18:33:20.043973
+*/
 
 //! What a request may say about a product, new or changed, and the checks every field goes
 //! through before it reaches the database.
@@ -38,6 +38,8 @@ pub struct NewProduct {
     pub accepts_applications: Option<bool>,
     #[serde(default)]
     pub key_instructions: Option<String>,
+    #[serde(default)]
+    pub website_url: Option<String>,
     /// Missing: the server's `CLAVREN_TOKEN_DAYS`.
     #[serde(default, deserialize_with = "whole_days")]
     pub offline_days: Option<i32>,
@@ -62,6 +64,7 @@ pub struct ProductChanges {
     pub is_active: Option<bool>,
     pub accepts_applications: Option<bool>,
     pub key_instructions: Patch<String>,
+    pub website_url: Patch<String>,
     #[serde(deserialize_with = "whole_days")]
     pub offline_days: Option<i32>,
     pub price: Patch<Price>,
@@ -98,6 +101,8 @@ impl NewProduct {
             is_active: self.is_active.unwrap_or(true),
             accepts_applications: self.accepts_applications.unwrap_or(false),
             key_instructions: key_instructions(self.key_instructions.as_deref())?,
+            website_url: website_url(self.website_url.as_deref())?,
+            has_logo: false,
             offline_days: offline_days(self.offline_days.unwrap_or(default_offline_days))?,
             price: PriceColumns::from(self.price),
             sells_online: false,
@@ -118,6 +123,7 @@ impl ProductChanges {
             is_active: self.is_active.unwrap_or(product.is_active),
             accepts_applications: self.accepts_applications.unwrap_or(product.accepts_applications),
             key_instructions: patched_instructions(self.key_instructions, product.key_instructions.clone())?,
+            website_url: patched_website(self.website_url, product.website_url.clone())?,
             offline_days: self.offline_days.map(offline_days).transpose()?.unwrap_or(product.offline_days),
             price: PriceColumns::from(self.price.apply(product.price.price())),
             sells_online: self.sells_online.unwrap_or(product.sells_online),
@@ -172,6 +178,14 @@ fn patched_instructions(patch: Patch<String>, current: Option<String>) -> Result
     }
 }
 
+/// The website after a patch: a new address is checked, a clear or a keep applies as it is.
+fn patched_website(patch: Patch<String>, current: Option<String>) -> Result<Option<String>, ApiError> {
+    match patch {
+        Patch::Set(address) => website_url(Some(&address)),
+        other => Ok(other.apply(current)),
+    }
+}
+
 pub(super) fn changed_fields(before: &Product, after: &Product) -> Vec<&'static str> {
     [
         ("code", before.code != after.code),
@@ -181,6 +195,7 @@ pub(super) fn changed_fields(before: &Product, after: &Product) -> Vec<&'static 
         ("is_active", before.is_active != after.is_active),
         ("accepts_applications", before.accepts_applications != after.accepts_applications),
         ("key_instructions", before.key_instructions != after.key_instructions),
+        ("website_url", before.website_url != after.website_url),
         ("offline_days", before.offline_days != after.offline_days),
         ("price", before.price != after.price),
         ("sells_online", before.sells_online != after.sells_online),

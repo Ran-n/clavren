@@ -19,7 +19,7 @@ test("an application sent on the web is approved, and its key collected on the s
   await expect(applicant.getByText("waiting for the administrator")).toBeVisible();
   await applicant.getByRole("button", { name: "Copy link" }).click();
 
-  await admin.goto("/applications");
+  await admin.goto("/admin/applications");
   const row = admin.getByRole("row").filter({ hasText: name });
   await expect(row).toContainText("For my class");
   await expect(row).toContainText("Web form");
@@ -58,7 +58,7 @@ test("a rejection's reason reaches the applicant", async ({ admin, api, browser 
   await ownAddress(applicant);
   await apply(applicant, product.code, name, `${name.toLowerCase()}@example.com`);
 
-  await admin.goto("/applications");
+  await admin.goto("/admin/applications");
   const row = admin.getByRole("row").filter({ hasText: name });
   await row.getByRole("button", { name: "Reject" }).click();
   const strip = admin.getByRole("group", { name: "Reject" });

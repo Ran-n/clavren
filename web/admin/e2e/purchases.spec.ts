@@ -19,7 +19,7 @@ test("a purchase shows on the Purchases page with its keys, and the filters are 
   await expect(buyer.getByText("Paid. Here are your 3 keys")).toBeVisible();
   await buyer.close();
 
-  await admin.goto("/purchases");
+  await admin.goto("/admin/purchases");
   const row = admin.getByRole("row").filter({ hasText: product.name }).first();
   await expect(row.getByText("Paid", { exact: true })).toBeVisible();
   await expect(row.getByText("€59.97")).toBeVisible();

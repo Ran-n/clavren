@@ -10,7 +10,7 @@ test("reset frees a licence in use, revoke ends it for good", async ({ admin, ap
   const product = await createProduct(api);
   const customer = unique("Carla");
   const issued = (await issue(api, product.id, { customer: { name: customer } })).licences[0]!;
-  await admin.goto(`/licences/${issued.id}`);
+  await admin.goto(`/admin/licences/${issued.id}`);
 
   const reset = admin.getByRole("button", { name: "Reset" });
   await expect(reset).toBeDisabled();
@@ -51,7 +51,7 @@ test("the Revoke strip says when an offline computer locks at the latest, from i
   const product = await createProduct(api);
   await api.call("PATCH", `/products/${product.id}`, { offline_days: 7 });
   const issued = (await issue(api, product.id)).licences[0]!;
-  await admin.goto(`/licences/${issued.id}`);
+  await admin.goto(`/admin/licences/${issued.id}`);
   await admin.getByRole("button", { name: "Revoke" }).click();
   await expect(admin.getByRole("group", { name: "Revoke" })).toContainText("locks at its next check. If it is offline, at the latest in 7 days.");
 });

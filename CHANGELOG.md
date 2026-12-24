@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/24 17:30:03.571143
++ Revised: 	2026/12/24 18:33:19.409206
 -->
 
 # Changelog
@@ -14,6 +14,8 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Added
 
+- A public front page at `/` lists the apps that need a key, each with its logo, name, description and price, leading to its key page, in English, Galician and Spanish
+- Products gained a logo (an SVG up to 64 KB) and a website address, edited on the Products page; the key page shows both. Public API: `GET /api/v1/applications/products` and `…/products/{code}/logo`, and `logo_url` and `website_url` on a product's key page. Admin API: `website_url`, `has_logo` and `/api/admin/products/{id}/logo`
 - Selling keys online through a payment provider, behind one `PaymentProvider` interface. Products gained `sells_online`, a paid purchase issues its keys to the buyer as a customer, and unpaid ones end after 48 hours
 - Stripe as the payment provider, through Stripe Managed Payments, where Stripe is the seller and handles the VAT: `CLAVREN_STRIPE_SECRET_KEY`, `CLAVREN_STRIPE_WEBHOOK_SECRET` and the endpoint `POST /api/v1/payments/stripe`, where Stripe reports payments, refunds and disputes. Without both secrets no product sells online
 - The public buy page (`/buy`) and purchase page (`/buy/status`), and the endpoints `POST /api/v1/purchases` and `POST /api/v1/purchases/status`, with the error codes `purchase_unknown` and `payments_unavailable`
@@ -27,6 +29,7 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
+- The dashboard moved from `/` to `/admin`. Its old addresses (`/licences`, `/products`…) redirect there; an address with no page now answers 404
 - The update check asks GitHub and GitLab at once and takes the newer release, so one of them failing no longer stops it; `CLAVREN_UPDATE_SOURCE_GITLAB` sets the second address, and the dashboard says why a release can't be installed
 - `clavren-client` emits `tracing` events, which an application with only a `log` logger still receives
 - `clavren-client` and `clavren-protocol` use `jiff` instead of the unmaintained `chrono` (RUSTSEC-2026-0543), which changes the client's public API: every `chrono::DateTime<Utc>` (in `Outcome::Licensed`, `Outcome::Expired`, `Clock` and `ManualClock`) became `jiff::Timestamp`, and `ROLLBACK_TOLERANCE` and `PURCHASE_FAST_CHECKS` became `jiff::SignedDuration`. State files and server answers written by earlier versions still read. A licence end past the last time `jiff` holds (9999-12-30T22:00Z) is given as that time

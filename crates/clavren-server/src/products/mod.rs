@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:15.963172
-//+ Revised: 	2026/11/23 01:27:36.047934
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:15.963172
++ Revised: 	2026/12/24 18:33:20.141832
+*/
 
 //! Products: the applications that use Clavren. A product's `code` is the audience of every token
 //! issued for it, so it can't change once the product has licences. Deactivating a product pauses
@@ -16,6 +16,7 @@ mod automatic_code;
 mod checks;
 mod create;
 mod input;
+pub mod logo;
 pub mod message_template;
 pub mod repository;
 mod routes;
@@ -54,6 +55,10 @@ pub struct Product {
     pub accepts_applications: bool,
     /// How to get a key, shown on the product's page at `/apply?product=<code>`.
     pub key_instructions: Option<String>,
+    /// Its page on the website, linked from its key page; always `https://`.
+    pub website_url: Option<String>,
+    /// Whether it has a logo, which has an address of its own ([`logo`]).
+    pub has_logo: bool,
     /// How many days its applications keep working without reaching the server: every token of
     /// its licences lasts this long (capped at the licence's expiry).
     pub offline_days: i32,

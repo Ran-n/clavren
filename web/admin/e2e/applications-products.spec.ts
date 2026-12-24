@@ -11,7 +11,7 @@ test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 test("a product's applications open on the Products page, with a link to its key page", async ({ admin, api }) => {
   const product = await createProduct(api);
-  await admin.goto("/products");
+  await admin.goto("/admin/products");
   const row = admin.getByRole("row").filter({ hasText: product.name });
   await expect(row.getByText("Closed")).toBeVisible();
   await row.getByRole("button", { name: "Copy key page link" }).click();
@@ -32,7 +32,7 @@ const INSTRUCTIONS = "Write to licences@example.com.\nOr buy one at https://exam
 
 test("how to get a key, written on the Products page, shows on the key page with its links", async ({ admin, api, browser }) => {
   const product = await createProduct(api);
-  await admin.goto("/products");
+  await admin.goto("/admin/products");
   const row = admin.getByRole("row").filter({ hasText: product.name });
   await row.getByRole("button", { name: "Edit how to get a key" }).click();
   await row.getByLabel("how to get a key").fill(INSTRUCTIONS);

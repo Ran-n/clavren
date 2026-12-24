@@ -11,7 +11,7 @@ test("revoking a computer on the Activations page frees its licence", async ({ a
   const device = unique("EVA-PC");
   await new Device(device).activate(request, product.code, issued.key, "203.0.113.31");
 
-  await admin.goto("/activations");
+  await admin.goto("/admin/activations");
   await admin.getByLabel("Search by computer, platform or version").fill(device);
   const row = admin.getByRole("row").filter({ hasText: device });
   await expect(row).toContainText(product.name);
@@ -25,7 +25,7 @@ test("revoking a computer on the Activations page frees its licence", async ({ a
 test("the audit log names who did what, and filters by action and admin", async ({ admin, api, credentials }) => {
   const product = await createProduct(api);
   await issue(api, product.id);
-  await admin.goto("/audit");
+  await admin.goto("/admin/audit");
   await admin.getByLabel("Action").selectOption({ label: "Licences" });
   const first = admin.getByRole("row").nth(1);
   await expect(first).toContainText("Licence issued");
@@ -36,7 +36,7 @@ test("the audit log names who did what, and filters by action and admin", async 
 });
 
 test("the Overview counts licences and warns that there is no backup", async ({ admin }) => {
-  await admin.goto("/");
+  await admin.goto("/admin");
   await expect(admin.getByRole("link", { name: /Unused/ })).toBeVisible();
   await expect(admin.getByText("There is no backup yet.")).toBeVisible();
   await admin.getByRole("link", { name: /Unused/ }).click();
@@ -51,7 +51,7 @@ test("the Activations page shows computers in use, the ended ones, or all", asyn
   await new Device(device).activate(request, product.code, issued.key, "203.0.113.32");
   await api.call("POST", `/licences/${issued.id}/reset`, {});
 
-  await admin.goto("/activations");
+  await admin.goto("/admin/activations");
   const state = admin.getByLabel("State");
   const search = admin.getByLabel("Search by computer, platform or version");
   try {
@@ -74,7 +74,7 @@ test("the Activations page shows computers in use, the ended ones, or all", asyn
 test("the audit log shows the days between From and To", async ({ admin, api }) => {
   const product = await createProduct(api);
   await issue(api, product.id);
-  await admin.goto("/audit");
+  await admin.goto("/admin/audit");
   const [from, to] = [admin.getByLabel("From", { exact: true }), admin.getByLabel("To", { exact: true })];
   const today = "2027-03-01"; // the test server's clock stands still on this day
   try {

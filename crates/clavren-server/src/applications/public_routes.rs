@@ -1,38 +1,38 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/11 16:32:48.815352
-+ Revised: 	2026/12/24 12:05:21.865642
++ Revised: 	2026/12/24 18:33:19.727454
 */
 
-//! `/api/v1/applications`: what the form offers, a product's key page, sending an application,
-//! and asking how it went.
+//! `/api/v1/applications`: what the form offers, sending an application, and asking how it went.
+//! The products' own pages answer from `key_pages.rs`.
 //! Like the rest of `/api/v1`, every answer carries the server's time and nothing is cached.
 //! Sending is limited per client address, and so is asking; the name and email are never logged.
 
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use clavren_protocol::wire::{
     ApplicationCreated, ApplicationFormResponse, ApplicationProduct, ApplicationRequest, ApplicationStatusRequest,
-    ApplicationStatusResponse, KeyPageResponse,
+    ApplicationStatusResponse,
 };
 
-use super::submit;
+use super::{key_pages, submit};
 use crate::activations::public_routes::MAX_BODY_BYTES;
 use crate::http::AppState;
 use crate::http::client_ip::ClientIp;
 use crate::http::error::ApiError;
 use crate::http::extract::ApiJson;
 use crate::http::public::{limit, refused};
-use crate::money::Price;
 use crate::products;
 use crate::wire_time::to_wire;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/applications/form", get(form))
-        .route("/applications/products/{code}", get(key_page))
+        .route("/applications/products", get(key_pages::list))
+        .route("/applications/products/{code}", get(key_pages::key_page))
         .route("/applications", post(create))
         .route("/applications/status", post(status))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
@@ -48,33 +48,6 @@ async fn form(State(state): State<AppState>) -> Result<Json<ApplicationFormRespo
         .collect();
     let turnstile_site_key = state.settings.applications.turnstile.as_ref().map(|turnstile| turnstile.site_key.clone());
     Ok(Json(ApplicationFormResponse { products, turnstile_site_key, server_time: to_wire(now) }))
-}
-
-/// A product's key page: how to get a key, and whether it takes applications. Unknown and
-/// inactive products get the same 404, as keys never tell products apart. One indexed read and no
-/// secrets, so, like the form, it has no rate limit.
-async fn key_page(
-    State(state): State<AppState>,
-    ClientIp(ip): ClientIp,
-    Path(code): Path<String>,
-) -> Result<Json<KeyPageResponse>, ApiError> {
-    let now = state.clock.now();
-    let answer = async {
-        let product = products::repository::find_active_by_code(&state.pool, &code)
-            .await?
-            .ok_or_else(ApiError::product_not_found)?;
-        Ok(Json(KeyPageResponse {
-            code: product.code,
-            name: product.name,
-            description: product.description,
-            key_instructions: product.key_instructions,
-            accepts_applications: product.accepts_applications,
-            price: product.price.price().as_ref().map(Price::to_wire),
-            sells_online: product.sells_online && state.payments.for_method("card").is_some(),
-            server_time: to_wire(now),
-        }))
-    };
-    answer.await.map_err(|error| refused(error, "key page", ip, now))
 }
 
 async fn create(

@@ -10,7 +10,7 @@ test("bulk actions change every selected licence", async ({ admin, api }) => {
   const product = await createProduct(api);
   const customer = unique("Bulk customer");
   const issued = (await issue(api, product.id, { customer: { name: customer }, quantity: 3 })).licences;
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   // The search applies a moment after typing; until then the rows on screen are the unfiltered list.
   const searched = admin.waitForResponse((response) => response.url().includes(`q=${encodeURIComponent(customer).replaceAll("%20", "+")}`));
   await admin.getByLabel("Search by key, customer or licence ID").fill(customer);
@@ -47,7 +47,7 @@ test("bulk actions change every selected licence", async ({ admin, api }) => {
 test("the bulk bar sets one expiry date on the selected licences, or none", async ({ admin, api }) => {
   const product = await createProduct(api);
   const issued = (await issue(api, product.id, { quantity: 3, expires_at: "2028-01-31T23:59:59Z" })).licences;
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await productFilter(admin).selectOption({ label: product.name });
   const rows = admin.getByRole("row").filter({ hasText: "31 Jan 2028" });
   await expect(rows).toHaveCount(3);
@@ -76,7 +76,7 @@ test("the bulk bar sets a price on the selected licences, keeping test licences 
   const product = await createProduct(api);
   await issue(api, product.id, { quantity: 2 });
   await api.call("POST", "/licences", { product: product.id, test: true });
-  await admin.goto(`/licences?product=${product.id}`);
+  await admin.goto(`/admin/licences?product=${product.id}`);
   const rows = admin.getByRole("row").filter({ hasText: product.name });
   await expect(rows).toHaveCount(3);
   for (const index of [0, 1, 2]) await rows.nth(index).getByLabel("Select this row").check();

@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.881392
-+ Revised: 	2026/12/24 17:30:04.671588
++ Revised: 	2026/12/24 18:33:21.031353
 -->
 
 # HTTP API
@@ -138,18 +138,41 @@ answer that creates it.
 The active products that take applications, A to Z, and the Cloudflare Turnstile site key the web
 form shows its check with (`null` when the server has no Turnstile keys).
 
+#### `GET /api/v1/applications/products`
+
+```json
+{ "products": [{ "code": "avalio-lite", "name": "Avalio Lite", "description": "Gradebook for one teacher",
+                 "price": { "amount": 1999, "currency": "EUR" },
+                 "logo_url": "/api/v1/applications/products/avalio-lite/logo?v=1798113600000000" }],
+  "server_time": "…" }
+```
+
+What the front page at `/` lists: the active products that take applications or can be bought online
+now, A to Z. `price` is per key; `price` and `logo_url` are `null` without one. No rate limit.
+
+#### `GET /api/v1/applications/products/{code}/logo`
+
+An active product's logo, `image/svg+xml`, which may be cached for a day: `logo_url` gives its address
+with a version that changes with the product. It is as the administrator uploaded it, so it may hold
+scripts: show it only in an `<img>`, which never runs them (the answer's `Content-Security-Policy`
+stops them when it is opened by itself). `404` `not_found` without a logo, and for an inactive or
+unknown product.
+
 #### `GET /api/v1/applications/products/{code}`
 
 ```json
 { "code": "avalio-lite", "name": "Avalio Lite", "description": "Gradebook for one teacher",
   "key_instructions": "Write to licences@example.com…", "accepts_applications": true,
-  "price": { "amount": 1999, "currency": "EUR" }, "sells_online": true, "server_time": "…" }
+  "price": { "amount": 1999, "currency": "EUR" }, "sells_online": true,
+  "logo_url": "/api/v1/applications/products/avalio-lite/logo?v=1798113600000000",
+  "website_url": "https://example.com/avalio-lite/", "server_time": "…" }
 ```
 
 What a product's key page at `/apply?product=<code>` shows: how to get a key, in the
 administrator's words (`null` when none were written), whether it takes applications, its price per
 key (`null` without one), and whether it can be bought online now (`sells_online`: it sells and a
-payment provider takes cards; the page then offers **Buy a key**, leading to `/buy?product=<code>`). Only for
+payment provider takes cards; the page then offers **Buy a key**, leading to `/buy?product=<code>`), its logo and its page on the
+website (`logo_url` and `website_url`, `null` without one). Only for
 an active product: an inactive one and an unknown code are both `404` `product_unavailable`, with
 the same body apart from `server_time`. Refusals are logged with the client address. No rate limit. The pages take `?lang=en|gl|es` to force their language (otherwise the browser's, English
 by default).
@@ -454,6 +477,8 @@ field of an expanded record. Each list says which fields it expands; any other i
   "is_active": true,
   "accepts_applications": false,
   "key_instructions": null,
+  "website_url": "https://example.com/avalio-lite/",
+  "has_logo": true,
   "offline_days": 30,
   "price": { "amount": 1999, "currency": "EUR" },
   "sells_online": false,
@@ -479,6 +504,10 @@ field of an expanded record. Each list says which fields it expands; any other i
   [licence applications](#licence-applications-1). Closing it refuses new ones and keeps those sent.
 - `key_instructions` (up to 2,000 characters, blank as `null`) says how to get a key, shown on the
   product's key page (`/apply?product=<code>`) as plain text with its `https://` addresses as links.
+- `website_url` (up to 500 characters, blank as `null`) is the product's page on your website, linked
+  from its key page: a whole address starting with `https://`.
+- `has_logo` says whether the product has a logo; the logo itself has its own address (below), so
+  lists stay small.
 - `price` is the price per key, `{"amount", "currency"}` or `null`: `amount` is a whole number in the
   currency's minor unit (1999 with `EUR` is €19.99), from 0 (free) to 99,999,999; `currency` is
   three uppercase letters (ISO 4217; only the shape is checked). Issuing fills it in for each new
@@ -495,9 +524,12 @@ field of an expanded record. Each list says which fields it expands; any other i
 | Endpoint | Answer |
 |----------|--------|
 | `GET /api/admin/products?active=true\|false` | A page of products, A to Z by name |
-| `POST /api/admin/products` | `201` with the product and `test_licence` (`{"id", "key"}`, or `null`), sent with `Cache-Control: no-store`. Body: `name`, optional `code`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `offline_days`, `price`, `test_licence` (`false` for none) |
+| `POST /api/admin/products` | `201` with the product and `test_licence` (`{"id", "key"}`, or `null`), sent with `Cache-Control: no-store`. Body: `name`, optional `code`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `website_url`, `offline_days`, `price`, `test_licence` (`false` for none) |
 | `GET /api/admin/products/{id}` | The product |
-| `PATCH /api/admin/products/{id}` | The product after the change. Any of `code`, `name`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `offline_days`, `price` (`null` clears it), `sells_online` |
+| `PATCH /api/admin/products/{id}` | The product after the change. Any of `code`, `name`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `website_url`, `offline_days`, `price` (`null` clears it), `sells_online` |
+| `GET /api/admin/products/{id}/logo` | The logo, `image/svg+xml`, of any product, active or not; `404` without one. For an `<img>` only |
+| `PUT /api/admin/products/{id}/logo` | The product, with its logo set or replaced. Body: `{"svg": "<svg xmlns=…"}`, an SVG up to 64 KiB; anything else is `invalid_request` |
+| `DELETE /api/admin/products/{id}/logo` | The product, without a logo |
 | `GET /api/admin/products/{id}/usage` | `{"licences": 120, "in_use": 34}`: what deleting it would take with it |
 | `DELETE /api/admin/products/{id}` | `204`. The product, every licence of it (no 1,000 limit), their keys and activations; one `licence.deleted` audit entry per licence and a `product.deleted` with the counts |
 

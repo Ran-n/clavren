@@ -13,7 +13,7 @@ test("a customer's link can hide that customer instead", async ({ admin, api }) 
   const customer = unique("Linked customer");
   const issued = await issue(api, product.id, { customer: { name: customer } });
   await issue(api, product.id, { quantity: 2 });
-  await admin.goto(`/licences?customer=${issued.customer!.id}`);
+  await admin.goto(`/admin/licences?customer=${issued.customer!.id}`);
   await expect(admin).toHaveURL(/\/licences$/);
   await expect(admin.getByText("Showing one customer's licences.")).toBeVisible();
   await admin.getByRole("button", { name: "Hide this customer instead" }).click();
@@ -25,7 +25,7 @@ test("a customer's link can hide that customer instead", async ({ admin, api }) 
   await admin.getByRole("button", { name: "Show every customer" }).click();
   await expect(rows).toHaveCount(3);
 
-  await admin.goto(`/licences?not_customer=${issued.customer!.id}`);
+  await admin.goto(`/admin/licences?not_customer=${issued.customer!.id}`);
   await expect(admin.getByText("Hiding one customer's licences.")).toBeVisible();
   await expect(admin).toHaveURL(/\/licences$/);
 });
@@ -37,7 +37,7 @@ test("the customer field lists every customer A to Z, narrows as you type, and p
   const ana = unique("Ana Picker");
   const email = `${ana.replace(/\W/g, "").toLowerCase()}@example.com`;
   await api.call("POST", "/customers", { name: ana, email });
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   const field = panel.getByRole("combobox", { name: "Customer (optional)" });
@@ -94,7 +94,7 @@ test("the customer field lists every customer A to Z, narrows as you type, and p
 test("a customer list that fails to load says so, and Retry recovers", async ({ admin }) => {
   const failing = "**/api/admin/customers?*";
   await admin.route(failing, (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"internal_error","message":""}' }));
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   const field = panel.getByRole("combobox", { name: "Customer (optional)" });
@@ -113,7 +113,7 @@ test("a row's customer is set in place, and the bulk bar sets customers and reas
   const issued = (await issue(api, product.id, { quantity: 3 })).licences;
   const revoked = issued[0]!;
   await api.call("POST", `/licences/${revoked.id}/revoke`, {});
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await productFilter(admin).selectOption({ label: product.name });
   const rows = admin.getByRole("row").filter({ hasText: product.name });
   await expect(rows).toHaveCount(3);
@@ -152,7 +152,7 @@ test("a row's customer is set in place, and the bulk bar sets customers and reas
 // typing a new customer's name and pressing Enter issued licences at once.
 test("Enter in the customer field never issues", async ({ admin, api }) => {
   const product = await createProduct(api);
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   await panel.getByLabel("Product").selectOption({ label: product.name });

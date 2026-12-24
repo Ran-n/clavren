@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 01:27:35.183375
-//+ Revised: 	2026/11/23 10:48:21.438081
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 01:27:35.183375
++ Revised: 	2026/12/24 18:33:20.644016
+*/
 
 //! Keys sold online: a payment provider reports a purchase paid, and its keys are issued to the
 //! buyer as a customer, once, whatever happened to the product meanwhile; a checkout never paid
@@ -17,6 +17,7 @@ mod buying;
 mod collecting;
 #[path = "../common/mod.rs"]
 mod common;
+mod front_page;
 mod refunds;
 mod selling;
 

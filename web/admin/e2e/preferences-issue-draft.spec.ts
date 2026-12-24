@@ -18,7 +18,7 @@ async function customerNamed(api: AdminApi): Promise<{ id: string; name: string;
 
 /** Opens the Issue panel and picks `name` from the customer list. */
 async function pickCustomer(admin: Page, name: string) {
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   const field = panel.getByRole("combobox", { name: "Customer (optional)" });
@@ -66,7 +66,7 @@ test("a remembered customer deleted since leaves the field empty, with no error"
 });
 
 test("notes holding a licence key are not remembered", async ({ admin, api }) => {
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   await panel.getByLabel("Notes (optional)").fill("ok");

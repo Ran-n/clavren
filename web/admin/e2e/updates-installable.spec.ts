@@ -12,7 +12,7 @@ test.afterEach(clean);
 test("a release not uploaded yet can't be installed", async ({ admin, api }) => {
   writeFileSync(INSTALLER, "#!/bin/sh\n");
   writeLatest(newer(await running(api)), { installable: false });
-  await admin.goto("/");
+  await admin.goto("/admin");
   await expect(admin.getByRole("button", { name: /^Update to/ })).toBeDisabled();
 });
 
@@ -20,7 +20,7 @@ test("a release whose signature doesn't verify can't be installed, and says why"
   writeFileSync(INSTALLER, "#!/bin/sh\n");
   const version = newer(await running(api));
   writeLatest(version, { installable: false, reason: "unsigned" });
-  await admin.goto("/");
+  await admin.goto("/admin");
   await expect(admin.getByText(`Clavren ${version} is out, but its signature doesn't verify`)).toBeVisible();
   await expect(admin.getByRole("button", { name: `Update to ${version}` })).toBeDisabled();
   await expect(api.call("POST", "/updates/install", { version, skip_backup: true })).rejects.toThrow(/409 .*update_not_available/);
@@ -33,6 +33,6 @@ test("a forge that failed while the other answered is named on the Overview", as
       { name: "gitlab", ok: true, reason: null },
     ],
   });
-  await admin.goto("/");
+  await admin.goto("/admin");
   await expect(admin.getByText("GitHub didn't answer (the request timed out); checked GitLab.")).toBeVisible();
 });

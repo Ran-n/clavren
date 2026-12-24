@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.447469
-+ Revised: 	2026/12/24 12:05:22.817108
++ Revised: 	2026/12/24 18:33:21.109867
 -->
 
 # Client integration
@@ -134,8 +134,9 @@ it and `activate` fails until the application starts again.
 
 The key prompt shows a **How to get a key** link that opens `client.get_key_url()` in the default
 browser. That is the product's key page on the licence server, `<server>/apply?product=<code>`,
-where the administrator writes how to get a key (on the dashboard's Products page) and, when the
-product takes applications, people apply. Keep no instructions of your own in the application:
+with its logo, a link to its page on your website, how to get a key (all set on the dashboard's
+Products page) and, when the product takes applications, the form to apply. Link to this page, not
+to the server's front page, which lists every product: the visitor already chose yours. Keep no instructions of your own in the application:
 the page's text changes for every installed copy at once, with no release. `get_key_url()` never
 goes online, so it can be called on the UI thread.
 

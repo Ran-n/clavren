@@ -139,3 +139,90 @@ body {
 .buy-notes p {
   margin: 0;
 }
+
+/* A product's logo, or its first letter without one. */
+.product-logo {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  object-fit: contain;
+}
+
+.product-logo--letter {
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.apply-key-page__header {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.apply-key-page__website {
+  margin: 0;
+}
+
+/* The front page: one card per product, the whole card its link. */
+.front-intro {
+  margin: 0;
+}
+
+.front-products {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.front-product {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: var(--shadow);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.front-product:hover {
+  border-color: var(--color-primary);
+}
+
+.front-product__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.front-product__name {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+/* One line's worth: a longer description is on the key page. */
+.front-product__description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--color-text-muted);
+}
+
+.front-product__price {
+  flex: none;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}

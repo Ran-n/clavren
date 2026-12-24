@@ -23,7 +23,7 @@ async function copiedGone(panel: import("@playwright/test").Locator): Promise<vo
 test("issuing licences to a new customer copies their keys, then copying each, the message and downloading the CSV", async ({ admin, api }) => {
   const product = await createProduct(api);
   const customer = unique("Ana López");
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   await panel.getByLabel("Product").selectOption({ label: product.name });
@@ -73,7 +73,7 @@ test("issuing licences to a new customer copies their keys, then copying each, t
 
 test("one licence with no customer is copied as soon as it's issued", async ({ admin, api }) => {
   const product = await createProduct(api);
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   await panel.getByLabel("Product").selectOption({ label: product.name });
@@ -104,7 +104,7 @@ test("a refused copy says so and the keys stay", async ({ admin, api }) => {
     navigator.clipboard.writeText = refuse;
   });
   const product = await createProduct(api);
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   await panel.getByLabel("Product").selectOption({ label: product.name });
@@ -118,7 +118,7 @@ test("a failed issue shows no copy notice", async ({ admin, api }) => {
   const errors: Error[] = [];
   admin.on("pageerror", (error) => errors.push(error));
   const product = await createProduct(api);
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   await panel.getByLabel("Product").selectOption({ label: product.name });
@@ -133,7 +133,7 @@ test("a failed issue shows no copy notice", async ({ admin, api }) => {
 test("a key is revealed on request, and inline edits save on Enter or leaving, and cancel on Escape", async ({ admin, api }) => {
   const product = await createProduct(api);
   const issued = (await issue(api, product.id)).licences[0]!;
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByLabel("Search by key, customer or licence ID").fill(issued.key.toLowerCase().replaceAll("-", " "));
   const row = admin.getByRole("row").filter({ hasText: product.name });
   await expect(row).toHaveCount(1);
@@ -168,7 +168,7 @@ test("a key is revealed on request, and inline edits save on Enter or leaving, a
 test("issuing fills in the product's price, which can change, and test licences get none", async ({ admin, api }) => {
   const product = await createProduct(api);
   await api.call("PATCH", `/products/${product.id}`, { price: { amount: 1999, currency: "EUR" } });
-  await admin.goto("/licences");
+  await admin.goto("/admin/licences");
   await admin.getByRole("button", { name: "Issue licences" }).click();
   const panel = admin.getByRole("region", { name: "Issue licences" });
   await panel.getByLabel("Product").selectOption({ label: product.name });

@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:05:27.514199
-//+ Revised: 	2026/11/14 12:05:27.514199
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:05:27.514199
++ Revised: 	2026/12/24 18:33:20.875251
+*/
 
 //! What the database itself refuses about products.
 
@@ -86,4 +86,26 @@ async fn prices_are_whole_minor_units_with_a_currency_and_never_on_a_test_licenc
     sqlx::query(priced).bind(sold).execute(&pool).await.unwrap();
     let half = "UPDATE licenses SET price_currency = NULL WHERE id = $1";
     assert!(is_check_or_unique_violation(&sqlx::query(half).bind(sold).execute(&pool).await.unwrap_err()));
+}
+
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn a_logo_is_at_most_64_kib_and_a_website_is_https(pool: PgPool) {
+    let id = product(&pool, "avalio-lite").await;
+    let logo = "UPDATE products SET logo_svg = $2 WHERE id = $1";
+    let website = "UPDATE products SET website_url = $2 WHERE id = $1";
+    let long = format!("https://{}", "x".repeat(493));
+    for (set, bad) in [
+        (logo, String::new()),
+        (logo, "x".repeat(65_537)),
+        (website, "http://example.com".into()),
+        (website, "javascript:alert(1)".into()),
+        (website, "https://".into()),
+        (website, long),
+    ] {
+        let error = sqlx::query(set).bind(id).bind(&bad).execute(&pool).await.unwrap_err();
+        assert!(is_check_or_unique_violation(&error), "{set}: {} characters", bad.len());
+    }
+    for (set, good) in [(logo, Some("x".repeat(65_536))), (website, Some("https://example.com".into())), (logo, None)] {
+        sqlx::query(set).bind(id).bind(good).execute(&pool).await.unwrap();
+    }
 }

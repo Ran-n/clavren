@@ -9,6 +9,13 @@ export const en = {
   "page.incompleteLink": "This link is incomplete: it should end with # and a long code. Open the whole link you were given.",
   "page.failed": "Something went wrong while showing this page. Reload the page to try again.",
   "page.reload": "Reload",
+  "page.notFound": "There is no page here",
+  "page.toFront": "See every app",
+
+  "front.choose": "Choose the app you need a key for.",
+  "front.none": "No app takes key requests right now.",
+  "front.price": "{price} per key",
+  "front.free": "Free",
 
   "form.loading": "Loading the form…",
   "form.productClosed": "This product doesn't take applications at the moment.",
@@ -31,6 +38,7 @@ export const en = {
   "key.loading": "Loading…",
   "key.askSeller": "Ask the seller of {product} for a licence key.",
   "key.buy": "Buy a key — {price}",
+  "key.website": "More about {product}",
 
   "status.looking": "Looking up your application…",
   "status.sent": "Your application was sent. Keep this page's link: it is the only way to see how it went and to collect your key.",

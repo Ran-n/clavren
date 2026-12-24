@@ -1,4 +1,5 @@
-// The public pages: a product's key page at `/apply?product=<code>` (how to get a key, Buy when it
+// The public pages: the front page at `/` with every application that takes requests or sells, a
+// product's key page at `/apply?product=<code>` (how to get a key, Buy when it
 // sells online, and the form when it takes applications), the form with a product picker at
 // `/apply`, an application's private status page at `/apply/status#<secret>`, the buy page at
 // `/buy?product=<code>` and a purchase's own page at `/buy/status`. They follow the system's light
@@ -6,11 +7,14 @@
 
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { justUpdated } from "../updates/updateStorage";
 import { ErrorBoundary } from "../shared/components/ErrorBoundary";
 import { ApplyForm } from "./ApplyForm";
 import { BUY_PATH, BuyRoute, PURCHASE_PATH, PurchaseRoute } from "./BuyRoutes";
+import { FrontPage } from "./FrontPage";
 import { langQuery, startLocale, t } from "./i18n";
 import { KeyPage } from "./KeyPage";
+import { NotFound } from "./NotFound";
 import { StatusView } from "./StatusView";
 import "../shared/theme.css";
 import "../shared/styles/layout.css";
@@ -91,11 +95,17 @@ function ApplyPage() {
 
 /** The page the address names. */
 function PublicPage() {
-  const path = window.location.pathname;
+  const path = window.location.pathname.replace(/\/+$/, "");
   if (path === PURCHASE_PATH) return <PurchaseRoute />;
   if (path === BUY_PATH) return <BuyRoute />;
-  return <ApplyPage />;
+  if (path === "") return <FrontPage />;
+  if (["/apply", STATUS_PATH, "/apply.html"].includes(path)) return <ApplyPage />;
+  return <NotFound />;
 }
+
+// The dashboard was at `/` until 0.8.0: updating to it from the old Overview reloads this address,
+// and the administrator belongs in the dashboard.
+if (window.location.pathname === "/" && justUpdated()) window.location.replace("/admin");
 
 startLocale();
 const rootElement = document.getElementById("root");

@@ -9,6 +9,13 @@ export const gl: Messages = {
   "page.incompleteLink": "Esta ligazón está incompleta: debería rematar cun # e un código longo. Abre a ligazón completa que recibiches.",
   "page.failed": "Algo fallou ao mostrar esta páxina. Recárgaa para tentalo de novo.",
   "page.reload": "Recargar",
+  "page.notFound": "Aquí non hai ningunha páxina",
+  "page.toFront": "Ver todas as aplicacións",
+
+  "front.choose": "Escolle a aplicación para a que precisas unha clave.",
+  "front.none": "Agora mesmo ningunha aplicación admite solicitudes de clave.",
+  "front.price": "{price} por clave",
+  "front.free": "De balde",
 
   "form.loading": "Cargando o formulario…",
   "form.productClosed": "Este produto non admite solicitudes neste momento.",
@@ -31,6 +38,7 @@ export const gl: Messages = {
   "key.loading": "Cargando…",
   "key.askSeller": "Pídelle unha clave de licenza a quen vende {product}.",
   "key.buy": "Mercar unha clave — {price}",
+  "key.website": "Máis sobre {product}",
 
   "status.looking": "Buscando a túa solicitude…",
   "status.sent": "Enviouse a túa solicitude. Garda a ligazón desta páxina: é o único xeito de ver como foi e de recoller a túa clave.",
