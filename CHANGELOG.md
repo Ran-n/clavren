@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/24 11:26:09.735906
++ Revised: 	2026/12/24 13:13:59.313429
 -->
 
 # Changelog
@@ -32,6 +32,10 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 - `scripts/ci.sh` runs `cargo audit`, and a version tag runs only the tests Windows skips before drafting the GitHub release
 - The checks run on the PC before each push; GitHub runs them only for pull requests and by hand, and GitLab no longer runs a pipeline: its releases are made by hand
 - `scripts/ci.sh` runs on Windows Git Bash as well: it finds the PostgreSQL 17 client in its installer folder and stops when `pg_dump` is not version 17. `docs/development.md` says to run it before pushing
+
+### Fixed
+
+- A fresh checkout on Windows keeps LF line ends, so the test that compares the Breren logo byte for byte passes there too
 
 ### Security
 
