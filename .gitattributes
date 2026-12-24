@@ -1,3 +1,5 @@
+# LF in every checkout, on Windows too: tests compare files such as the Breren logo byte for byte.
+* text=auto eol=lf
 # Run on Linux (the Raspberry Pi): bash and systemd need LF line endings in every checkout.
 *.sh      text eol=lf
 *.service text eol=lf
