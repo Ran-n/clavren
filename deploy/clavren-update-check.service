@@ -5,6 +5,8 @@
 Description=Clavren update check
 After=network-online.target
 Wants=network-online.target
+# Checks asked for in quick succession would otherwise stop the path unit that starts them, for good.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

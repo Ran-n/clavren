@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.863098
-+ Revised: 	2026/12/29 00:30:10.210963
++ Revised: 	2026/12/29 00:48:09.247113
 */
 
 //! What a token sees: everything but personal data, and that too when it was made to.
@@ -32,6 +32,15 @@ async fn with_ana(applying: &Applying) -> Vec<String> {
     assert_eq!(approval.status, StatusCode::OK, "{:?}", approval.body);
     let (rejected, _) = applying.applied(json!({})).await;
     assert_eq!(applying.reject(&rejected, json!({ "reason": "Ana asked twice" })).await.status, StatusCode::OK);
+    sqlx::query(
+        "INSERT INTO purchases (id, product_id, customer_id, quantity, unit_amount, currency, method, provider, secret_hash, payment_ref, created_at, paid_at)
+         VALUES (gen_random_uuid(), $1::uuid, $2::uuid, 1, 1999, 'EUR', 'card', 'fake', decode(repeat('01', 32), 'hex'), 'pi_1', now(), now())",
+    )
+    .bind(&licensing.product_id)
+    .bind(customer.as_str())
+    .execute(applying.admin().pool())
+    .await
+    .unwrap();
     let licence_fields = "expand=product,active_activation";
     let nested = "expand=licence.product,licence.active_activation";
     vec![
@@ -61,6 +70,7 @@ async fn personal_data_shows_only_to_a_token_made_for_it(pool: PgPool) {
     for path in &paths {
         let reply = read(&fixture.app, &plain, path).await;
         assert_eq!(reply.status, StatusCode::OK, "{path}: {:?}", reply.body);
+        assert_ne!(reply.body["data"], json!([]), "{path} is empty, so it proves nothing");
         for personal in PERSONAL {
             assert!(!reply.text.contains(personal), "{path} shows {personal}");
         }

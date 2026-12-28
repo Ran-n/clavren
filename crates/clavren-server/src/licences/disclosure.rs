@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:15.076583
-+ Revised: 	2026/12/28 14:23:37.754592
++ Revised: 	2026/12/29 00:48:09.187142
 */
 
 //! The three ways a stored key leaves the server: **Reveal**, **Copy message** and CSV export.
@@ -123,7 +123,7 @@ fn csv_line(
     cells.iter().map(|cell| csv_cell(cell)).collect::<Vec<_>>().join(",")
 }
 
-// One CSV cell. A value a spreadsheet would run as a formula (starting with `=`, `+`, `-`, `@`,
+/// One CSV cell. A value a spreadsheet would run as a formula (starting with `=`, `+`, `-`, `@`,
 /// tab or carriage return) gets a leading `'`; a value with a comma, quote or line break is quoted.
 pub fn csv_cell(value: &str) -> String {
     let guarded =

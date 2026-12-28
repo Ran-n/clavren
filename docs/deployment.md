@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.627908
-+ Revised: 	2026/12/29 00:32:30.492066
++ Revised: 	2026/12/29 00:48:09.631914
 -->
 
 # Deployment
@@ -462,7 +462,8 @@ HTTPS-only.
 | See recent backups | `journalctl -u clavren-backup -n 20`, or the dashboard's Overview (**Backups**) |
 | List admins | `clavren-admin list-admins` |
 | Add an admin | `clavren-new-admin` (nothing stays on screen), or `clavren-admin create-admin NAME` |
-| Forgotten password or lost phone | `clavren-admin reset-password NAME` (new password, new authenticator, new recovery codes; removes their paired devices) |
+| Forgotten password or lost phone | `clavren-admin reset-password NAME` (new password, new authenticator, new recovery codes; removes their paired devices and revokes their API tokens) |
+| An API token leaked, or its program isn't used any more | **Account → API tokens → Revoke** |
 | Lost phone or computer with the admin app | **Account → Devices → Remove** on the dashboard; its key and its sessions stop at once |
 | Block an admin | `clavren-admin disable-admin NAME` (`enable-admin` undoes it) |
 

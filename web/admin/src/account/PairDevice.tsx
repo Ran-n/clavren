@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:11.366339
-+ Revised: 	2026/12/28 22:23:00.771887
++ Revised: 	2026/12/29 00:48:10.011605
 */
 
 // "Pair a device": a button that turns into the form asking for the password and a code, and then
@@ -11,15 +11,16 @@ import { Button } from "../shared/components/Button";
 import { CopyButton } from "../shared/components/Copy";
 import { ErrorNotice, Notice } from "../shared/components/Notice";
 import { formatDateTime } from "../shared/format";
-import { useFocusOnClose } from "../shared/hooks";
+import { useFocusOnClose, useFocusOnOpen } from "../shared/hooks";
 import type { Device, Invite } from "./deviceApi";
 import { TextField } from "./Form";
 import { qrSource } from "./qr";
 import { usePairing } from "./usePairing";
 
 function InviteShown({ invite, onClose }: { invite: Invite; onClose: () => void }) {
+  const shown = useFocusOnOpen<HTMLDivElement>();
   return (
-    <div className="pairing" role="group" aria-label="Pair a device">
+    <div className="pairing" role="group" aria-label="Pair a device" ref={shown} tabIndex={-1}>
       <p>In the Clavren admin app on the device, scan this code, or type the address and the code.</p>
       <img className="qr" src={qrSource(invite.qr_svg)} alt="QR code to pair a device" width={200} height={200} />
       <dl className="pairing__typed">

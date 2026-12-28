@@ -17,6 +17,11 @@ export type Selection = {
   clear: () => void;
 };
 
+/** Whether nothing was ticked, unticked or cleared between the two: a question asked about one selection must not be answered for another. */
+export function sameSelection(a: Selection, b: Selection): boolean {
+  return a.ids === b.ids && a.allMatching === b.allMatching && a.excluded === b.excluded;
+}
+
 /** Ticked rows; cleared whenever `scope` (the filters) changes. */
 export function useSelection(scope: string): Selection {
   const [ids, setIds] = useState<Set<string>>(new Set());

@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.375058
-+ Revised: 	2026/12/29 00:30:07.286706
++ Revised: 	2026/12/29 00:48:09.569338
 -->
 
 # Backup and recovery
@@ -151,7 +151,8 @@ it is revoked again.
 
 It also brings back what was deleted after the backup: licences, with their keys (which work
 again), and products with all their licences. Delete them again after the restore if they should
-stay gone. So does an admin's paired device: remove a lost one again under **Account → Devices**.
+stay gone. So does an admin's paired device: remove a lost one again under **Account → Devices**. And so do revoked
+API tokens: revoke them again under **Account → API tokens**, at once if one had leaked.
 
 ### Without `master.key`
 

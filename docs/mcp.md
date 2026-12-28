@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.900554
-+ Revised: 	2026/12/29 00:32:30.457242
++ Revised: 	2026/12/29 00:48:09.694748
 -->
 
 # Clavren — Connecting Claude
@@ -62,7 +62,8 @@ close Claude and repeat step 1 with the new version.
 | `list_activations` | The computers licences were used on: platform, version, dates |
 | `list_applications` | Applications for a licence, by product and state |
 | `list_purchases` | Online sales, with refunds and disputes |
-| `personal_find_customers` | Customers' names, emails and notes |
+| `personal_find_customers` | Customers' names, emails and notes, by part of a name or email |
+| `personal_read_customer` | The same of one customer, by the ID a licence or a sale gives |
 | `personal_read_application` | One application with who sent it and their message |
 | `personal_read_licence_notes` | Your notes on one licence, why it was revoked, and the computer's name |
 
@@ -80,8 +81,10 @@ What Claude reads is sent to Anthropic as part of your conversation, so people's
   { "permissions": { "ask": ["mcp__clavren__personal_*"] } }
   ```
 
-An applicant's message is a stranger's text. The tool tells Claude to treat it as such, and since
-nothing here can change the server, a message that tries to give Claude orders gets nowhere in Clavren.
+An applicant's message is a stranger's text, and so are the platform and version that an application
+says it runs on. The tools tell Claude to treat them as such, and since nothing here can change the
+server, a text that tries to give Claude orders gets nowhere in Clavren. It could still try to reach
+the other tools of the same conversation, so keep asking before those that change something.
 
 ## Take the access away
 
@@ -100,11 +103,11 @@ removes the tools. `clavren-admin reset-password` and `disable-admin` revoke all
 | "can't be reached" | Check the address and your connection |
 
 `clavren-mcp` logs to standard error which address of the server it asked and the status it got, never
-the answers. `CLAVREN_MCP_LOG=debug` logs more.
+the answers. `CLAVREN_MCP_LOG=warn` logs only what fails.
 
 ## Other systems
 
 On macOS and Linux nothing is saved, because `login` can only protect the token with Windows. Give the
 address and the token in the environment of the program that starts it, from a password manager:
 `CLAVREN_MCP_SERVER` and `CLAVREN_MCP_TOKEN`. They work on Windows too, and win over the saved
-connection. `CLAVREN_MCP_DIR` moves the saved connection out of `.clavren` in your home folder.
+connection; set both or neither. `CLAVREN_MCP_DIR` moves the saved connection out of `.clavren` in your home folder.

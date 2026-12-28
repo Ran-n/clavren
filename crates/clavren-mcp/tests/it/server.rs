@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.530149
-+ Revised: 	2026/12/29 00:30:09.399384
++ Revised: 	2026/12/29 00:48:09.064551
 */
 
 //! A real Clavren server on a port of its own, with Ana in every place a person can be, and API
@@ -79,6 +79,8 @@ impl Running {
     pub fn program(&self, token: &str) -> Command {
         let mut command = program(&self.folder.path().join("mcp"));
         command.env("CLAVREN_MCP_SERVER", &self.url).env("CLAVREN_MCP_TOKEN", token);
+        // a proxy that isn't there: a server on this computer is asked directly
+        command.env("ALL_PROXY", "http://127.0.0.1:9").env("HTTP_PROXY", "http://127.0.0.1:9");
         command
     }
 

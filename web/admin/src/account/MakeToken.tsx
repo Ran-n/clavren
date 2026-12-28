@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.978671
-+ Revised: 	2026/12/29 00:30:10.442370
++ Revised: 	2026/12/29 00:48:09.948245
 */
 
 // "Make a token": a button that turns into the form asking what the token is for, and then into the
@@ -11,13 +11,14 @@ import { useState, type FormEvent } from "react";
 import { Button } from "../shared/components/Button";
 import { CopyButton } from "../shared/components/Copy";
 import { ErrorNotice } from "../shared/components/Notice";
-import { useFocusOnClose } from "../shared/hooks";
+import { useFocusOnClose, useFocusOnOpen } from "../shared/hooks";
 import { TextField } from "./Form";
 import type { NewToken } from "./tokenApi";
 
 function TokenShown({ secret, onClose }: { secret: string; onClose: () => void }) {
+  const shown = useFocusOnOpen<HTMLDivElement>();
   return (
-    <div className="pairing" role="group" aria-label="New API token">
+    <div className="pairing" role="group" aria-label="New API token" ref={shown} tabIndex={-1}>
       <p>Copy the token now: it isn't shown again. Whoever has it can read this server until you revoke it.</p>
       <p>
         <code className="secret">{secret}</code> <CopyButton label="Copy" text={() => Promise.resolve(secret)} />

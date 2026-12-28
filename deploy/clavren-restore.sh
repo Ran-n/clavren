@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/11/03 05:07:51.919967
-#+ Revised: 	2026/12/28 14:23:39.549518
+#+ Revised: 	2026/12/29 00:50:46.045762
 # ------------------------------------------------------------------------------
 
 # Restores a Clavren backup made by clavren-backup.sh onto this machine: checks the BLAKE3
@@ -72,7 +72,8 @@ data_dir=${CLAVREN_DATA_DIR:-/var/lib/clavren}
 (cd "$(dirname "$archive")" && b3sum --check --quiet "$(basename "$archive").b3") || fail "checksum mismatch: the archive is damaged"
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+new_key=$data_dir/master.key.restoring
+trap 'rm -rf "$work" "$new_key"' EXIT
 tar_file=$archive
 if [[ $archive == *.age ]]; then
     [[ -n $identity ]] || fail "$archive is encrypted: pass the age identity file as the second argument"
@@ -81,14 +82,18 @@ if [[ $archive == *.age ]]; then
 fi
 tar -C "$work" -xf "$tar_file" clavren.dump master.key
 
+# On the data disk before anything stops: once the database is restored, only a rename is left to do.
+install -d -o clavren -g clavren -m 0700 "$data_dir"
+install -o clavren -g clavren -m 0600 "$work/master.key" "$new_key"
+
 systemctl stop clavren
 # One transaction: a failed restore leaves the database as it was, so Clavren can start again on it.
 if ! restore_database "$work/clavren.dump" "$database_url"; then
     systemctl start clavren
     fail "the restore failed (see above); nothing was changed and Clavren was started again"
 fi
-install -d -o clavren -g clavren -m 0700 "$data_dir"
-install -o clavren -g clavren -m 0600 "$work/master.key" "$data_dir/master.key"
+mv -f "$new_key" "$data_dir/master.key" ||
+    fail "the database was restored but its master.key was not put in $data_dir, so Clavren stays stopped: run this again"
 systemctl start clavren
 
 # shellcheck disable=SC2016 # the backquotes are shown, not run

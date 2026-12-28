@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.295607
-+ Revised: 	2026/12/29 00:30:08.549499
++ Revised: 	2026/12/29 00:48:08.807874
 */
 
 //! Which server to ask, and with which token. `login` keeps both in one file, protected by Windows
@@ -9,13 +9,21 @@
 
 use std::path::PathBuf;
 
-use clavren_client::store::{FileStore, Protector, SecretStore, StoreError};
+use clavren_client::store::{FileStore, SecretStore, StoreError};
 use serde::{Deserialize, Serialize};
 
 const SERVER_VAR: &str = "CLAVREN_MCP_SERVER";
 const TOKEN_VAR: &str = "CLAVREN_MCP_TOKEN";
 /// The folder of the connection file, instead of `.clavren` in the home folder.
 const FOLDER_VAR: &str = "CLAVREN_MCP_DIR";
+
+/// `address` without the page after the server's name: what people copy is often the dashboard's own.
+pub fn server_of(address: &str) -> String {
+    let address = address.trim();
+    let name = address.find("://").map_or(0, |scheme| scheme + 3);
+    let end = address[name..].find(['/', '?', '#']).map_or(address.len(), |page| name + page);
+    address[..end].to_string()
+}
 
 /// Never `Debug`: the token must not reach a log.
 #[derive(Clone, Serialize, Deserialize)]
@@ -24,13 +32,22 @@ pub struct Connection {
     pub token: String,
 }
 
+#[cfg(windows)]
+const HOW_TO_CONNECT: &str = "The user has to run `clavren-mcp login <the server's address>` in a terminal, with an \
+                              API token made on the Account page of the server's dashboard";
+#[cfg(not(windows))]
+const HOW_TO_CONNECT: &str = "The user has to set CLAVREN_MCP_SERVER and CLAVREN_MCP_TOKEN, an API token made on the \
+                              Account page of the server's dashboard, for the program that starts clavren-mcp";
+
 #[derive(Debug, thiserror::Error)]
 pub enum ConnectionError {
-    #[error(
-        "not connected to a Clavren server yet. The user has to run `clavren-mcp login <the server's address>` in a \
-         terminal, with an API token made on the Account page of the server's dashboard"
-    )]
+    #[error("not connected to a Clavren server yet. {HOW_TO_CONNECT}")]
     Missing,
+    #[error("{0} is not set, though the other half of the connection is: set both, or neither to use the saved one")]
+    HalfSet(&'static str),
+    #[cfg(not(windows))]
+    #[error("only Windows can protect a saved token. {HOW_TO_CONNECT}")]
+    NothingProtects,
     #[error("the saved connection can't be read or written ({0}); run `clavren-mcp login` again")]
     Store(String),
     #[error("there is no home folder to keep the connection in; set {FOLDER_VAR}")]
@@ -39,14 +56,23 @@ pub enum ConnectionError {
 
 /// The environment's connection when it names one, else the saved one.
 pub fn load() -> Result<Connection, ConnectionError> {
-    if let (Ok(server), Ok(token)) = (std::env::var(SERVER_VAR), std::env::var(TOKEN_VAR)) {
-        return Ok(Connection { server, token });
+    match (std::env::var(SERVER_VAR), std::env::var(TOKEN_VAR)) {
+        (Ok(server), Ok(token)) => return Ok(Connection { server: server_of(&server), token }),
+        // the saved connection may be to another server than the one meant
+        (Ok(_), Err(_)) => return Err(ConnectionError::HalfSet(TOKEN_VAR)),
+        (Err(_), Ok(_)) => return Err(ConnectionError::HalfSet(SERVER_VAR)),
+        (Err(_), Err(_)) => {}
     }
     if !file()?.exists() {
         return Err(ConnectionError::Missing);
     }
     let saved = store()?.load().map_err(told)?.ok_or(ConnectionError::Missing)?;
     serde_json::from_slice(&saved).map_err(|error| ConnectionError::Store(error.to_string()))
+}
+
+/// Whether [`save`] can work here, to say so before asking for a token.
+pub fn can_save() -> Result<(), ConnectionError> {
+    store().map(|_| ())
 }
 
 pub fn save(connection: &Connection) -> Result<(), ConnectionError> {
@@ -73,8 +99,15 @@ fn file() -> Result<PathBuf, ConnectionError> {
     Ok(folder.join("mcp-connection"))
 }
 
+#[cfg(windows)]
 fn store() -> Result<FileStore, ConnectionError> {
-    Ok(FileStore::new(file()?, protector()))
+    Ok(FileStore::new(file()?, Box::new(clavren_client::Dpapi::new("clavren-mcp"))))
+}
+
+/// Where there is no DPAPI nothing is saved, rather than saved for anyone to read.
+#[cfg(not(windows))]
+fn store() -> Result<FileStore, ConnectionError> {
+    Err(ConnectionError::NothingProtects)
 }
 
 /// The store's own errors speak of a licence, which this isn't.
@@ -87,34 +120,16 @@ fn told(error: StoreError) -> ConnectionError {
     })
 }
 
-#[cfg(windows)]
-fn protector() -> Box<dyn Protector> {
-    Box::new(clavren_client::Dpapi::new("clavren-mcp"))
-}
+#[cfg(test)]
+mod tests {
+    use super::server_of;
 
-#[cfg(not(windows))]
-fn protector() -> Box<dyn Protector> {
-    Box::new(NoProtector)
-}
-
-/// Where there is no DPAPI nothing is saved, rather than saved for anyone to read.
-#[cfg(not(windows))]
-struct NoProtector;
-
-#[cfg(not(windows))]
-impl NoProtector {
-    fn refusal() -> std::io::Error {
-        std::io::Error::other(format!("only Windows can protect it; set {SERVER_VAR} and {TOKEN_VAR} instead"))
-    }
-}
-
-#[cfg(not(windows))]
-impl Protector for NoProtector {
-    fn protect(&self, _plain: &[u8]) -> Result<Vec<u8>, StoreError> {
-        Err(StoreError::Protect(Self::refusal()))
-    }
-
-    fn unprotect(&self, _protected: &[u8]) -> Result<Vec<u8>, StoreError> {
-        Err(StoreError::Unprotect(Self::refusal()))
+    #[test]
+    fn a_page_after_the_servers_name_is_left_out() {
+        let server = "https://admin.example.com:8443";
+        for page in ["", "/", "/admin", "/admin/account?tab=1#tokens", "?a", "#a"] {
+            assert_eq!(server_of(&format!(" {server}{page} ")), server, "{page}");
+        }
+        assert_eq!(server_of("admin.example.com/admin"), "admin.example.com");
     }
 }

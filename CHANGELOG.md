@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/29 00:32:30.527546
++ Revised: 	2026/12/29 00:48:08.394226
 -->
 
 # Changelog
@@ -14,11 +14,22 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Added
 
-- `clavren-mcp`, a program that lets Claude read a Clavren server over MCP: licences, products, sales, applications and computers, with 11 tools that only read. `docs/mcp.md` says how to install, connect and register it
-- API tokens for programs that only read: `POST`, `GET` and `DELETE /api/admin/tokens`, and `GET /api/admin/tokens/current`, with the error codes `token_refused` and `personal_data_refused`. A token opens 13 addresses, changes nothing and never sees a licence key; without `reads_personal_data` it gets no names, emails, messages, notes nor computers' names, and can't search by them
+- `clavren-mcp`, a program that lets Claude read a Clavren server over MCP: licences, products, sales, applications and computers, with 12 tools that only read. `docs/mcp.md` says how to install, connect and register it
+- API tokens for programs that only read: `POST`, `GET` and `DELETE /api/admin/tokens`, and `GET /api/admin/tokens/current`, with the error codes `token_refused` and `personal_data_refused`. Besides that last address, a token opens 13, changes nothing and never sees a licence key; without `reads_personal_data` it gets no names, emails, messages, notes nor computers' names, and can't search by them
 - An **API tokens** section on the Account page: the admin's tokens with when each was last used, making one (its text is shown once) and revoking it
 - The audit log records `api_token.created` and `api_token.revoked`
 - `clavren-admin reset-password` and `disable-admin` also revoke the admin's API tokens
+
+### Fixed
+
+- Deleting the selected licences, or deleting or rejecting the selected applications, acted on the ones ticked when the question opened, even after others were ticked instead. The question now closes when the selection changes
+- Cancelling the move to a new authenticator app kept the password typed there, and showed it filled in the next time
+- A product's **Delete** could stay busy after asking something else about another product meanwhile
+- The message about a product's code that can't change only spoke of licences, also when the reason was a trial
+- Screen readers didn't read out a new device's pairing code
+- `clavren-restore.sh` left Clavren stopped without saying why when the disk refused `master.key` at the last step; the key is now copied before anything stops
+- `clavren-client`: a plain `http://` address with a user name that looks like this computer (`http://localhost:1@…`) is refused, as any other server without HTTPS
+- Several checks for a new version within seconds could stop **Check now** from working until the Raspberry Pi restarted
 
 ## [0.10.0] — 2026-12-28
 

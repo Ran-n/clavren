@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:11.508919
-+ Revised: 	2026/12/28 15:17:11.508919
++ Revised: 	2026/12/29 00:48:10.500024
 */
 
 /* The Devices section of the Account page: the paired devices, and pairing another. */
@@ -42,6 +42,11 @@
   flex-basis: 100%;
   margin: 0;
 }
+/* It only holds the focus so that it is read out: nothing on it can be pressed. */
+.pairing:focus {
+  outline: none;
+}
+
 .pairing__typed {
   display: grid;
   grid-template-columns: max-content 1fr;

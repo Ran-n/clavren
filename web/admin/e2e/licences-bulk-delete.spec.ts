@@ -38,6 +38,32 @@ test("bulk delete warns with the server's counts, for a selection and for everyt
   expect((await api.get<{ data: unknown[] }>(`/licences?product=${product.id}`)).data).toHaveLength(0);
 });
 
+// The warning is about the licences ticked when Delete was pressed: with other ones ticked, it is gone.
+test("changing the selection takes a bulk delete's warning away", async ({ admin, api }) => {
+  const product = await createProduct(api);
+  await issue(api, product.id, { quantity: 2 });
+  await admin.goto("/admin/licences");
+  await productFilter(admin).selectOption({ label: product.name });
+  const ticks = admin.getByRole("row").filter({ hasText: product.name }).getByLabel("Select this row");
+  await expect(ticks).toHaveCount(2);
+  const bar = admin.getByRole("region", { name: "Selected licences" });
+  const strip = bar.getByRole("group", { name: "Delete" });
+  await ticks.nth(0).check();
+  await bar.getByRole("button", { name: "Delete" }).click();
+  await expect(strip).toContainText("Delete 1 licence?");
+  await ticks.nth(1).check();
+  await expect(strip).toHaveCount(0);
+  await ticks.nth(0).uncheck();
+  await expect(bar).toContainText("1 licence selected");
+  await expect(strip).toHaveCount(0);
+  await bar.getByRole("button", { name: "Delete" }).click();
+  await expect(strip).toContainText("Delete 1 licence?");
+  await ticks.nth(1).uncheck();
+  await ticks.nth(0).check();
+  await expect(strip, "it doesn't come back for another licence").toHaveCount(0);
+  expect((await api.get<{ data: unknown[] }>(`/licences?product=${product.id}`)).data).toHaveLength(2);
+});
+
 // The retried request carries its body again: a bulk change after signing in again in another tab.
 test("a bulk delete after signing in again in another tab deletes every selected licence", async ({ admin, api, request, credentials, baseURL }) => {
   const product = await createProduct(api);

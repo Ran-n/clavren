@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:12:10.844192
-+ Revised: 	2026/12/29 00:30:08.396865
++ Revised: 	2026/12/29 00:48:08.659591
 */
 
 //! What every tool does: ask the connected server, off the protocol's thread, and tell a failure in
@@ -22,11 +22,10 @@ pub async fn asked<T: Send + 'static>(
     ask: impl FnOnce(&Api) -> Result<T, ApiFailure> + Send + 'static,
 ) -> Result<Json<T>, String> {
     let answered = tokio::task::spawn_blocking(move || ask(&Api::new(connection::load()?)?)).await;
-    let result = answered.map_err(|error| error.to_string()).and_then(|answer| answer.map_err(|e| e.to_string()));
-    if let Err(message) = &result {
-        tracing::warn!(tool, %message, "tool failed");
-    }
-    result.map(Json)
+    answered.map_err(|error| error.to_string())?.map(Json).map_err(|failure| {
+        tracing::warn!(tool, failure = failure.kind(), "tool failed");
+        failure.to_string()
+    })
 }
 
 /// [`asked`], for personal data: with a token that may not see it the server would leave it out, which

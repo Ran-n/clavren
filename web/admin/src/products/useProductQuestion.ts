@@ -47,6 +47,7 @@ export function useProductQuestion({ save, reload, setError }: Deps) {
   /** Puts a question up: it is now the latest one. */
   function show(question: Pending) {
     asked.current += 1;
+    setCounting(null); // a count still running was for a question that no longer stands
     setPending(question);
   }
   const { setOfflineDays, setTrial, askStopSelling } = changes({ save, setError, show });
@@ -54,8 +55,8 @@ export function useProductQuestion({ save, reload, setError }: Deps) {
   /** A delete is counted by the server first; without the count there is no warning to show. */
   async function ask(product: Product, action: "deactivate" | "delete") {
     setError(null);
+    if (action === "deactivate") return show({ id: product.id, action });
     const asking = ++asked.current;
-    if (action === "deactivate") return setPending({ id: product.id, action });
     setCounting(product.id);
     try {
       const usage = await get<Usage>(`/products/${product.id}/usage`);

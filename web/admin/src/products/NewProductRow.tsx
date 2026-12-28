@@ -57,7 +57,7 @@ export function NewProductRow({ onCreated, onCancel }: { onCreated: (product: Cr
           </Button>
         </span>
         <span className="field__help">
-          Leave the code empty to make it from the name. The code goes into every licence token; it can't change once the product has licences. A test licence is issued with the product.
+          Leave the code empty to make it from the name. The code goes into every licence token; it can't change once the product has licences or a computer has tried it. A test licence is issued with the product.
         </span>
         {error && (
           <span className="inline-error" role="alert">

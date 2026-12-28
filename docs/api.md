@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.881392
-+ Revised: 	2026/12/29 00:33:30.282592
++ Revised: 	2026/12/29 00:48:09.490062
 -->
 
 # HTTP API
@@ -34,6 +34,8 @@ where it names the field and what is wrong with it.
 | `unauthorized` | 401 | No session, or the session expired, was revoked, or its admin was disabled |
 | `invite_invalid` | 401 | A device's pairing code is wrong, used or expired |
 | `device_refused` | 401 | A paired device's sign-in or alert token isn't accepted, whatever the reason |
+| `token_refused` | 401 | An [API token](#api-tokens) is wrong or revoked, or the endpoint takes none |
+| `personal_data_refused` | 403 | An API token made without personal data asked for some |
 | `password_session_required` | 403 | A session opened by a paired device asked for an invite, or to change the password, recovery codes or authenticator app |
 | `csrf_failed` | 403 | A state-changing request without this session's `X-CSRF-Token` |
 | `not_found` | 404 | Nothing has this ID (a malformed ID too) |
@@ -677,7 +679,7 @@ field of an expanded record. Each list says which fields it expands; any other i
 ```
 
 - `code` is up to 63 lowercase letters, digits and `-`, starting with a letter or digit. Uppercase
-  input is lowercased. Tokens carry it, so it **can't change once the product has licences**.
+  input is lowercased. Tokens carry it, so it **can't change once the product has licences or trials**.
   On create, without `code` (or with a blank one) the code is made from the name: accents
   dropped, lowercase, other characters as `-`, `product` if nothing is left, and `-2`, `-3`, …
   when taken. A typed code that is taken is refused. Renaming a product never changes its code.

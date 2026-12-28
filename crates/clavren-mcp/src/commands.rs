@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.266887
-+ Revised: 	2026/12/29 00:30:08.474762
++ Revised: 	2026/12/29 00:48:08.729370
 */
 
 //! What a person runs: `login`, `status` and `logout`.
@@ -13,7 +13,8 @@ use crate::connection::{self, Connection};
 
 /// Asks for the token, without showing it, checks it with the server and only then saves it.
 pub fn login(address: &str) -> Result<(), String> {
-    let server = address.trim().trim_end_matches('/').to_string();
+    connection::can_save().map_err(|error| error.to_string())?;
+    let server = connection::server_of(address);
     eprintln!("Make an API token at {server}/admin/account, under API tokens, and paste it here.");
     let token = read_token().map_err(|error| error.to_string())?;
     let connection = Connection { server, token: token.trim().to_string() };

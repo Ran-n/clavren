@@ -28,7 +28,7 @@ export function BulkModes({ bar, edits, removal }: Props) {
           onCancel={cancel}
         />
       )}
-      {mode === "delete" && removal.deleting && <ConfirmStrip message={deleteMessage(removal.deleting.counts)} confirmLabel="Delete" onConfirm={removal.remove} onCancel={cancel} />}
+      {mode === "idle" && removal.deleting && <ConfirmStrip message={deleteMessage(removal.deleting.counts)} confirmLabel="Delete" onConfirm={removal.remove} onCancel={removal.cancel} />}
     </>
   );
 }

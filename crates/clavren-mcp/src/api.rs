@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.237048
-+ Revised: 	2026/12/29 00:30:08.319931
++ Revised: 	2026/12/29 00:48:08.592689
 */
 
 //! Asking the Clavren server: `GET` with the token, and what went wrong in words Claude can act on.
@@ -51,6 +51,24 @@ pub enum ApiFailure {
     Unreadable(String),
 }
 
+impl ApiFailure {
+    /// What kind of failure, for the log: the message can hold what was asked, such as someone's name.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Connection(_) => "connection",
+            Self::Insecure => "insecure address",
+            Self::Unreachable(_) => "unreachable",
+            Self::TokenRefused => "token refused",
+            Self::ServerTooOld => "server too old",
+            Self::PersonalDataRefused => "personal data refused",
+            Self::NotFound => "not found",
+            Self::BadInput(_) => "bad input",
+            Self::Server { .. } => "server error",
+            Self::Unreadable(_) => "unreadable answer",
+        }
+    }
+}
+
 /// The server's error body.
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -81,15 +99,18 @@ impl Api {
             return Err(ApiFailure::Insecure);
         }
         let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build();
-        let config = ureq::Agent::config_builder()
+        let mut config = ureq::Agent::config_builder()
             .tls_config(tls)
             .timeout_global(Some(TIMEOUT))
             .user_agent(USER_AGENT)
             // the token goes to the address the user gave and nowhere else
             .max_redirects(0)
-            .http_status_as_error(false)
-            .build();
-        Ok(Self { agent: config.into(), connection })
+            .http_status_as_error(false);
+        if !connection.server.to_ascii_lowercase().starts_with("https:") {
+            // plain http is only for this computer: a proxy of the environment's would read the token
+            config = config.proxy(None);
+        }
+        Ok(Self { agent: config.build().into(), connection })
     }
 
     /// The token this program holds, and so whether it works.
@@ -105,7 +126,7 @@ impl Api {
     /// or the answer.
     pub fn get<T: DeserializeOwned>(&self, path: &str, query: &Query) -> Result<T, ApiFailure> {
         let query = form_urlencoded::Serializer::new(String::new()).extend_pairs(query).finish();
-        let server = self.connection.server.trim_end_matches('/');
+        let server = &self.connection.server;
         let mut response = self
             .agent
             .get(format!("{server}/api/admin{path}?{query}"))

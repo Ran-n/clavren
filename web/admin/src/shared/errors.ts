@@ -19,7 +19,7 @@ const MESSAGES: Record<string, string> = {
   weak_password: "The new password must be 12 to 1,024 characters long.",
   not_found: "It isn't there any more; it may have been deleted. Reload the page.",
   product_code_taken: "Another product already uses this code. Choose a different one.",
-  product_code_locked: "This product has licences, so its code can't change: their tokens carry it.",
+  product_code_locked: "This product has licences, or computers have tried it, so its code can't change: they carry it.",
   product_inactive: "This product is inactive. Activate it on the Products page before issuing licences.",
   customer_email_taken: "Another customer already has this email address.",
   licence_revoked: "This licence is revoked, and that can't be undone.",

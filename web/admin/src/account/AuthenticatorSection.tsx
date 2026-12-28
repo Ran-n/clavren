@@ -3,6 +3,7 @@
 
 import { Button } from "../shared/components/Button";
 import { ErrorNotice, Notice } from "../shared/components/Notice";
+import { useFocusOnClose } from "../shared/hooks";
 import { AccountForm, TextField } from "./Form";
 import { qrSource } from "./qr";
 import { useAuthenticatorChange } from "./useAuthenticatorChange";
@@ -10,6 +11,7 @@ import { useAuthenticatorChange } from "./useAuthenticatorChange";
 export function AuthenticatorSection() {
   const view = useAuthenticatorChange();
   const { fresh, password, setPassword, code, setCode, busy, error, done, start, confirm, cancel } = view;
+  const home = useFocusOnClose<HTMLDivElement>(fresh !== null);
 
   if (!fresh) {
     return (
@@ -18,7 +20,7 @@ export function AuthenticatorSection() {
         <p className="muted">Move to a new phone or app. The current one keeps working until you confirm the new one.</p>
         <ErrorNotice error={error} />
         {done && <Notice tone="success">{done}</Notice>}
-        <div className="button-row">
+        <div className="button-row" ref={home}>
           <Button busy={busy} onClick={() => void start()}>
             Move to a new authenticator app
           </Button>

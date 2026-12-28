@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.558018
-+ Revised: 	2026/12/29 00:30:09.478403
++ Revised: 	2026/12/29 00:48:09.125047
 */
 
 //! What each tool answers, and that only the `personal_` ones hold personal data.
@@ -53,6 +53,12 @@ async fn the_everyday_tools_name_nobody_even_with_a_token_that_could(pool: PgPoo
 
         let customers = serving.call("personal_find_customers", json!({ "search": "ana@" }));
         assert_eq!(customers["items"][0]["name"], "Ana López");
+        let customer = serving.call("list_licences", json!({}))["items"][0]["customer"].clone();
+        assert_eq!(serving.call("personal_read_customer", json!({ "id": customer })), customers["items"][0]);
+        for search in ["", " ", " a "] {
+            let everyone = serving.failure("personal_find_customers", json!({ "search": search }));
+            assert!(everyone.contains("at least 2 characters"), "{everyone}");
+        }
         let applicant = serving.call("personal_read_application", json!({ "id": application }));
         assert_eq!((&applicant["name"], &applicant["message"]), (&json!("Ana López"), &json!("Hello, it is Ana")));
         let notes = serving.call("personal_read_licence_notes", json!({ "id": licence }));
@@ -95,7 +101,7 @@ async fn a_plain_token_gets_no_personal_data_and_bad_requests_say_why(pool: PgPo
     let (licence, application) = running.with_ana().await;
     let mut serving = running.serving(false).await;
     let blocking = tokio::task::spawn_blocking(move || {
-        let found = serving.failure("personal_find_customers", json!({}));
+        let found = serving.failure("personal_find_customers", json!({ "search": "ana" }));
         assert!(found.contains("may not see personal data"), "{found}");
         for (tool, id) in [("personal_read_application", application), ("personal_read_licence_notes", licence)] {
             let answer = serving.ask("tools/call", json!({ "name": tool, "arguments": { "id": id } }));
@@ -108,11 +114,16 @@ async fn a_plain_token_gets_no_personal_data_and_bad_requests_say_why(pool: PgPo
             ("read_licence", json!({ "id": application }), "nothing with that ID"),
             ("read_product", json!({ "product": "no-such-app" }), "no product has the code"),
             ("list_licences", json!({ "limit": 101 }), "limit must be between 1 and 100"),
+            ("list_licences", json!({ "customer": "ana@example.com" }), "isn't an ID"),
+            ("read_product", json!({ "product": "Ana López" }), "no product has the code"),
         ] {
             let told = serving.failure(tool, arguments);
             assert!(told.contains(part), "{tool}: {told}");
         }
-        serving.stop();
+        serving.ask("tools/call", json!({ "name": "list_licences", "arguments": { "state": "Ana López" } }));
+        serving.ask("tools/call", json!({ "name": "Ana López", "arguments": {} }));
+        let log = serving.stop();
+        assert!(log.contains("bad input") && !names_ana(&log), "what was asked is not logged: {log}");
     });
     blocking.await.unwrap();
 }

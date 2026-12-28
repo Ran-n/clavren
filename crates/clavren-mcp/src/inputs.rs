@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.330691
-+ Revised: 	2026/12/29 00:30:08.628648
++ Revised: 	2026/12/29 00:48:08.872512
 */
 
 //! What the tools can be asked, and how it becomes the server's query.
@@ -106,8 +106,8 @@ pub struct PurchasesAsked {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CustomersAsked {
-    /// Part of the name or the email.
-    pub search: Option<String>,
+    /// Part of the name or the email of the person asked about, at least 2 characters.
+    pub search: String,
     #[serde(flatten)]
     pub page: PageOf,
 }
@@ -165,10 +165,15 @@ impl ProductsAsked {
 }
 
 impl CustomersAsked {
-    pub fn query(self) -> Query {
+    /// Refuses a search that would list everyone.
+    pub fn query(self) -> Result<Query, ApiFailure> {
+        let search = self.search.trim();
+        if search.chars().count() < 2 {
+            return Err(ApiFailure::BadInput("search needs at least 2 characters of a name or an email".into()));
+        }
         let mut query = self.page.query();
-        push(&mut query, "q", self.search);
-        query
+        push(&mut query, "q", Some(search));
+        Ok(query)
     }
 }
 

@@ -31,6 +31,13 @@ export function useFocusOnClose<T extends HTMLElement>(open: boolean): RefObject
   return home;
 }
 
+/** Gives the keyboard to what appears in place of the form that asked for it, so that a screen reader reads it out. Its element needs `tabIndex={-1}`. */
+export function useFocusOnOpen<T extends HTMLElement>(): RefObject<T | null> {
+  const shown = useRef<T>(null);
+  useEffect(() => shown.current?.focus(), []);
+  return shown;
+}
+
 const FOCUSABLE = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)";
 
 /** Focuses `home` (or the first control in it) when nothing on the page has focus. */

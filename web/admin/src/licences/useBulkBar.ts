@@ -6,7 +6,7 @@ import type { Selection } from "../shared/selection";
 import type { ValueField } from "./BulkEditors";
 import { describeSelection } from "./bulkLicences";
 
-export type Mode = "idle" | "customer" | "price" | ValueField | "revoke" | "delete";
+export type Mode = "idle" | "customer" | "price" | ValueField | "revoke";
 
 export function useBulkBar(selection: Selection, onDone: () => void) {
   const [mode, setMode] = useState<Mode>("idle");

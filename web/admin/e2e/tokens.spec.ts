@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.940506
-+ Revised: 	2026/12/29 00:30:10.369061
++ Revised: 	2026/12/29 00:48:09.837898
 */
 
 // The API tokens section of the Account page: a token is made, shown once, reads what it may, and is
@@ -36,6 +36,7 @@ test("a token is made, reads without personal data, and is revoked", async ({ pa
   await form.getByRole("button", { name: "Make the token" }).click();
 
   const shown = tokens.getByRole("group", { name: "New API token" });
+  await expect(shown, "a screen reader reads it out").toBeFocused();
   const secret = (await shown.locator("code.secret").textContent()) as string;
   expect(secret).toMatch(/^clavren_read_[\w-]{43}$/);
   await shown.getByRole("button", { name: "Close" }).click();

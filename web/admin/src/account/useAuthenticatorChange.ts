@@ -28,14 +28,19 @@ export function useAuthenticatorChange() {
     }
   }
 
-  async function confirm() {
-    await api("PUT", "/account/totp", { password, secret: fresh?.secret, code });
+  /** Back to the first state; what was typed isn't kept. */
+  function close() {
     setFresh(null);
     setPassword("");
     setCode("");
+  }
+
+  async function confirm() {
+    await api("PUT", "/account/totp", { password, secret: fresh?.secret, code });
+    close();
     setDone("Done: from now on only the new app's codes work.");
     return null;
   }
 
-  return { fresh, password, setPassword, code, setCode, busy, error, done, start, confirm, cancel: () => setFresh(null) };
+  return { fresh, password, setPassword, code, setCode, busy, error, done, start, confirm, cancel: close };
 }

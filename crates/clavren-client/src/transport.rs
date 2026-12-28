@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:11.787103
-+ Revised: 	2026/12/29 00:30:05.456215
++ Revised: 	2026/12/29 00:48:08.518503
 */
 
 //! Talking to the server: `POST` JSON, get a status and JSON back. Behind a trait so tests can
@@ -78,6 +78,10 @@ pub fn secure_or_local(url: &str) -> bool {
     }
     let Some(rest) = lower.strip_prefix("http://") else { return false };
     let host_and_port = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // `localhost:1@elsewhere` is a user name for elsewhere
+    if host_and_port.contains('@') {
+        return false;
+    }
     let host = match host_and_port.strip_prefix('[') {
         Some(bracketed) => bracketed.split(']').next().unwrap_or_default(),
         None => host_and_port.split(':').next().unwrap_or_default(),
@@ -128,6 +132,8 @@ mod tests {
             "http://licences.example.com",
             "http://localhost.example.com",
             "http://127.0.0.1.example.com",
+            "http://localhost:1@licences",
+            "http://127.0.0.1@licences/",
             "ftp://x",
             "",
         ] {

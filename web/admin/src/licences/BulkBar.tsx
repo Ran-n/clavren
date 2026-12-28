@@ -34,7 +34,7 @@ export function BulkBar({ selection, filters, onDone }: Props) {
   return (
     <div className="bulk-bar" role="region" aria-label="Selected licences">
       <span className="bulk-bar__count">{count === null ? `All matching licences selected${wording.except}` : `${plural(count, "licence")} selected`}</span>
-      {mode === "idle" && <BulkActions bar={bar} selection={selection} exportCsv={edits.exportCsv} startDelete={removal.startDelete} />}
+      {mode === "idle" && !removal.deleting && <BulkActions bar={bar} selection={selection} exportCsv={edits.exportCsv} startDelete={removal.startDelete} />}
       <BulkModes bar={bar} edits={edits} removal={removal} />
       <ErrorNotice error={bar.error} />
     </div>

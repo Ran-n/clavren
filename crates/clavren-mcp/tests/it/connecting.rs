@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.445594
-+ Revised: 	2026/12/29 00:30:09.167630
++ Revised: 	2026/12/29 00:50:45.973132
 */
 
 //! Connecting to a server, and every way that fails.
@@ -16,7 +16,7 @@ use crate::server::Running;
 fn without_a_connection_each_tool_says_how_to_make_one() {
     let folder = tempfile::tempdir().unwrap();
     let mut serving = Serving::start(program(folder.path()));
-    assert_eq!(serving.tools().len(), 11);
+    assert_eq!(serving.tools().len(), 12);
     let told = serving.failure("overview", json!({}));
     assert!(told.contains("clavren-mcp login"), "{told}");
     serving.stop();
@@ -58,7 +58,7 @@ async fn a_login_is_checked_saved_protected_and_forgotten(pool: PgPool) {
         let refused = run(&folder, &["login", &url], "clavren_read_wrong\n");
         assert!(!refused.status.success() && !folder.join("mcp-connection").exists(), "a wrong token is not kept");
 
-        let connected = run(&folder, &["login", &format!("{url}/")], &piped);
+        let connected = run(&folder, &["login", &format!("{url}/admin/account")], &piped);
         let told = String::from_utf8_lossy(&connected.stderr).into_owned();
         assert!(connected.status.success() && told.contains("\"Claude\" only reads, and may not see"), "{told}");
         let saved = std::fs::read(folder.join("mcp-connection")).unwrap();
@@ -96,4 +96,14 @@ async fn a_refused_token_an_unreachable_server_and_a_plain_address_are_told_apar
         }
     });
     blocking.await.unwrap();
+}
+
+#[test]
+fn half_a_connection_in_the_environment_is_not_completed_with_the_saved_one() {
+    let folder = tempfile::tempdir().unwrap();
+    for (set, missing) in [("CLAVREN_MCP_SERVER", "CLAVREN_MCP_TOKEN"), ("CLAVREN_MCP_TOKEN", "CLAVREN_MCP_SERVER")] {
+        let told = program(folder.path()).env(set, "http://localhost").arg("status").output().unwrap();
+        let told = String::from_utf8_lossy(&told.stderr).into_owned();
+        assert!(told.contains(&format!("{missing} is not set")), "{told}");
+    }
 }

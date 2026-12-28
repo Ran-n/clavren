@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/11/09 09:57:46.001976
-#+ Revised: 	2026/12/28 14:23:39.659853
+#+ Revised: 	2026/12/29 00:48:09.427717
 # ------------------------------------------------------------------------------
 
 # Installs a newer Clavren release when the dashboard asks for one. Runs as root, started by
@@ -37,7 +37,7 @@ readonly STATUS_DIR=${STATUS_FILE%/*}
 readonly LOCK=$STATUS_DIR/update.lock
 readonly MIN_FREE_KB=$((200 * 1024))
 readonly WORK_PARENT=/var/tmp
-readonly BUNDLE_MINUTES=300
+readonly BUNDLE_SECONDS=300
 
 # What the steps share. The download folder is removed on exit, however the script ends.
 work='' version='' stage=starting started_at='' skip='' installed=''
@@ -155,7 +155,7 @@ verify_release() {
 }
 
 fetch_bundle() {
-    local total=$BUNDLE_MINUTES
+    local total=$BUNDLE_SECONDS
     release_testing && total=${CLAVREN_UPDATE_TEST_TIMEOUT:-$total}
     release_curl "$RELEASE_BUNDLE_LIMIT" --max-time "$total" -o "$work/$bundle" "$bundle_url" ||
         refuse "The download of $version failed; nothing was installed."
