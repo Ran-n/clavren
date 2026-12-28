@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 10:48:19.328998
-//+ Revised: 	2026/11/23 10:48:19.328998
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 10:48:19.328998
++ Revised: 	2026/12/28 20:26:33.233879
+*/
 
 //! The administrator's list of purchases: narrowed by state, product and customer, newest first,
 //! with the licences each paid for.
@@ -21,6 +21,9 @@ pub struct Filter {
     pub product: Option<Uuid>,
     /// An `ILIKE` pattern on the customer's name or email.
     pub pattern: Option<String>,
+    /// Only what waits for the seller: a dispute nobody has won or lost, or money owed back because
+    /// the product was gone and no key could be issued.
+    pub waiting: bool,
 }
 
 /// Newest first (IDs are UUIDv7, so ID order is the order they started in), after `cursor`.
@@ -38,6 +41,10 @@ pub async fn page(
            AND ($2::uuid IS NULL OR product_id = $2)
            AND ($3::text IS NULL OR customer_id IN (SELECT id FROM customers WHERE name ILIKE $3 OR email ILIKE $3))
            AND ($4::uuid IS NULL OR id < $4)
+           AND (NOT $6
+                OR (disputed_at IS NOT NULL AND dispute_lost_at IS NULL)
+                OR (paid_at IS NOT NULL AND product_id IS NULL AND refunded_amount = 0 AND keys_collected_at IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM licenses WHERE purchase_id = purchases.id)))
          ORDER BY id DESC LIMIT $5"
     ))
     .bind(filter.state.map(State::as_str))
@@ -45,6 +52,7 @@ pub async fn page(
     .bind(filter.pattern.as_deref())
     .bind(cursor.map(|cursor| cursor.id))
     .bind(count)
+    .bind(filter.waiting)
     .fetch_all(executor)
     .await
 }

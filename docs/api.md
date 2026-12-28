@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.881392
-+ Revised: 	2026/12/28 15:58:34.045701
++ Revised: 	2026/12/28 20:26:33.950661
 -->
 
 # HTTP API
@@ -954,7 +954,7 @@ never makes them. Expandable: `product`, `customer`. The secret and its hash are
 
 | Endpoint | Answer |
 |----------|--------|
-| `GET /api/admin/purchases?state=&product=&q=` | A page, newest first. `q` matches part of the customer's name or email |
+| `GET /api/admin/purchases?state=&product=&q=&waiting=` | A page, newest first. `q` matches part of the customer's name or email; `waiting=true` keeps only what waits for you: open disputes, and paid purchases without licences whose money hasn't gone back |
 | `GET /api/admin/purchases/{id}` | The purchase; `purchase_unknown` (404) when there is none |
 
 Each licence also names its `purchase` (an ID, or `null` when it wasn't bought online).

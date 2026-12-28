@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 07:52:06.286083
-//+ Revised: 	2026/11/23 10:48:19.195574
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 07:52:06.286083
++ Revised: 	2026/12/28 20:26:33.414627
+*/
 
 //! `/api/admin/purchases`: list and search, and read one. Purchases are history: the admin API
 //! never edits or deletes them.
@@ -36,6 +36,9 @@ struct ListParams {
     product: Option<Uuid>,
     /// Part of the customer's name or email.
     q: Option<String>,
+    /// `true`: only open disputes and payments owed back.
+    #[serde(default)]
+    waiting: bool,
     limit: Option<u32>,
     after: Option<String>,
 }
@@ -53,6 +56,7 @@ async fn list(
         state: params.state,
         product: params.product,
         pattern: params.q.as_deref().filter(|q| !q.trim().is_empty()).map(contains_pattern),
+        waiting: params.waiting,
     };
     let rows = listing::page(&state.pool, &filter, cursor.as_ref(), fetch_count(limit)).await?;
     let page = Page::from_rows(rows, limit, |row| Cursor { key: None, id: row.id });

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/23 10:48:21.512928
-+ Revised: 	2026/12/28 14:23:39.067769
++ Revised: 	2026/12/28 20:26:33.573255
 */
 
 //! The provider reporting money back: a full refund or a lost dispute revokes the purchase's keys
@@ -211,6 +211,35 @@ async fn a_purchase_paid_after_its_product_was_deleted_is_refunded_without_keys(
     assert_eq!(selling.refund(purchase, PRICE_CENTS).await.unwrap(), revoked(0));
     let overview = selling.licensing.admin.get("/api/admin/overview").await.body;
     assert_eq!(overview["charged"], json!([]), "it never counted, so nothing is taken off");
+}
+
+/// The purchases that wait for the seller.
+async fn waiting(selling: &Selling) -> Vec<String> {
+    let page = selling.licensing.admin.get("/api/admin/purchases?waiting=true").await.body;
+    page["data"].as_array().unwrap().iter().map(|row| row["id"].as_str().unwrap().to_owned()).collect()
+}
+
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn open_disputes_and_money_owed_back_wait_for_the_seller(pool: PgPool) {
+    let selling = Selling::new(pool).await;
+    let disputed = paid_purchase(&selling, 1).await;
+    paid_purchase(&selling, 1).await;
+    assert!(waiting(&selling).await.is_empty(), "a sale with its keys waits for nobody");
+
+    selling.dispute(disputed, Opened).await.unwrap();
+    assert_eq!(waiting(&selling).await, [disputed.to_string()]);
+    selling.dispute(disputed, Lost).await.unwrap();
+    assert!(waiting(&selling).await.is_empty(), "nothing is left to answer");
+
+    let unpaid = selling.start(1).await;
+    let keyless = selling.start(1).await;
+    let path = format!("/api/admin/products/{}", selling.product());
+    assert!(selling.licensing.admin.call(axum::http::Method::DELETE, &path, None).await.status.is_success());
+    selling.pay(keyless, "ana@example.com").await.unwrap();
+    assert!(waiting(&selling).await.contains(&keyless.to_string()));
+    assert!(!waiting(&selling).await.contains(&unpaid.to_string()));
+    selling.refund(keyless, PRICE_CENTS).await.unwrap();
+    assert!(!waiting(&selling).await.contains(&keyless.to_string()), "the money went back");
 }
 
 /// Regression: a refund locks the purchase and then its licences; deleting the product or the
