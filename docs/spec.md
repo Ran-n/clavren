@@ -1,12 +1,12 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.098038
-+ Revised: 	2026/12/28 22:23:01.026404
++ Revised: 	2026/12/29 00:30:07.713129
 -->
 
 # Clavren — Specification
 
-[README](../README.md) · **Spec** · [API](api.md) · [Client integration](client-integration.md) · [Deployment](deployment.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · [Design decisions](design-decisions.md)
+[README](../README.md) · **Spec** · [API](api.md) · [Client integration](client-integration.md) · [Deployment](deployment.md) · [Connecting Claude](mcp.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · [Design decisions](design-decisions.md)
 
 Why each decision was made is in [design-decisions.md](design-decisions.md).
 
@@ -377,6 +377,9 @@ A trigger keeps at most one active activation per licence, except test licences 
 ### `admin_devices`
 `id` UUID PK · `admin_user_id` FK · `name` · `platform` · `public_key` BYTEA (DER SubjectPublicKeyInfo, which also names its algorithm: ECDSA P-256 or RSA 2048) · `alert_token_hash` BYTEA unique (BLAKE3) · `created_at` · `last_used_at` nullable (last sign-in).
 
+### `admin_api_tokens`
+`id` UUID PK · `admin_user_id` FK · `name` · `token_hash` BYTEA unique (BLAKE3) · `reads_personal_data` boolean · `created_at` · `last_used_at` nullable (last request, to the minute).
+
 ### `admin_device_invites`
 `admin_user_id` UUID PK/FK: one live invite per admin · `code_hash` BYTEA unique (BLAKE3; codes are 128-bit random) · `expires_at`.
 
@@ -389,7 +392,7 @@ A trigger keeps at most one active activation per licence, except test licences 
 ### `audit_logs`
 `id` UUID PK · `admin_user_id` nullable FK · `action` · `entity_id` nullable UUID · `metadata` JSONB · `ip_address` nullable INET · `created_at`. The kind of record an entry is about (`entity_type` in the API) isn't stored: each action is always about the same kind (`licence.issued` a licence, `check.refused` an activation), so it is worked out from the action in one place in the code; an action the running version doesn't know reads as `unknown`.
 
-Recorded: licences issued, key revealed, copied as message or exported, licence edited (the names of the fields changed), reset, revoked, deleted (with the state it was in), activation created, refused checks (revoked, expired, unavailable), product and customer changes, licence applications (received, approved, rejected, deleted, key collected), purchases (started, paid, which also records each licence issued with no admin, ended, keys collected), admin login, failed login, logout, password and TOTP changes. Successful checks are not audited (they update `last_checked_at`). Kept indefinitely. Never contains keys, passwords, tokens, or customer names and emails.
+Recorded: licences issued, key revealed, copied as message or exported, licence edited (the names of the fields changed), reset, revoked, deleted (with the state it was in), activation created, refused checks (revoked, expired, unavailable), product and customer changes, licence applications (received, approved, rejected, deleted, key collected), purchases (started, paid, which also records each licence issued with no admin, ended, keys collected), admin login, failed login, logout, password and TOTP changes, devices (invited, paired, renamed, removed, refused), API tokens (made, revoked). Successful checks are not audited (they update `last_checked_at`). Kept indefinitely. Never contains keys, passwords, tokens, or customer names and emails.
 
 ### `backup_runs`
 `id` UUID PK · `finished_at` · `archive_name` · `size_bytes` BIGINT.
@@ -430,7 +433,7 @@ A polished, responsive web application (React, TypeScript, Vite) embedded in the
 - **Activations**: table of computers: product, licence (with a **Test** badge), customer, device name, platform, app version, activated, last check, state; filters by state, product and kind. Revoking an activation here ends that computer's activation: the same as resetting its licence, except that a test licence's other computers go on.
 - **Purchases**: every purchase of keys online, newest first: started, state (pending, paid, ended; "Paid, no keys" flags a purchase paid after its product was deleted, to refund at the provider; "Partly refunded" with the amount, "Refunded", "Disputed" and "Dispute lost" show what came back), product, customer (once paid), keys, price per key, total, a link to each key's licence and whether the buyer collected them, and the provider with its payment reference; filter by state and search by the customer's name or email, both remembered. Read only. Every column but Started and State can be hidden. A licence bought online says **Bought online** on its page, linking here.
 - **Audit log**: who did what, when, from which IP; filters by action, admin, entity, date. An entry without an admin names who acted, by its action: the application, someone signing in, the applicant, the buyer, the payment provider, Clavren or the payment provider (a purchase that ended unpaid), or `clavren-admin` for what the command-line tool does; an action it doesn't know reads "Not an admin".
-- **Account**: change password, re-enrol TOTP, regenerate recovery codes, sign out everywhere else; **Devices**: the paired devices (name, edited in place, platform, paired on, last used), **Remove** with an inline confirmation, and **Pair a device**, which asks for the password and an authenticator code and then shows a QR code, the address and a code to type, until a device has paired or the code expires; and, last, **About**: Clavren and what it is, the version and whether it is an installed release or built from source, the author, Breren with its logo (linking to breren.com), the licence, and links to the source, releases, changelog and issue tracker, and **Third-party licences**, a text file the server carries with the licences of the dashboard's npm packages and the server's crates (each opens in a new tab). The Account page is the dashboard's settings, so About lives there rather than on a page of its own. Both binaries answer `--version` with `Clavren X.Y.Z`.
+- **Account**: change password, re-enrol TOTP, regenerate recovery codes, sign out everywhere else; **Devices**: the paired devices (name, edited in place, platform, paired on, last used), **Remove** with an inline confirmation, and **Pair a device**, which asks for the password and an authenticator code and then shows a QR code, the address and a code to type, until a device has paired or the code expires; **API tokens**: the tokens (name, whether it sees personal data, made on, last used), **Revoke** with an inline confirmation, and **Make a token**, which asks for a name, whether it may see personal data (no by default), the password and an authenticator code, and then shows the token once; and, last, **About**: Clavren and what it is, the version and whether it is an installed release or built from source, the author, Breren with its logo (linking to breren.com), the licence, and links to the source, releases, changelog and issue tracker, and **Third-party licences**, a text file the server carries with the licences of the dashboard's npm packages and the server's crates (each opens in a new tab). The Account page is the dashboard's settings, so About lives there rather than on a page of its own. Both binaries answer `--version` with `Clavren X.Y.Z`.
 
 ### Keys in the browser
 
@@ -442,12 +445,12 @@ CSV export columns: `licence_id, product_code, customer_name, customer_email, ke
 
 ## 9. Admin API
 
-Under `/api/admin`, authenticated by session cookie plus CSRF header; same-origin only in a browser. The native admin app uses the same API with a session its paired device opens, and reads its background alerts with a token that opens nothing else (section 10). Every endpoint is documented in [api.md](api.md).
+Under `/api/admin`, authenticated by session cookie plus CSRF header; same-origin only in a browser. The native admin app uses the same API with a session its paired device opens, and reads its background alerts with a token that opens nothing else. An API token reads the overview, products, licences, activations, applications, purchases and customers, and nothing else (section 10). Every endpoint is documented in [api.md](api.md).
 
 - **Expand**: related entities are IDs by default and full objects with `?expand=<field>` (repeatable). No `*_id` fields and no copied convenience fields. Licence: `product`, `customer`, `active_activation`. Activation: `licence`. Audit entry: `admin_user`. Expanding a page runs one query per field, never one per row.
 - **Pagination** on every list (cursor-based, page size up to 100).
 - **Bulk endpoints**: issue N licences (one multi-row insert), revoke a selection, edit expiry and/or notes of a selection, export a selection or the current filter. Up to 1,000 IDs, one transaction, all-or-nothing with an error naming the IDs that blocked it, one audit entry per item.
-- Resources: products, customers, licences (+ reveal, message, reset, revoke), activations (+ revoke), licence applications (+ approve, reject, bulk reject and delete), audit log, overview stats, backup status, updates (status, check now, install), session (login, logout, logout others), account (password, TOTP, recovery codes), devices (invite, pair, challenge, session, list, rename, remove, alerts), preferences.
+- Resources: products, customers, licences (+ reveal, message, reset, revoke), activations (+ revoke), licence applications (+ approve, reject, bulk reject and delete), audit log, overview stats, backup status, updates (status, check now, install), session (login, logout, logout others), account (password, TOTP, recovery codes), devices (invite, pair, challenge, session, list, rename, remove, alerts), API tokens (make, list, revoke, current), preferences.
 
 ---
 
@@ -457,9 +460,10 @@ Under `/api/admin`, authenticated by session cookie plus CSRF header; same-origi
 - **Password + TOTP** at every login from a browser: Argon2id password; TOTP per RFC 6238 (SHA-1, 6 digits, 30 s, ±1 step); a code can't be reused (`totp_last_used_step`). `create-admin` shows the TOTP QR code in the terminal and 10 one-time recovery codes, and needs a valid code before saving the account. The login failure message never says which factor was wrong.
 - **Sessions**: 256-bit random token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie; only its BLAKE3 hash is stored; expires after 12 hours idle or 7 days; revocable. CSRF token required on every state-changing request.
 - **Paired devices**: the native admin app signs in with a key its device keeps in secure hardware and uses only after a fingerprint, face or PIN. Pairing needs a one-time code (10 minutes), which the dashboard gives for the password and a second factor; a device can't invite another, nor change the password, recovery codes or authenticator app. Signing in is signing a one-time challenge (2 minutes) together with the server's own public host, so another server can't pass a challenge on; an unknown device gets a challenge too. A device's session ends after 15 minutes idle or 12 hours. Its alert token, kept as a hash, reads counts of what waits (never a name, an email or a key) and opens nothing else. Removing the device ends its sessions, key and token at once; resetting or disabling the admin removes all of theirs. All of it is audited.
+- **API tokens**: a program of the admin's, such as `clavren-mcp` (section 14), reads with a token of 256 random bits, shown once and kept as a BLAKE3 hash. Making one needs a password sign-in, the password again and a second factor. A token only reads, and only the endpoints that take one; every other, and every one added later, refuses it. It never sees a licence key. Unless it was made to see personal data it gets no name, email, message, note, reason or computer's name, can't search by them, and can't read customers. It has no end date: the Account page shows when each was last used, and revoking one, or resetting or disabling the admin, ends it at once. Making and revoking are audited.
 - **Login rate limit**: 5 failures per 15 minutes per IP and per username; a device's refused pairings and sign-ins count towards the IP's.
 - **Account changes** (password, recovery codes, authenticator app) ask for the password again; new recovery codes also need the second factor, and a new authenticator needs a code from it. Wrong passwords there count towards the login rate limit, so a stolen session can't be used to guess the password. Changing the password signs out every other session.
-- **CLI** (`clavren-admin`, run on the Pi as the `clavren` user): `create-admin`, `reset-password <user>` (also re-enrols TOTP, revokes sessions and removes paired devices), `disable-admin` / `enable-admin`, `list-admins`, `show-public-key` (the token-signing key in use and the next one). Changing the signing key is the `CLAVREN_SIGNING_KEY_VERSION` setting, switched once every application in use trusts the next key.
+- **CLI** (`clavren-admin`, run on the Pi as the `clavren` user): `create-admin`, `reset-password <user>` (also re-enrols TOTP, revokes sessions and API tokens and removes paired devices), `disable-admin` / `enable-admin`, `list-admins`, `show-public-key` (the token-signing key in use and the next one). Changing the signing key is the `CLAVREN_SIGNING_KEY_VERSION` setting, switched once every application in use trusts the next key.
 
 ---
 
@@ -516,13 +520,15 @@ clavren/
 │   │                       # wire types, error codes, check message, token claims, test vectors
 │   ├── clavren-server/     # library + binaries `clavren` and `clavren-admin`
 │   │   ├── src/            # products/ customers/ licences/ activations/ applications/ purchases/ trials/
-│   │   │                   # payments/ admin_auth/ devices/
+│   │   │                   # payments/ admin_auth/ devices/ api_tokens/
 │   │   │                   # admin_cli/ admin_preferences/ audit/ backups/ updates/ crypto/ http/
 │   │   │                   # config/ maintenance.rs overview.rs money.rs logging.rs bin/
 │   │   └── tests/          # integration tests against a real database
 │   ├── clavren-client/     # activation, checks, offline validation, outcomes,
 │   │                       # store.rs (protected state file) + dpapi.rs (Windows);
 │   │                       # tests/: against a fake server and the real one
+│   ├── clavren-mcp/        # the MCP server that lets Claude read a Clavren server: one read-only
+│   │                       # tool per question, the token protected by DPAPI (docs/mcp.md)
 │   └── clavren-sign/       # signs release files (minisign format) and checks them
 │                           # against the built-in release keys
 ├── xtask/                  # repository tasks: `cargo dev`, `cargo xtask release`
@@ -535,7 +541,7 @@ clavren/
 ├── deploy/                 # clavren.service, the backup, update and install scripts and units,
 │                           # the release-check library, clavren.env.example
 └── docs/                   # spec, design-decisions, development, api, client-integration,
-                            # deployment, backup-and-recovery
+                            # deployment, mcp, backup-and-recovery
 ```
 
 No file over about 200 lines and no function over about 20 lines without a strong reason. Every `.rs` and `.md` file has the author header (`metadata` tool).
@@ -556,6 +562,7 @@ Every step ships with its tests; none are left for the end.
 - **Lifecycle**: issue → activate → check → reset → activate elsewhere (old device refused) → revoke (checks refused, key gone, cannot be reset or activated); expiry edit picked up at the next check; token `exp` capped at licence expiry; product deactivation; delete in each state; product deletion; same-device retry is idempotent; deleting a customer keeps their licences working and leaves no name or email anywhere (including audit).
 - **Security**: tampered ciphertext and wrong key rejected; replayed, expired or foreign challenges rejected; wrong signature rejected; tokens with bad signature, wrong product, tampered claims or expired rejected; missing master key with existing licences refuses to start; logs never contain keys, passwords, tokens or customer data.
 - **Admin**: every admin endpoint refuses anonymous requests and missing CSRF; login with wrong password, wrong or reused TOTP, recovery code used twice, all give the same answer; rate limits; bulk endpoints are all-or-nothing; `expand` without per-row queries; preferences saved, restored, invalid ones rejected.
+- **API tokens**: every admin route in the source tried with a token, against the exact list it may open; a customer placed in every field that can hold one, and found nowhere without the permission; revoking, resetting and disabling end it. `clavren-mcp` over its real standard input and output against the real server: only the protocol on standard output, no personal data outside the `personal_` tools, no token in a log.
 - **Contract**: pinned JSON for every public response and error, the token claim set, the CSV export byte for byte against a golden file, every kept golden backup still restoring, and golden test vectors (normalization, check message, fingerprint).
 - **Live** (`--features live`, off by default): the web form's human check against Cloudflare's real Turnstile service with its published test keys.
 - **Migrations**: up from empty, down and up again; data inserted at each step survives the next.

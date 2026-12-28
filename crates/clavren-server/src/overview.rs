@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:16.338815
-+ Revised: 	2026/12/28 15:17:12.968849
++ Revised: 	2026/12/29 00:30:06.736082
 */
 
 //! `GET /api/admin/overview`: the numbers on the dashboard's first page. Test licences, their
@@ -15,7 +15,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use sqlx::{FromRow, PgPool};
 
-use crate::admin_auth::guard::Admin;
+use crate::api_tokens::reader::Reader;
 use crate::applications;
 use crate::backups::{self, BackupRun};
 use crate::http::AppState;
@@ -70,13 +70,13 @@ struct Charged {
     total: i64,
 }
 
-async fn overview(State(state): State<AppState>, admin: Admin) -> Result<Json<Overview>, ApiError> {
-    let since = admin.actor.at - TimeDelta::hours(24);
+async fn overview(State(state): State<AppState>, reader: Reader) -> Result<Json<Overview>, ApiError> {
+    let since = reader.at - TimeDelta::hours(24);
     let counts = counts_since(&state.pool, since).await?;
     let last_backup = backups::latest(&state.pool, 1).await?.pop();
     let pending_applications = applications::repository::pending(&state.pool).await?.count;
-    let backup_overdue = backups::overdue(last_backup.as_ref(), admin.actor.at);
-    let charged = charged_sums(&state.pool, admin.actor.at).await?;
+    let backup_overdue = backups::overdue(last_backup.as_ref(), reader.at);
+    let charged = charged_sums(&state.pool, reader.at).await?;
     let unpriced = unpriced_count(&state.pool).await?;
     let default_currency = state.settings.licensing.default_currency.clone();
     Ok(Json(Overview {

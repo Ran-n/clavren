@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/22 00:10:49.200221
-+ Revised: 	2026/12/28 15:17:12.432159
++ Revised: 	2026/12/29 00:30:05.925434
 */
 
 //! Every action the audit log records, and the kind of record each one is about. The kind isn't
@@ -51,6 +51,8 @@ actions! {
     AdminRecoveryCodesRegenerated => "admin.recovery_codes_regenerated", "admin_user";
     AdminSessionsRevoked => "admin.sessions_revoked", "admin_user";
     AdminTotpChanged => "admin.totp_changed", "admin_user";
+    ApiTokenCreated => "api_token.created", "api_token";
+    ApiTokenRevoked => "api_token.revoked", "api_token";
     ApplicationApproved => "application.approved", "application";
     ApplicationCreated => "application.created", "application";
     ApplicationDeleted => "application.deleted", "application";

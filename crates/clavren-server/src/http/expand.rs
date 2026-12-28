@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:13.613133
-//+ Revised: 	2026/11/03 04:54:13.613133
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:13.613133
++ Revised: 	2026/12/29 00:30:06.245558
+*/
 
 //! Stripe-style expansion: a related record is its ID unless the request asks for the whole
 //! object with `?expand=<field>`. The parameter repeats (`?expand=product&expand=customer`) and
@@ -77,6 +77,16 @@ impl<S: Send + Sync> FromRequestParts<S> for Expand {
 pub enum Expandable<T> {
     Id(Uuid),
     Object(T),
+}
+
+impl<T> Expandable<T> {
+    /// The object changed by `change`; an ID stays as it is.
+    pub fn map(self, change: impl FnOnce(T) -> T) -> Self {
+        match self {
+            Self::Id(id) => Self::Id(id),
+            Self::Object(object) => Self::Object(change(object)),
+        }
+    }
 }
 
 impl<T: Clone> Expandable<T> {

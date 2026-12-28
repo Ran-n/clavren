@@ -1,12 +1,12 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.155237
-+ Revised: 	2026/12/28 22:23:01.062237
++ Revised: 	2026/12/29 00:30:07.541220
 -->
 
 # Design decisions
 
-[README](../README.md) · [Spec](spec.md) · [API](api.md) · [Client integration](client-integration.md) · [Deployment](deployment.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · **Design decisions**
+[README](../README.md) · [Spec](spec.md) · [API](api.md) · [Client integration](client-integration.md) · [Deployment](deployment.md) · [Connecting Claude](mcp.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · **Design decisions**
 
 Why Clavren is built the way it is, where it departs from the usual defaults, and the checks
 behind its database design. The full specification is [spec.md](spec.md).
@@ -575,6 +575,30 @@ in with a key that never leaves the device's secure hardware ([api.md](api.md#pa
 - **Shorter sessions than a browser's** (15 minutes idle, 12 hours): signing in again takes a
   fingerprint. They are constants, not settings, as nothing about an installation changes them.
 
+## Claude reads with a token of its own
+
+`clavren-mcp` ([mcp.md](mcp.md)) could have been paired as a device, and was not: a device's session may
+do nearly everything an admin can, and its alert token only gives counts. An API token is the least that
+answers questions.
+
+- **Closed unless opened.** A handler opens to tokens by taking a `Reader` in place of an `Admin`. A new
+  endpoint is therefore closed until someone opens it, and a test tries every route in the source with a
+  token, so opening one shows as a changed list.
+- **The server withholds personal data, not only the program.** What a tool returns goes to Claude's
+  provider, and a token can leak. Searches by name are refused too: finding someone says they are there.
+  The names a computer has are personal data here, as they often hold their user's.
+- **`clavren-mcp` drops it again.** Its answers name the fields they pass on, so even a token that may see
+  personal data shows some only through the `personal_` tools, which one permission rule covers.
+- **It only reads.** Its input is partly strangers' text (an applicant's message), and text can try to
+  steer a model. Tools that change something would need another kind of token and the admin's yes for each
+  call; none exist.
+- **A program on the admin's computer, not an address on the server.** Over standard input and output only
+  the Claude that started it can use it, and the server gets no new public way in.
+- **Built from source, not in the releases.** The server's updater reads the release files, and a Windows
+  program there would need an installer and an updater of its own for one user.
+- **The connection file is in the home folder**, not `%APPDATA%`: Windows gives programs started by a
+  packaged app, such as Claude's, a private view of that folder, so a login could be missing outside it.
+
 ## The dashboard's tests run against a frozen clock
 
 The E2E and screenshot tests drive a real server (`examples/e2e_server.rs`) whose clock stands
@@ -619,6 +643,7 @@ Each table's non-trivial functional dependencies have its key as the determinant
 | `admin_recovery_codes` | `id` | |
 | `admin_sessions` | `id`; `token_hash` | Exception: for a session a device opened, `device_id → admin_user_id` also holds, as the device is one admin's. The column stays because password sessions have no device, and the foreign key on both columns makes a disagreement impossible |
 | `admin_devices` | `id`; `alert_token_hash` | The key's algorithm isn't stored: `public_key` names it |
+| `admin_api_tokens` | `id`; `token_hash` | |
 | `admin_device_invites` | `admin_user_id`; `code_hash` | |
 | `admin_device_challenges` | `challenge_hash` | |
 | `admin_preferences` | `admin_user_id` | `preferences` is one opaque document per admin; the Issue panel's customer ID in it is a reference the database doesn't enforce, so deleting a customer removes it in the same transaction |

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:13.529185
-+ Revised: 	2026/12/28 14:23:37.362006
++ Revised: 	2026/12/29 00:30:06.009438
 */
 
 //! `/api/admin/customers`: search, create, read, edit and delete customers. Logs and audit entries
@@ -20,6 +20,7 @@ use super::repository::{self, Order};
 use super::{Customer, CustomerChanges, NewCustomer, email_taken};
 use crate::admin_auth::guard::Admin;
 use crate::admin_preferences;
+use crate::api_tokens::reader::Reader;
 use crate::applications;
 use crate::audit::{self, AuditAction, AuditEntry};
 use crate::http::AppState;
@@ -48,9 +49,10 @@ struct ListParams {
 
 async fn list(
     State(state): State<AppState>,
-    _admin: Admin,
+    reader: Reader,
     ApiQuery(params): ApiQuery<ListParams>,
 ) -> Result<Json<Page<Customer>>, ApiError> {
+    reader.require_personal_data()?;
     let page = PageParams { limit: params.limit, after: params.after };
     let (limit, cursor) = (page.limit()?, page.cursor()?);
     if cursor.as_ref().is_some_and(|cursor| !repository::cursor_fits(params.order, cursor)) {
@@ -77,9 +79,10 @@ async fn create(
 
 async fn read(
     State(state): State<AppState>,
-    _admin: Admin,
+    reader: Reader,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<Customer>, ApiError> {
+    reader.require_personal_data()?;
     repository::find(&state.pool, id).await?.map(Json).ok_or_else(ApiError::not_found)
 }
 

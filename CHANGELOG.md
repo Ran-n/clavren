@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/28 22:58:49.268288
++ Revised: 	2026/12/29 00:32:30.527546
 -->
 
 # Changelog
@@ -11,6 +11,14 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Added
+
+- `clavren-mcp`, a program that lets Claude read a Clavren server over MCP: licences, products, sales, applications and computers, with 11 tools that only read. `docs/mcp.md` says how to install, connect and register it
+- API tokens for programs that only read: `POST`, `GET` and `DELETE /api/admin/tokens`, and `GET /api/admin/tokens/current`, with the error codes `token_refused` and `personal_data_refused`. A token opens 13 addresses, changes nothing and never sees a licence key; without `reads_personal_data` it gets no names, emails, messages, notes nor computers' names, and can't search by them
+- An **API tokens** section on the Account page: the admin's tokens with when each was last used, making one (its text is shown once) and revoking it
+- The audit log records `api_token.created` and `api_token.revoked`
+- `clavren-admin reset-password` and `disable-admin` also revoke the admin's API tokens
 
 ## [0.10.0] — 2026-12-28
 

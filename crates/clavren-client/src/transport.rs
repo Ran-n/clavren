@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:11.787103
-+ Revised: 	2026/12/24 22:16:20.801846
++ Revised: 	2026/12/29 00:30:05.456215
 */
 
 //! Talking to the server: `POST` JSON, get a status and JSON back. Behind a trait so tests can
@@ -70,8 +70,8 @@ impl HttpTransport {
     }
 }
 
-/// HTTPS, or plain HTTP to this computer.
-fn secure_or_local(url: &str) -> bool {
+/// HTTPS, or plain HTTP to this computer: the only addresses a secret may be sent to.
+pub fn secure_or_local(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
     if lower.starts_with("https://") {
         return true;

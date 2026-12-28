@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:10.910091
-+ Revised: 	2026/12/28 22:23:00.919867
++ Revised: 	2026/12/29 00:30:06.961374
 */
 
 //! The alerts: what they count, and that their token and an admin's session never stand in for each
@@ -126,9 +126,15 @@ async fn the_alert_token_opens_the_alerts_and_nothing_else(pool: PgPool) {
     let browser = fixture.sign_in().await;
     let device = paired(&fixture, &browser, PrivateKey::es256()).await;
     let token = device.alert_token.as_str();
-    for path in ["/api/admin/session", "/api/admin/devices", "/api/admin/overview", "/api/admin/licences"] {
+    for (path, code) in [
+        ("/api/admin/session", "unauthorized"),
+        ("/api/admin/devices", "unauthorized"),
+        // these take API tokens, which this isn't
+        ("/api/admin/overview", "token_refused"),
+        ("/api/admin/licences", "token_refused"),
+    ] {
         let as_bearer = Call::new(Method::GET, path).bearer(token).send(&fixture.app).await;
-        assert_refused(&as_bearer, "unauthorized", path);
+        assert_refused(&as_bearer, code, path);
         let as_cookie = Browser { cookie: token.to_string(), csrf: String::new() };
         let reply = Call::new(Method::GET, path).signed_in(&as_cookie).send(&fixture.app).await;
         assert_refused(&reply, "unauthorized", path);

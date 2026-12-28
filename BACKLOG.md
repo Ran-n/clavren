@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/13 19:46:08.759494
-+ Revised: 	2026/12/24 19:44:21.535575
++ Revised: 	2026/12/29 00:32:30.592294
 -->
 
 # Backlog
@@ -13,15 +13,16 @@ against the code as it is then.
 
 | To do | Backlog |
 |:-----:|:-------:|
-| **1** | **3** |
+| **1** | **4** |
 
-Next backlog number: 8
+Next backlog number: 9
 
 ## Index
 
 - [B5. Take Bitcoin into a watch-only wallet checked through public explorers](#b5-take-bitcoin-into-a-watch-only-wallet-checked-through-public-explorers)
 - [B6. Take Monero into a view-only wallet on a public node](#b6-take-monero-into-a-view-only-wallet-on-a-public-node)
 - [B7. Ignore a dispute's older report that arrives after it was won](#b7-ignore-a-disputes-older-report-that-arrives-after-it-was-won)
+- [B8. Let Claude change things on the server, each time with the administrator's yes](#b8-let-claude-change-things-on-the-server-each-time-with-the-administrators-yes)
 
 B5 and B6 (coins) were parked on 2026-11-13. Cards are built (Stripe); B5 comes before B6.
 
@@ -123,3 +124,17 @@ amount in XMR and a QR code; after 10 confirmations, checked on two nodes, the k
 - `next_dispute` in `crates/clavren-server/src/purchases/refunds.rs` can't tell a late report from a new dispute, because
   nothing of a won one is kept. Keeping when it was decided, and comparing it with the report's own time, would.
 - Stripe's events are read in `crates/clavren-server/src/payments/stripe/events.rs`; `created` is the time to compare.
+
+## B8. Let Claude change things on the server, each time with the administrator's yes
+
+**Added:** 2026-12-29
+**Why:** `clavren-mcp` only reads, so approving an application or making a licence still means opening the dashboard.
+**Goal:** the administrator asks Claude to approve or reject an application, make, revoke or extend a licence, and
+nothing happens until they have said yes to that exact change.
+
+### Notes
+- Left out on purpose of 0.11.0, which built the reading tools first.
+- An API token can't write anywhere (`Reader` in `crates/clavren-server/src/api_tokens/reader.rs`), and shouldn't start
+  to: a second kind of token, which only proposes a change that the administrator confirms on the dashboard, keeps the
+  yes on the server, where a message that fools Claude can't give it.
+- A new licence's key must not reach Claude: show it on the dashboard, or send it to the customer.

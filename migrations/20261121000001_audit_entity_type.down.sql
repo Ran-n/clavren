@@ -16,6 +16,8 @@ UPDATE audit_logs SET entity_type = CASE action
         WHEN 'admin.recovery_codes_regenerated' THEN 'admin_user'
         WHEN 'admin.sessions_revoked' THEN 'admin_user'
         WHEN 'admin.totp_changed' THEN 'admin_user'
+        WHEN 'api_token.created' THEN 'api_token'
+        WHEN 'api_token.revoked' THEN 'api_token'
         WHEN 'application.approved' THEN 'application'
         WHEN 'application.created' THEN 'application'
         WHEN 'application.deleted' THEN 'application'

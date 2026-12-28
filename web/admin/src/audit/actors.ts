@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 11:29:45.332929
-+ Revised: 	2026/12/28 15:58:34.827244
++ Revised: 	2026/12/29 00:30:08.235967
 */
 
 // Who an audit entry without an admin was done by. The log stores no more than that there was no
@@ -25,6 +25,8 @@ const ACTORS: Record<string, string> = {
   "device.refused": "Someone with a device",
   // resetting or disabling an admin removes their devices
   "device.removed": COMMAND_LINE,
+  // and revokes their API tokens
+  "api_token.revoked": COMMAND_LINE,
   "application.created": APPLICANT,
   "application.key_collected": APPLICANT,
   "purchase.created": BUYER,

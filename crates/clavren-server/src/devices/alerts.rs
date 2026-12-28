@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:10.463204
-+ Revised: 	2026/12/28 15:17:10.463204
++ Revised: 	2026/12/29 00:30:06.084673
 */
 
 //! `GET /devices/alerts`: how many things wait for the admin, for a device to ask in the background.
@@ -11,12 +11,12 @@
 //! Each time is the newest of what its count counts, and `null` when the count is 0.
 
 use axum::extract::FromRequestParts;
-use axum::http::header;
 use axum::http::request::Parts;
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 
 use crate::admin_auth::sessions::token_hash;
+use crate::api_tokens::reader::bearer;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::updates::version::Version;
@@ -32,14 +32,7 @@ impl FromRequestParts<AppState> for AlertToken {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        let token = parts
-            .headers
-            .get(header::AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.split_once(' '))
-            .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
-            .map(|(_, token)| token.trim())
-            .ok_or_else(ApiError::device_refused)?;
+        let token = bearer(parts).ok_or_else(ApiError::device_refused)?;
         let known: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM admin_devices d JOIN admin_users a ON a.id = d.admin_user_id
                             WHERE d.alert_token_hash = $1 AND a.disabled_at IS NULL)",

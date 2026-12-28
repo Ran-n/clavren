@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:15.689100
-//+ Revised: 	2026/11/22 00:10:43.667946
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:15.689100
++ Revised: 	2026/12/29 00:30:06.498922
+*/
 
 //! `/api/admin/licences`: the list and search, issue, read, reveal and copy message. The changes
 //! to one licence (edit, revoke, reset, delete) are in [`super::changes`], the bulk versions and
@@ -24,6 +24,7 @@ use super::issue::{self, IssueRequest};
 use super::views::{EXPANDABLE, IssueResponse, IssuedLicence, LicenceView, present};
 use super::{State as LicenceState, bulk_routes, repository};
 use crate::admin_auth::guard::Admin;
+use crate::api_tokens::reader::Reader;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::expand::Expand;
@@ -84,18 +85,21 @@ impl ListParams {
 
 async fn list(
     State(state): State<AppState>,
-    admin: Admin,
+    reader: Reader,
     expand: Expand,
     ApiQuery(params): ApiQuery<ListParams>,
 ) -> Result<Json<Page<LicenceView>>, ApiError> {
     expand.check(&EXPANDABLE)?;
+    reader.check_expand(&expand)?;
+    reader.check_search(&[&params.q, &params.not_q])?;
     let (limit, cursor) = bounds(&params)?;
     let order = params.order;
-    let filter = params.filter().into_filter(&state.keys, admin.actor.at);
+    let filter = params.filter().into_filter(&state.keys, reader.at);
     let rows = repository::page(&state.pool, &filter, order, cursor.as_ref(), fetch_count(limit)).await?;
     let page = Page::from_rows(rows, limit, repository::cursor_after(order));
     let views = present(&state.pool, page.data, &expand).await?;
-    Ok(Json(Page { data: views, next_cursor: page.next_cursor }))
+    let shown = views.into_iter().map(|view| reader.show(view, LicenceView::without_personal_data)).collect();
+    Ok(Json(Page { data: shown, next_cursor: page.next_cursor }))
 }
 
 /// The page size and the cursor the request asks for; a cursor from another order is refused.
@@ -132,12 +136,14 @@ async fn issue_licences(
 
 async fn read(
     State(state): State<AppState>,
-    _admin: Admin,
+    reader: Reader,
     expand: Expand,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<LicenceView>, ApiError> {
     expand.check(&EXPANDABLE)?;
-    view(&state, id, &expand).await.map(Json)
+    reader.check_expand(&expand)?;
+    let view = view(&state, id, &expand).await?;
+    Ok(Json(reader.show(view, LicenceView::without_personal_data)))
 }
 
 async fn reveal(

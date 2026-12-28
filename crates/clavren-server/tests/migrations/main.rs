@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:53:30.082810
-+ Revised: 	2026/12/28 15:58:33.777610
++ Revised: 	2026/12/29 00:30:07.036032
 */
 
 //! The migrations apply to an empty database, undo completely, apply again, and keep existing
@@ -15,11 +15,12 @@ mod undoing;
 use clavren::database::MIGRATOR;
 use sqlx::PgPool;
 
-const TABLES: [&str; 20] = [
+const TABLES: [&str; 21] = [
     "_sqlx_migrations",
     "activations",
     "admin_device_challenges",
     "admin_device_invites",
+    "admin_api_tokens",
     "admin_devices",
     "admin_preferences",
     "admin_recovery_codes",

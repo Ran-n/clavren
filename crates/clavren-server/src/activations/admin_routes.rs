@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:12.653413
-//+ Revised: 	2026/11/22 00:10:40.984545
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:12.653413
++ Revised: 	2026/12/29 00:30:05.535538
+*/
 
 //! `/api/admin/activations`: every computer a licence was used on. Revoking an activation ends that
 //! computer's: it locks at its next check, and the key is free again (a test licence's other
@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use super::Activation;
 use crate::admin_auth::guard::Admin;
+use crate::api_tokens::reader::Reader;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::expand::{Expand, Expandable, by_id, distinct};
@@ -54,15 +55,20 @@ struct ListParams {
 
 async fn list(
     State(state): State<AppState>,
-    _admin: Admin,
+    reader: Reader,
     expand: Expand,
     ApiQuery(params): ApiQuery<ListParams>,
 ) -> Result<Json<Page<serde_json::Value>>, ApiError> {
     expand.check(&["licence", "licence.product", "licence.customer", "licence.active_activation"])?;
+    reader.check_expand(&expand)?;
+    reader.check_search(&[&params.q])?;
     let (limit, cursor) = page_bounds(&params)?;
     let rows = fetch_rows(&state.pool, &params, limit, cursor).await?;
     let page = Page::from_rows(rows, limit, |activation| Cursor { key: None, id: activation.id });
-    let licences = expanded_licences(&state, &expand, &page).await?;
+    let mut licences = expanded_licences(&state, &expand, &page).await?;
+    let page = page.map(|activation| reader.show(activation, Activation::without_personal_data));
+    licences = reader
+        .show(licences, |all| all.into_iter().map(|(id, licence)| (id, licence.without_personal_data())).collect());
     Ok(Json(render(page, &licences)?))
 }
 

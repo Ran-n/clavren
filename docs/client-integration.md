@@ -1,12 +1,12 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.447469
-+ Revised: 	2026/12/28 14:23:39.852834
++ Revised: 	2026/12/29 00:30:07.366582
 -->
 
 # Client integration
 
-[README](../README.md) · [Spec](spec.md) · [API](api.md) · **Client integration** · [Deployment](deployment.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · [Design decisions](design-decisions.md)
+[README](../README.md) · [Spec](spec.md) · [API](api.md) · **Client integration** · [Deployment](deployment.md) · [Connecting Claude](mcp.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · [Design decisions](design-decisions.md)
 
 How a desktop application uses Clavren through the `clavren-client` crate: activating a key,
 running offline, checking in once a day, and what to show for each outcome. An application in

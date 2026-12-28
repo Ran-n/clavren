@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:59:05.513489
-+ Revised: 	2026/12/28 15:59:05.513489
++ Revised: 	2026/12/29 00:30:07.968970
 */
 
 // Reviewed baseline screenshots of the states that open in place, light and dark, at desktop and phone
@@ -9,12 +9,12 @@
 // customer being changed; a licence and a product being deleted; a product's offline days being
 // lowered, and its trial shortened; a test licence being reset; a new product with its test licence;
 // an application being approved; the paired devices, one being removed, and a pairing code
-// shown; the theme button hovered; an update confirmed without a backup drive, and running; and a
+// shown; the API tokens, one being revoked, one being made and one just made; the theme button hovered; an update confirmed without a backup drive, and running; and a
 // release whose signature doesn't verify. The
 // same fixed data and keys rules as rendered.spec.ts apply.
 
 import type { Page } from "@playwright/test";
-import { answerDevices, INVITE } from "./rendered-device-helpers";
+import { answerDevices, answerTokens, INVITE } from "./rendered-device-helpers";
 import { expect, test } from "./fixtures";
 import { answerUpdates, arrange, capture, LICENCE_ID, NO_UPDATE, type Seeded } from "./rendered-helpers";
 
@@ -173,6 +173,28 @@ test.describe("every page, light and dark, desktop and phone", () => {
       await form.getByLabel("Code from the authenticator app").fill("123456");
       await form.getByRole("button", { name: "Show the pairing code" }).click();
       await expect(page.getByRole("img", { name: "QR code to pair a device" })).toBeVisible();
+    });
+  });
+  test("API tokens, one being revoked, and one being made", async ({ admin }) => {
+    await answerTokens(admin);
+    await capture(admin, "account-tokens", "/admin/account", undefined, async (page) => {
+      const old = page.getByRole("listitem").filter({ hasText: "Old laptop" });
+      await old.getByRole("button", { name: "Revoke" }).click();
+      await expect(old.getByRole("group", { name: "Revoke" })).toContainText("can't read this server");
+      await page.getByRole("button", { name: "Make a token" }).click();
+      await expect(page.getByRole("form", { name: "Make an API token" })).toBeVisible();
+    });
+  });
+  test("an API token just made", async ({ admin }) => {
+    await answerTokens(admin);
+    await capture(admin, "account-token-made", "/admin/account", undefined, async (page) => {
+      await page.getByRole("button", { name: "Make a token" }).click();
+      const form = page.getByRole("form", { name: "Make an API token" });
+      await form.getByRole("textbox", { name: /^Name/ }).fill("Claude");
+      await form.getByLabel("Password").fill("any");
+      await form.getByLabel("Code from the authenticator app").fill("123456");
+      await form.getByRole("button", { name: "Make the token" }).click();
+      await expect(page.getByRole("group", { name: "New API token" })).toBeVisible();
     });
   });
   test("the theme button hovered", async ({ admin }) =>

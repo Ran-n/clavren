@@ -1,12 +1,12 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.375058
-+ Revised: 	2026/12/28 15:58:34.140093
++ Revised: 	2026/12/29 00:30:07.286706
 -->
 
 # Backup and recovery
 
-[README](../README.md) · [Spec](spec.md) · [API](api.md) · [Client integration](client-integration.md) · [Deployment](deployment.md) · **Backup and recovery** · [Development](development.md) · [Design decisions](design-decisions.md)
+[README](../README.md) · [Spec](spec.md) · [API](api.md) · [Client integration](client-integration.md) · [Deployment](deployment.md) · [Connecting Claude](mcp.md) · **Backup and recovery** · [Development](development.md) · [Design decisions](design-decisions.md)
 
 The database and `master.key` are useless without each other: the licence keys and the admins'
 TOTP secrets in the database are encrypted with keys derived from `master.key`. Losing either one

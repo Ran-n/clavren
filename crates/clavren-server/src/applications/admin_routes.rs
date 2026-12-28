@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/11 16:32:48.465515
-//+ Revised: 	2026/11/14 00:38:42.891767
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/11 16:32:48.465515
++ Revised: 	2026/12/29 00:30:05.772877
+*/
 
 //! `/api/admin/applications`: list and search, read, approve (issuing the licence), reject,
 //! delete, and the bulk versions of rejecting and deleting.
@@ -19,6 +19,7 @@ use super::decide::{self, ApproveRequest};
 use super::repository::{self, Filter};
 use super::views::{ApplicationView, EXPANDABLE, present};
 use crate::admin_auth::guard::Admin;
+use crate::api_tokens::reader::Reader;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::expand::Expand;
@@ -49,11 +50,13 @@ struct ListParams {
 
 async fn list(
     State(state): State<AppState>,
-    _admin: Admin,
+    reader: Reader,
     expand: Expand,
     ApiQuery(params): ApiQuery<ListParams>,
 ) -> Result<Json<Page<ApplicationView>>, ApiError> {
     expand.check(&EXPANDABLE)?;
+    reader.check_expand(&expand)?;
+    reader.check_search(&[&params.q])?;
     let page = PageParams { limit: params.limit, after: params.after };
     let (limit, cursor) = (page.limit()?, page.cursor_by_id()?);
     let filter = Filter {
@@ -64,17 +67,20 @@ async fn list(
     let rows = repository::page(&state.pool, &filter, cursor.as_ref(), fetch_count(limit)).await?;
     let page = Page::from_rows(rows, limit, |row| Cursor { key: None, id: row.id });
     let views = present(&state.pool, page.data, &expand).await?;
-    Ok(Json(Page { data: views, next_cursor: page.next_cursor }))
+    let shown = views.into_iter().map(|view| reader.show(view, ApplicationView::without_personal_data)).collect();
+    Ok(Json(Page { data: shown, next_cursor: page.next_cursor }))
 }
 
 async fn read(
     State(state): State<AppState>,
-    _admin: Admin,
+    reader: Reader,
     expand: Expand,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<ApplicationView>, ApiError> {
     expand.check(&EXPANDABLE)?;
-    view(&state, id, &expand).await.map(Json)
+    reader.check_expand(&expand)?;
+    let view = view(&state, id, &expand).await?;
+    Ok(Json(reader.show(view, ApplicationView::without_personal_data)))
 }
 
 async fn approve(

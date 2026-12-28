@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/23 07:52:06.286083
-+ Revised: 	2026/12/28 20:26:33.414627
++ Revised: 	2026/12/29 00:30:06.888676
 */
 
 //! `/api/admin/purchases`: list and search, and read one. Purchases are history: the admin API
@@ -17,7 +17,7 @@ use super::State as PurchaseState;
 use super::listing::{self, Filter};
 use super::repository;
 use super::views::{EXPANDABLE, PurchaseView, present};
-use crate::admin_auth::guard::Admin;
+use crate::api_tokens::reader::Reader;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::expand::Expand;
@@ -45,11 +45,13 @@ struct ListParams {
 
 async fn list(
     State(state): State<AppState>,
-    _admin: Admin,
+    reader: Reader,
     expand: Expand,
     ApiQuery(params): ApiQuery<ListParams>,
 ) -> Result<Json<Page<PurchaseView>>, ApiError> {
     expand.check(&EXPANDABLE)?;
+    reader.check_expand(&expand)?;
+    reader.check_search(&[&params.q])?;
     let page = PageParams { limit: params.limit, after: params.after };
     let (limit, cursor) = (page.limit()?, page.cursor_by_id()?);
     let filter = Filter {
@@ -66,11 +68,12 @@ async fn list(
 
 async fn read(
     State(state): State<AppState>,
-    _admin: Admin,
+    reader: Reader,
     expand: Expand,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<PurchaseView>, ApiError> {
     expand.check(&EXPANDABLE)?;
+    reader.check_expand(&expand)?;
     let row = repository::find(&state.pool, id).await?.ok_or_else(ApiError::purchase_unknown)?;
     let mut views = present(&state.pool, vec![row], &expand).await?;
     views.pop().map(Json).ok_or_else(|| ApiError::internal("a purchase read back as nothing"))

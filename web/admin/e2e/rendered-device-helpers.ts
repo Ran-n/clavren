@@ -1,10 +1,10 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:11.309115
-+ Revised: 	2026/12/28 15:17:11.309115
++ Revised: 	2026/12/29 00:33:30.319571
 */
 
-// Fixed answers for the screenshots of the Devices section: a real pairing would add lines to the
+// Fixed answers for the screenshots of the Devices and API tokens sections: a real pairing would add lines to the
 // audit log's screenshots, and a real code would change the QR code in every run.
 
 import type { Page } from "@playwright/test";
@@ -34,6 +34,20 @@ export const INVITE = {
   address: "https://licences.example.com",
   qr_svg: drawnQr(),
 };
+
+const TOKENS = [
+  { id: "00000000-0000-7000-8000-000000000031", name: "Claude", reads_personal_data: false, created_at: "2027-02-11T18:20:00Z", last_used_at: "2027-03-01T08:05:00Z" },
+  { id: "00000000-0000-7000-8000-000000000032", name: "Old laptop", reads_personal_data: true, created_at: "2027-02-20T09:00:00Z", last_used_at: null },
+];
+
+/** The list of tokens, and one just made: its text would differ in every run. */
+export async function answerTokens(page: Page): Promise<void> {
+  const made = { id: "00000000-0000-7000-8000-000000000033", name: "Claude", reads_personal_data: false, created_at: "2027-03-01T09:30:00Z", last_used_at: null };
+  const text = `clavren_read_${"EXAMPLE-".repeat(6).slice(0, 43)}`;
+  await page.route("**/api/admin/tokens", (route) =>
+    route.request().method() === "POST" ? route.fulfill({ status: 201, json: { token: made, secret: text } }) : route.fulfill({ json: { data: TOKENS } }),
+  );
+}
 
 export async function answerDevices(page: Page): Promise<void> {
   await page.route("**/api/admin/devices", (route) => route.fulfill({ json: { data: DEVICES } }));

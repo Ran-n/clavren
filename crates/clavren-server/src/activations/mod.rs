@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:12.770875
-//+ Revised: 	2026/11/10 17:59:20.216129
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:12.770875
++ Revised: 	2026/12/29 00:30:05.614206
+*/
 
 //! Activations: the computers (Windows user accounts) a licence was bound to. A licence has at most
 //! one active activation, a test licence any number; revoked ones stay as history, with the reason.
@@ -29,7 +29,8 @@ pub struct Activation {
     pub id: Uuid,
     #[serde(rename = "licence")]
     pub license_id: Uuid,
-    pub device_name: String,
+    /// `None` for a reader that may not see personal data; it often holds its user's name.
+    pub device_name: Option<String>,
     pub platform: String,
     pub app_version: String,
     pub activated_at: DateTime<Utc>,
@@ -37,6 +38,13 @@ pub struct Activation {
     pub revoked_at: Option<DateTime<Utc>>,
     /// `reset` (the licence was freed for another computer) or `licence_revoked`.
     pub revocation_reason: Option<String>,
+}
+
+impl Activation {
+    /// Without the computer's name, which often holds its user's.
+    pub fn without_personal_data(self) -> Self {
+        Self { device_name: None, ..self }
+    }
 }
 
 /// Why an activation stopped.

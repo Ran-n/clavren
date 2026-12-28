@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.097530
-+ Revised: 	2026/12/28 22:23:00.629868
++ Revised: 	2026/12/29 00:30:06.160454
 */
 
 //! Every error the API returns: `{ "error": "<code>", "message": "<English, for logs>" }` with the
@@ -67,6 +67,16 @@ impl ApiError {
     /// The device, its challenge, its signature or its alert token isn't good: one answer for all.
     pub fn device_refused() -> Self {
         Self::new(StatusCode::UNAUTHORIZED, "device_refused", "the server doesn't accept this device's sign-in")
+    }
+
+    /// The API token is wrong or revoked, or asks for what no token may do.
+    pub fn token_refused() -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, "token_refused", "the server doesn't accept this API token here")
+    }
+
+    /// The API token wasn't made to see personal data, and the request asks for some.
+    pub fn personal_data_refused() -> Self {
+        Self::new(StatusCode::FORBIDDEN, "personal_data_refused", "this API token may not see personal data")
     }
 
     /// A session opened by a paired device asked for what only a password sign-in may do.

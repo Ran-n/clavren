@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:16.129982
-+ Revised: 	2026/12/28 14:23:38.102448
++ Revised: 	2026/12/29 00:30:06.812018
 */
 
 //! `/api/admin/products`: list, create, read, edit, and delete products (with their licences), and
@@ -22,6 +22,7 @@ use super::create;
 use super::repository::{self, CODE_CONSTRAINT};
 use super::{Product, ProductChanges, Usage};
 use crate::admin_auth::guard::Admin;
+use crate::api_tokens::reader::Reader;
 use crate::audit::{self, AuditAction, AuditEntry};
 use crate::database::violates_unique;
 use crate::http::AppState;
@@ -48,7 +49,7 @@ struct ListParams {
 
 async fn list(
     State(state): State<AppState>,
-    _admin: Admin,
+    _reader: Reader,
     ApiQuery(params): ApiQuery<ListParams>,
 ) -> Result<Json<Page<Product>>, ApiError> {
     let page = PageParams { limit: params.limit, after: params.after };
@@ -59,7 +60,7 @@ async fn list(
 
 async fn read(
     State(state): State<AppState>,
-    _admin: Admin,
+    _reader: Reader,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<Product>, ApiError> {
     repository::find(&state.pool, id).await?.map(Json).ok_or_else(ApiError::not_found)
@@ -124,7 +125,7 @@ async fn ensure_code_may_change(
 
 async fn usage(
     State(state): State<AppState>,
-    _admin: Admin,
+    _reader: Reader,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<Usage>, ApiError> {
     repository::find(&state.pool, id).await?.ok_or_else(ApiError::not_found)?;

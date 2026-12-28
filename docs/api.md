@@ -1,12 +1,12 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.881392
-+ Revised: 	2026/12/28 22:23:00.990905
++ Revised: 	2026/12/29 00:33:30.282592
 -->
 
 # HTTP API
 
-[README](../README.md) · [Spec](spec.md) · **API** · [Client integration](client-integration.md) · [Deployment](deployment.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · [Design decisions](design-decisions.md)
+[README](../README.md) · [Spec](spec.md) · **API** · [Client integration](client-integration.md) · [Deployment](deployment.md) · [Connecting Claude](mcp.md) · [Backup and recovery](backup-and-recovery.md) · [Development](development.md) · [Design decisions](design-decisions.md)
 
 Every endpoint Clavren serves. The [specification](spec.md) says why each exists; integrating an
 application is in [client-integration.md](client-integration.md).
@@ -594,11 +594,40 @@ Each time is the newest among what its count counts, `null` when the count is 0.
 the Overview's warning, and `new_version` the newer release the last update check found. No name, email
 or key is ever in it. `401 device_refused` means the device was removed.
 
+### API tokens
+
+A program of the admin's reads the admin API with `Authorization: Bearer <token>`, without a session.
+`clavren-mcp`, which [connects Claude](mcp.md), is the first. A token starts with `clavren_read_` and
+opens these, with `GET` only:
+
+`/overview`, `/products`, `/products/{id}`, `/products/{id}/usage`, `/licences`, `/licences/{id}`,
+`/activations`, `/applications`, `/applications/{id}`, `/purchases`, `/purchases/{id}`, `/customers`,
+`/customers/{id}` and `/tokens/current`.
+
+Everywhere else, and once revoked, the answer is an error with `401`. A request with an `Authorization`
+header is judged by it alone, whatever cookie comes with it.
+
+Without `reads_personal_data`, these read as `null`: an application's `name`, `email`, `message` and
+`rejection_reason`, a licence's `internal_notes` and `revocation_reason`, and an activation's
+`device_name`. `/customers`, `q`, `not_q` and expanding a `customer` are `personal_data_refused` (403).
+
+| Endpoint | Answer |
+|----------|--------|
+| `POST /api/admin/tokens` | `201 {"token", "secret"}`: the token as in the list, and its text (`clavren_read_…`), which is never given again. Body: `name` (up to 100 characters), `password`, `code`, optional `reads_personal_data` (`false`). Needs a session from a password sign-in. Errors: `invalid_credentials`, `rate_limited`, `password_session_required`, `invalid_request` |
+| `GET /api/admin/tokens` | `{"data": [{"id", "name", "reads_personal_data", "created_at", "last_used_at"}]}`, the oldest first; `last_used_at` is the last request, to the minute |
+| `DELETE /api/admin/tokens/{id}` | `204`. It stops working at once |
+| `GET /api/admin/tokens/current` | With a token only: that token, as in the list. Any other request is `token_refused` (401) |
+
+The first three need a session and only show the admin's own tokens. `reset-password` and
+`disable-admin` ([below](#clavren-admin)) revoke all of an admin's tokens; changing the password
+revokes none.
+
 ---
 
 ## Admin API conventions
 
-Everything below needs a signed-in session, and its CSRF token on every request that isn't a `GET`.
+Everything below needs a signed-in session, and its CSRF token on every request that isn't a `GET`. An
+[API token](#api-tokens) reads some of it instead.
 
 **Lists** are paged: `?limit=50` (1 to 100, default 50) and `?after=<next_cursor>` from the
 previous page. The answer is
@@ -1055,7 +1084,7 @@ and `skip_backup` is `false`).
 |-----------|---------|
 | `action` | An action (`licence.revoked`) or a prefix ending in a dot (`licence.`) |
 | `admin`, `entity` | IDs |
-| `entity_type` | `licence`, `product`, `customer`, `application`, `purchase`, `activation`, `admin_user`, `device` or `server`: the entries whose action is about that kind of record; any other value lists nothing |
+| `entity_type` | `licence`, `product`, `customer`, `application`, `purchase`, `activation`, `admin_user`, `device`, `api_token` or `server`: the entries whose action is about that kind of record; any other value lists nothing |
 | `from`, `to` | RFC 3339 times; `from` included, `to` not |
 | `limit`, `after` | As everywhere |
 | `expand` | `admin_user` (`{id, username}`) |
@@ -1112,8 +1141,8 @@ as the server. On the Pi, run it as the `clavren` user so it can read the master
 | Command | What it does |
 |---------|--------------|
 | `create-admin <username>` | Asks for a password twice, shows a QR code (and the key, to type in by hand) for the authenticator app, and saves the admin only after a valid code. Prints 10 recovery codes |
-| `reset-password <username>` | Same steps for an existing admin: new password, new authenticator, new recovery codes. Signs out all their sessions and removes their paired devices |
-| `disable-admin <username>` | Stops the admin signing in, ends their sessions and removes their paired devices |
+| `reset-password <username>` | Same steps for an existing admin: new password, new authenticator, new recovery codes. Signs out all their sessions, removes their paired devices and revokes their API tokens |
+| `disable-admin <username>` | Stops the admin signing in, ends their sessions, removes their paired devices and revokes their API tokens |
 | `enable-admin <username>` | Lets a disabled admin sign in again |
 | `list-admins` | Username, status, creation date and last sign-in of every admin |
 | `--version` | Prints `Clavren X.Y.Z`, the same line as `clavren --version`, without reading any configuration |

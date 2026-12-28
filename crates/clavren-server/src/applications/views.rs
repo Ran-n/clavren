@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/11 16:32:49.071634
-//+ Revised: 	2026/11/22 00:10:42.090646
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/11 16:32:49.071634
++ Revised: 	2026/12/29 00:30:05.850625
+*/
 
 //! What the admin API shows of an application. The product and the licence it was approved with
 //! are IDs unless expanded (`product`, `licence`, and the licence's own fields as
@@ -28,8 +28,9 @@ pub const EXPANDABLE: [&str; 5] =
 pub struct ApplicationView {
     pub id: Uuid,
     pub product: Expandable<Product>,
-    pub name: String,
-    pub email: String,
+    /// The name and the email are `None` only for a reader that may not see personal data.
+    pub name: Option<String>,
+    pub email: Option<String>,
     pub message: Option<String>,
     /// `app` or `web`.
     pub source: String,
@@ -41,6 +42,20 @@ pub struct ApplicationView {
     pub rejection_reason: Option<String>,
     /// When the applicant first collected the key.
     pub key_collected_at: Option<DateTime<Utc>>,
+}
+
+impl ApplicationView {
+    /// Without who applied, and without the texts they and the administrator wrote.
+    pub fn without_personal_data(self) -> Self {
+        Self {
+            licence: self.licence.map(|it| it.map(LicenceView::without_personal_data)),
+            name: None,
+            email: None,
+            message: None,
+            rejection_reason: None,
+            ..self
+        }
+    }
 }
 
 pub async fn present(
@@ -89,8 +104,8 @@ fn view(
         product: Expandable::of(row.product_id, products),
         state: row.state(),
         licence: row.license_id.map(|id| Expandable::of(id, licences)),
-        name: row.name,
-        email: row.email,
+        name: Some(row.name),
+        email: Some(row.email),
         message: row.message,
         source: row.source,
         created_at: row.created_at,

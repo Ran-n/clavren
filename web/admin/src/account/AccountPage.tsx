@@ -1,5 +1,5 @@
 // The admin's own account: password, authenticator app, recovery codes, other sessions, paired
-// devices, and the About card (this page is the dashboard's settings).
+// devices, API tokens, and the About card (this page is the dashboard's settings).
 
 import { useTitle } from "../shared/hooks";
 import { AboutCard } from "./AboutCard";
@@ -9,6 +9,7 @@ import { DevicesSection } from "./DevicesSection";
 import { PasswordSection } from "./PasswordSection";
 import { RecoveryCodesSection } from "./RecoveryCodesSection";
 import { SessionsSection } from "./SessionsSection";
+import { TokensSection } from "./TokensSection";
 
 export function AccountPage() {
   useTitle("Account");
@@ -22,6 +23,7 @@ export function AccountPage() {
       <RecoveryCodesSection />
       <SessionsSection />
       <DevicesSection />
+      <TokensSection />
       <AboutCard />
     </section>
   );

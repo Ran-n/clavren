@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:15.810047
-//+ Revised: 	2026/11/23 10:48:17.218256
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:15.810047
++ Revised: 	2026/12/29 00:30:06.577293
+*/
 
 //! What the admin API shows of a licence. Related records are IDs unless expanded
 //! (`product`, `customer`, `active_activation`); a page is expanded with one query per field.
@@ -44,6 +44,19 @@ pub struct LicenceView {
     pub price: Option<Price>,
     /// The purchase that paid for it, when it was bought online; `null` otherwise.
     pub purchase: Option<Uuid>,
+}
+
+impl LicenceView {
+    /// Without what may name a person: the administrator's own texts, and the computer's name. The
+    /// customer stays an ID, because expanding them is refused first (`Reader::check_expand`).
+    pub fn without_personal_data(self) -> Self {
+        Self {
+            active_activation: self.active_activation.map(|it| it.map(Activation::without_personal_data)),
+            revocation_reason: None,
+            internal_notes: None,
+            ..self
+        }
+    }
 }
 
 /// The views of `rows`, with the fields `expand` asks for loaded.
