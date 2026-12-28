@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:35.139245
-//+ Revised: 	2026/11/03 04:54:18.201542
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:35.139245
++ Revised: 	2026/12/28 15:17:12.022041
+*/
 
 //! Administrator access: accounts (password + authenticator app + recovery codes), login,
 //! sessions, CSRF protection and account settings. Accounts are created with the
@@ -20,7 +20,7 @@ mod routes;
 pub mod sessions;
 pub mod totp;
 
-pub use routes::routes;
+pub use routes::{qr_svg, routes, session_opened};
 
 /// The rule the database also enforces: lowercase letters, digits, `.`, `_` and `-`, starting with
 /// a letter or digit, up to 63 characters.

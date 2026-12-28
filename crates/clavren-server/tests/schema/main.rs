@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 14:53:30.139830
-//+ Revised: 	2026/11/23 01:27:37.964654
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:53:30.139830
++ Revised: 	2026/12/28 15:17:14.864281
+*/
 
 //! The database enforces the rules of docs/spec.md section 7 by itself: derived licence state, one
 //! active computer per licence (any number for a test licence, which stays one), an immutable
@@ -14,6 +14,7 @@ mod applications;
 mod audit;
 mod columns;
 mod customers_and_keys;
+mod devices;
 mod products;
 mod purchases;
 

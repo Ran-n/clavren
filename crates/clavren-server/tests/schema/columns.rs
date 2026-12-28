@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:27.616868
-+ Revised: 	2026/12/28 14:23:39.165043
++ Revised: 	2026/12/28 15:58:33.959589
 */
 
 //! Every table's columns, against the documented schema.
@@ -32,8 +32,32 @@ async fn table_columns_match_the_documented_schema(pool: PgPool) {
         ("admin_preferences", &["admin_user_id", "preferences", "updated_at"]),
         ("admin_recovery_codes", &["id", "admin_user_id", "code_hash", "used_at"]),
         (
+            "admin_devices",
+            &[
+                "id",
+                "admin_user_id",
+                "name",
+                "platform",
+                "public_key",
+                "alert_token_hash",
+                "created_at",
+                "last_used_at",
+            ],
+        ),
+        ("admin_device_invites", &["admin_user_id", "code_hash", "expires_at"]),
+        ("admin_device_challenges", &["challenge_hash", "device_id", "expires_at"]),
+        (
             "admin_sessions",
-            &["id", "admin_user_id", "token_hash", "created_at", "last_seen_at", "expires_at", "revoked_at"],
+            &[
+                "id",
+                "admin_user_id",
+                "token_hash",
+                "created_at",
+                "last_seen_at",
+                "expires_at",
+                "revoked_at",
+                "device_id",
+            ],
         ),
         (
             "admin_users",

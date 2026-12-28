@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:49.200221
-//+ Revised: 	2026/11/23 10:48:19.058952
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:49.200221
++ Revised: 	2026/12/28 15:17:12.432159
+*/
 
 //! Every action the audit log records, and the kind of record each one is about. The kind isn't
 //! stored: it follows from the action (an action is always about the same kind of record), so
@@ -59,6 +59,11 @@ actions! {
     CustomerCreated => "customer.created", "customer";
     CustomerDeleted => "customer.deleted", "customer";
     CustomerUpdated => "customer.updated", "customer";
+    DeviceInvited => "device.invited", "device";
+    DevicePaired => "device.paired", "device";
+    DeviceRefused => "device.refused", "device";
+    DeviceRemoved => "device.removed", "device";
+    DeviceRenamed => "device.renamed", "device";
     LicenceDeleted => "licence.deleted", "licence";
     LicenceExported => "licence.exported", "licence";
     LicenceIssued => "licence.issued", "licence";

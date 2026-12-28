@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:36.519572
-//+ Revised: 	2026/11/09 10:00:42.403791
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:36.519572
++ Revised: 	2026/12/28 15:17:13.175785
+*/
 
 //! Calling the HTTP API in-process, as a browser would: JSON bodies, the session cookie, and the
 //! CSRF header.
@@ -58,11 +58,13 @@ pub struct Call<'a> {
     pub browser: Option<&'a Browser>,
     pub csrf_override: Option<&'a str>,
     pub forwarded_for: Option<&'a str>,
+    /// An `Authorization: Bearer` token.
+    pub bearer: Option<&'a str>,
 }
 
 impl<'a> Call<'a> {
     pub fn new(method: Method, path: &'a str) -> Self {
-        Self { method, path, body: None, browser: None, csrf_override: None, forwarded_for: None }
+        Self { method, path, body: None, browser: None, csrf_override: None, forwarded_for: None, bearer: None }
     }
 
     pub fn json(self, body: Value) -> Self {
@@ -81,6 +83,10 @@ impl<'a> Call<'a> {
         Self { forwarded_for: Some(address), ..self }
     }
 
+    pub fn bearer(self, token: &'a str) -> Self {
+        Self { bearer: Some(token), ..self }
+    }
+
     pub async fn send(self, app: &Router) -> Reply {
         let mut request = Request::builder().method(self.method).uri(self.path);
         if let Some(browser) = self.browser {
@@ -91,6 +97,9 @@ impl<'a> Call<'a> {
         }
         if let Some(address) = self.forwarded_for {
             request = request.header("cf-connecting-ip", address);
+        }
+        if let Some(token) = self.bearer {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
         }
         let body = match self.body {
             Some(json) => {

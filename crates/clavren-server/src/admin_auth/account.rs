@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:34.824500
-//+ Revised: 	2026/11/22 00:10:41.215377
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:34.824500
++ Revised: 	2026/12/28 15:17:11.954605
+*/
 
 //! What a signed-in admin can change about their own account: password, recovery codes and
 //! authenticator app. Each asks for the password again; failed attempts count towards the login
@@ -78,9 +78,8 @@ pub async fn regenerate_recovery_codes(
     request: ConfirmIdentity,
     ip: IpAddr,
 ) -> Result<Vec<String>, ApiError> {
-    let admin = confirm_password(state, signed_in, request.password, ip).await?;
+    let admin = confirm_identity(state, signed_in, request, ip).await?;
     let now = state.clock.now();
-    check_second_factor(state, &admin, &request.code, now).await?;
     let (codes, hashes) = new_recovery_codes()?;
     let mut transaction = state.pool.begin().await?;
     repository::replace_recovery_codes(&mut transaction, admin.id, &hashes).await?;
@@ -95,6 +94,18 @@ pub async fn regenerate_recovery_codes(
     transaction.commit().await?;
     tracing::info!(admin = %admin.username, "admin regenerated their recovery codes");
     Ok(codes)
+}
+
+/// The signed-in admin, once the password and the authenticator (or a recovery) code are right.
+pub async fn confirm_identity(
+    state: &AppState,
+    signed_in: &SignedIn,
+    request: ConfirmIdentity,
+    ip: IpAddr,
+) -> Result<AdminRecord, ApiError> {
+    let admin = confirm_password(state, signed_in, request.password, ip).await?;
+    check_second_factor(state, &admin, &request.code, state.clock.now()).await?;
+    Ok(admin)
 }
 
 /// The authenticator (or a recovery) code must match; a wrong one counts towards the login limit.

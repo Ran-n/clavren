@@ -20,6 +20,7 @@ import "./shared/styles/customer-field.css";
 import "./shared/styles/pages.css";
 import "./shared/styles/responsive.css";
 import "./shared/styles/approve-form.css";
+import "./shared/styles/devices.css";
 import "./shared/styles/about.css";
 
 applyLastTheme();

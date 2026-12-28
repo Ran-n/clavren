@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.097530
-+ Revised: 	2026/12/28 14:23:37.444462
++ Revised: 	2026/12/28 15:58:33.146922
 */
 
 //! Every error the API returns: `{ "error": "<code>", "message": "<English, for logs>" }` with the
@@ -57,6 +57,21 @@ impl ApiError {
     /// No session, or it expired, was revoked, or its admin was disabled.
     pub fn unauthorized() -> Self {
         Self::new(StatusCode::UNAUTHORIZED, "unauthorized", "sign in to continue")
+    }
+
+    /// The invite's code is wrong, used or expired: one answer for all.
+    pub fn invite_invalid() -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, "invite_invalid", "the pairing code is wrong, used or expired")
+    }
+
+    /// The device, its challenge, its signature or its alert token isn't good: one answer for all.
+    pub fn device_refused() -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, "device_refused", "the server doesn't accept this device's sign-in")
+    }
+
+    /// A session opened by a paired device asked for what only a password sign-in may do.
+    pub fn password_session_required() -> Self {
+        Self::new(StatusCode::FORBIDDEN, "password_session_required", "sign in with your password to pair a device")
     }
 
     pub fn csrf_failed() -> Self {

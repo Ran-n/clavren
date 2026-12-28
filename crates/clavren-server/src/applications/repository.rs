@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/11 16:32:48.902546
-//+ Revised: 	2026/11/14 00:38:42.988967
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/11 16:32:48.902546
++ Revised: 	2026/12/28 15:17:12.355362
+*/
 
 //! Database access for licence applications.
 
@@ -11,6 +11,7 @@ use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
 use super::{ApplicationRow, State};
+use crate::database::Tally;
 use crate::http::pagination::Cursor;
 
 /// The unique index allowing one waiting application per product and address.
@@ -175,8 +176,13 @@ pub async fn delete_of_customer(executor: impl PgExecutor<'_>, customer: Uuid) -
     Ok(deleted.rows_affected())
 }
 
-pub async fn pending_count(executor: impl PgExecutor<'_>) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar("SELECT count(*) FROM license_applications WHERE decided_at IS NULL").fetch_one(executor).await
+/// The applications waiting for a decision.
+pub async fn pending(executor: impl PgExecutor<'_>) -> Result<Tally, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT count(*) AS count, max(created_at) AS newest_at FROM license_applications WHERE decided_at IS NULL",
+    )
+    .fetch_one(executor)
+    .await
 }
 
 /// The product an application is for, without locking anything.

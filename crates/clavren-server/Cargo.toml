@@ -45,6 +45,8 @@ hmac = "0.13.0"
 # the times of the protocol types (src/wire_time.rs); everything else here uses chrono, as sqlx does
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 qrcode = "0.14.1"
+# verifies the signatures of paired devices (P-256 and RSA); ureq's TLS brings the same version
+ring = "0.17.14"
 rpassword = "7.5.4"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

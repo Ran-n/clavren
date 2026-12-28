@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.923033
-+ Revised: 	2026/12/28 15:10:46.271794
++ Revised: 	2026/12/28 15:58:33.061415
 -->
 
 <div align="center">
@@ -82,7 +82,7 @@ Everything happens in one dashboard, served by the Pi at your own address, under
 | **Activations** | Every computer a key has been on |
 | **Applications** | Requests for a licence, to approve or reject |
 | **Purchases** | Keys sold online: who paid, what went back |
-| **Audit log**, **Account** | Who did what and when; your password, authenticator and sessions |
+| **Audit log**, **Account** | Who did what and when; your password, authenticator, sessions and paired devices |
 
 <table>
   <tr>
@@ -121,7 +121,8 @@ Everything happens in one dashboard, served by the Pi at your own address, under
 
 Keys are hidden until you reveal them, and everything you change is saved where you change it,
 with no dialogs. The dashboard follows your system's light or dark theme, works on a phone, and
-signs every admin in with a password and an authenticator code.
+signs every admin in with a password and an authenticator code. Clavren's admin app pairs once with a
+code from the **Account** page, and then signs in with a key of its own, behind your fingerprint or PIN.
 
 ---
 

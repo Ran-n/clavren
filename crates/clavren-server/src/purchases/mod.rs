@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/23 01:27:34.512468
-+ Revised: 	2026/12/28 14:23:38.264459
++ Revised: 	2026/12/28 15:58:33.686800
 */
 
 //! Purchases: keys sold online. A buyer starts a checkout with a payment provider ([`start`], at
@@ -18,6 +18,7 @@
 //! licences and customer: those links become empty.
 
 mod admin_routes;
+pub mod counts;
 mod fulfil;
 mod listing;
 mod public_routes;

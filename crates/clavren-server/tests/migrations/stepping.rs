@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:51.130604
-//+ Revised: 	2026/11/23 01:27:37.799540
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:51.130604
++ Revised: 	2026/12/28 15:17:13.418587
+*/
 
 //! Every migration, one at a time, with data in the tables: after each step up a row goes into
 //! every table that has none yet (built from the columns that exist at that revision), and after
@@ -46,6 +46,7 @@ const SAMPLE_VALUES: &[(&str, &str, &str)] = &[
     ),
     ("admin_users", "username", "'sample'"),
     ("admin_users", "totp_secret_nonce", "'\\x070707070707070707070707070707070707070707070707'::bytea"),
+    ("admin_devices", "public_key", "decode(repeat('07', 91), 'hex')"),
     ("license_key_secrets", "nonce", "'\\x070707070707070707070707070707070707070707070707'::bytea"),
     ("license_applications", "email", "'ana@example.com'"),
     ("license_applications", "source", "'web'"),

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:26.925259
-+ Revised: 	2026/12/28 14:23:38.941108
++ Revised: 	2026/12/28 15:58:33.874985
 */
 
 //! Undoing single migrations keeps what was there before them.
@@ -169,4 +169,35 @@ async fn undoing_the_derived_record_type_fills_it_from_the_actions(pool: PgPool)
     MIGRATOR.run(&pool).await.unwrap();
     let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_logs").fetch_one(&pool).await.unwrap();
     assert_eq!(kept, 5);
+}
+
+/// Undoing paired devices drops them and the sessions they opened, and keeps password sessions.
+#[sqlx::test(migrations = false)]
+async fn undoing_devices_ends_their_sessions_only(pool: PgPool) {
+    MIGRATOR.run(&pool).await.unwrap();
+    sqlx::query(
+        "WITH a AS (INSERT INTO admin_users (username, password_hash, totp_secret_ciphertext, totp_secret_nonce)
+                    VALUES ('alice', 'x', $1, $2) RETURNING id),
+              d AS (INSERT INTO admin_devices (id, admin_user_id, name, platform, public_key, alert_token_hash, created_at)
+                    SELECT gen_random_uuid(), id, 'Phone', 'android', $3, $4, now() FROM a RETURNING id, admin_user_id)
+         SELECT id FROM d",
+    )
+    .bind([1u8; 32].as_slice())
+    .bind([1u8; 24].as_slice())
+    .bind([1u8; 91].as_slice())
+    .bind([1u8; 32].as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (hash, device) in [([1u8; 32], "(SELECT id FROM admin_devices)"), ([2u8; 32], "NULL")] {
+        let sql = format!(
+            "INSERT INTO admin_sessions (admin_user_id, token_hash, expires_at, device_id)
+             SELECT id, $1, now() + interval '1 day', {device} FROM admin_users"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(hash.as_slice()).execute(&pool).await.unwrap();
+    }
+    MIGRATOR.undo(&pool, 20261228000001).await.unwrap();
+    let left: Vec<Vec<u8>> =
+        sqlx::query_scalar("SELECT token_hash FROM admin_sessions").fetch_all(&pool).await.unwrap();
+    assert_eq!(left, [vec![2u8; 32]]);
 }

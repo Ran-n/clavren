@@ -1,14 +1,15 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 14:53:29.736112
-//+ Revised: 	2026/11/03 04:54:22.280883
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:53:29.736112
++ Revised: 	2026/12/28 15:17:12.557865
+*/
 
 //! The PostgreSQL connection pool and the schema migrations (embedded in the binary from
 //! `migrations/`, applied at every start).
 
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use sqlx::migrate::Migrator;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 
@@ -17,6 +18,13 @@ pub static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
 /// Enough for a few thousand licences on a Raspberry Pi; PostgreSQL itself allows 100.
 const MAX_CONNECTIONS: u32 = 10;
 const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How many rows a query counted, and when the newest of them happened (`None` when there are none).
+#[derive(Debug, Clone, Copy, sqlx::FromRow)]
+pub struct Tally {
+    pub count: i64,
+    pub newest_at: Option<DateTime<Utc>>,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum DatabaseError {

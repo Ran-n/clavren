@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:12.529843
-//+ Revised: 	2026/11/23 10:48:16.376235
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:12.529843
++ Revised: 	2026/12/28 15:17:11.868331
+*/
 
 //! The server the dashboard's end-to-end tests drive (`web/admin/e2e`): a fresh
 //! database in the local test cluster, a fresh data directory, and one admin created through the
@@ -11,14 +11,17 @@
 //! other admin's recovery codes), then serves until stdin closes or Ctrl+C. With `--fake-payments`
 //! it sells keys through a stand-in payment provider that reports every purchase paid at once (by
 //! E2E Buyer, `buyer@example.com`) and whose checkout page is the purchase's own return page, so
-//! the flows buy without any network.
+//! the flows buy without any network. With `--device-invite` the line also carries an invite to pair
+//! a device as the admin (`invite`: its code, address and the QR code's text), and each line
+//! `invite` written to stdin prints another one, as a JSON line of its own: an invite works once.
+//! This server is an example, so nothing of it is in the release.
 //!
 //! The server's clock stands still at [`FROZEN_AT`], so every date on screen is the same in every
 //! run and the screenshots never change. The admin is created an hour earlier, also on a frozen
 //! clock, so the authenticator codes for the server's time and the steps either side of it all
 //! still work once.
 //!
-//! `cargo run --example e2e_server -- <port> <data dir> <database> [--other-admin] [--fake-payments]`;
+//! `cargo run --example e2e_server -- <port> <data dir> <database> [--other-admin] [--fake-payments] [--device-invite]`;
 //! `DATABASE_URL` names the test cluster. The database (lowercase letters, digits and `_`) is dropped and made again.
 
 use std::io::{self, BufRead};
@@ -33,11 +36,12 @@ use clavren::admin_cli::{self, CliContext, Command};
 use clavren::clock::ManualClock;
 use clavren::config::Config;
 use clavren::customers::Buyer;
+use clavren::devices::invites;
 use clavren::http::{AppState, Settings};
 use clavren::payments::{Checkout, CheckoutPage, Opening, PaymentProvider, Payments};
 use clavren::purchases::{self, Paid};
 use clavren::startup::{self, Server};
-use sqlx::{AssertSqlSafe, Connection, PgConnection};
+use sqlx::{AssertSqlSafe, Connection, PgConnection, PgPool};
 
 const USERNAME: &str = "e2e";
 /// A second admin, for the tests where another admin signs in in another tab.
@@ -129,26 +133,29 @@ impl PaymentProvider for FakePayments {
 }
 
 /// The command line: the port, the data directory, the database to make, whether a second admin
-/// is wanted too, and whether keys sell through [`FakePayments`].
+/// is wanted too, whether keys sell through [`FakePayments`], and whether to invite a device.
 struct Args {
     port: u16,
     data_dir: PathBuf,
     database: String,
     other_admin: bool,
     fake_payments: bool,
+    device_invite: bool,
 }
 
 impl Args {
     fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, Box<dyn std::error::Error>> {
-        const USAGE: &str = "usage: e2e_server <port> <data dir> <database> [--other-admin] [--fake-payments]";
+        const USAGE: &str =
+            "usage: e2e_server <port> <data dir> <database> [--other-admin] [--fake-payments] [--device-invite]";
         let port: u16 = args.next().ok_or(USAGE)?.parse()?;
         let data_dir = PathBuf::from(args.next().ok_or(USAGE)?);
         let database = args.next().ok_or(USAGE)?;
-        let (mut other_admin, mut fake_payments) = (false, false);
+        let (mut other_admin, mut fake_payments, mut device_invite) = (false, false, false);
         for flag in args {
             match flag.as_str() {
                 "--other-admin" => other_admin = true,
                 "--fake-payments" => fake_payments = true,
+                "--device-invite" => device_invite = true,
                 _ => return Err(USAGE.into()),
             }
         }
@@ -157,7 +164,7 @@ impl Args {
         {
             return Err(USAGE.into());
         }
-        Ok(Self { port, data_dir, database, other_admin, fake_payments })
+        Ok(Self { port, data_dir, database, other_admin, fake_payments, device_invite })
     }
 }
 
@@ -190,8 +197,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let state = AppState::new(pool, keys, Arc::new(ManualClock::new(frozen_at)), Settings::from(&config));
         server = server.with_payments(Payments::new(vec![Arc::new(FakePayments { state })]));
     }
-    println!("{}", ready_line(&address, &enrolment, other.as_ref()));
-    server.serve(stdin_closed()).await?;
+    let inviter = Inviter { pool: startup::open(&config).await?.0, server: config.public_url.clone(), at: frozen_at };
+    let mut ready = ready_line(&address, &enrolment, other.as_ref());
+    if args.device_invite {
+        ready["invite"] = inviter.invite().await?;
+    }
+    println!("{ready}");
+    server.serve(stdin_closed(inviter)).await?;
     Ok(())
 }
 
@@ -250,18 +262,52 @@ fn ready_line(address: &str, enrolment: &Enrolment, other: Option<&Enrolment>) -
     })
 }
 
-// Completes when the test runner closes stdin (or exits), or on Ctrl+C. Stdin is read on a
-/// thread of its own, not one of the runtime's: the runtime waits for its blocking tasks when it
-/// shuts down, so after Ctrl+C the process would stay until stdin closed.
-async fn stdin_closed() {
-    let (tell, closed) = tokio::sync::oneshot::channel();
+/// Makes invites for [`USERNAME`] straight in the database, as the dashboard does once it has the
+/// password and a code.
+struct Inviter {
+    pool: PgPool,
+    /// The public address the QR code names.
+    server: String,
+    at: DateTime<Utc>,
+}
+
+impl Inviter {
+    async fn invite(&self) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+        let admin = sqlx::query_scalar("SELECT id FROM admin_users WHERE username = $1")
+            .bind(USERNAME)
+            .fetch_one(&self.pool)
+            .await?;
+        let invite = invites::issue(&self.pool, admin, self.at).await.map_err(|error| error.message().to_string())?;
+        let qr_text = invite.qr_text(&self.server)?;
+        Ok(serde_json::json!({ "code": invite.code, "address": self.server, "qr_text": qr_text }))
+    }
+}
+
+// Completes when the test runner closes stdin (or exits), or on Ctrl+C; until then each line
+// `invite` prints an invite. Stdin is read on a thread of its own, not one of the runtime's: the
+// runtime waits for its blocking tasks when it shuts down, so after Ctrl+C the process would stay
+// until stdin closed.
+async fn stdin_closed(inviter: Inviter) {
+    let (tell, mut lines) = tokio::sync::mpsc::unbounded_channel();
     std::thread::spawn(move || {
-        for _ in io::stdin().lock().lines() {}
-        // nobody listens after Ctrl+C
-        let _ = tell.send(());
+        for line in io::stdin().lock().lines().map_while(Result::ok) {
+            // nobody listens after Ctrl+C
+            let _ = tell.send(line);
+        }
     });
+    let answer_lines = async {
+        while let Some(line) = lines.recv().await {
+            if line.trim() != "invite" {
+                continue;
+            }
+            match inviter.invite().await {
+                Ok(invite) => println!("{}", serde_json::json!({ "invite": invite })),
+                Err(error) => eprintln!("no invite: {error}"),
+            }
+        }
+    };
     tokio::select! {
-        _ = closed => {}
+        () = answer_lines => {}
         () = startup::shutdown_signal() => {}
     }
 }

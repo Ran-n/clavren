@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 export const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const TARGET = join(REPOSITORY, "target");
 
+/** `CLAVREN_E2E_PORT` moves both servers, so two checkouts can run their tests at once. */
+const FIRST_PORT = Number(process.env.CLAVREN_E2E_PORT ?? 8091);
+
 export type ServerName = "flows" | "rendered";
 export type ServerSpec = {
   port: number;
@@ -37,10 +40,10 @@ function spec(name: ServerName, port: number, otherAdmin: boolean, fakePayments:
 }
 
 export const SERVERS: Record<ServerName, ServerSpec> = {
-  flows: spec("flows", 8091, true, true),
+  flows: spec("flows", FIRST_PORT, true, true),
   // no second admin: its creation would show in the screenshots' audit log; no payment provider,
   // so the screenshots show selling online as not set up
-  rendered: spec("rendered", 8092, false, false),
+  rendered: spec("rendered", FIRST_PORT + 1, false, false),
 };
 
 /** What e2e_server prints when it is ready. */

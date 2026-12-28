@@ -4,11 +4,8 @@
 import { Button } from "../shared/components/Button";
 import { ErrorNotice, Notice } from "../shared/components/Notice";
 import { AccountForm, TextField } from "./Form";
+import { qrSource } from "./qr";
 import { useAuthenticatorChange } from "./useAuthenticatorChange";
-
-function qrSource(svg: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
 
 export function AuthenticatorSection() {
   const view = useAuthenticatorChange();

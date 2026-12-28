@@ -1,11 +1,20 @@
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/12/28 15:59:05.513489
++ Revised: 	2026/12/28 15:59:05.513489
+*/
+
 // Reviewed baseline screenshots of the states that open in place, light and dark, at desktop and phone
 // width: the issue panel with the list of every customer, and with its keys just issued; a licence's
 // customer being changed; a licence and a product being deleted; a product's offline days being
 // lowered, and its trial shortened; a test licence being reset; a new product with its test licence;
-// an application being approved; the theme button hovered; an update confirmed without a backup drive, and running; and a
+// an application being approved; the paired devices, one being removed, and a pairing code
+// shown; the theme button hovered; an update confirmed without a backup drive, and running; and a
 // release whose signature doesn't verify. The
 // same fixed data and keys rules as rendered.spec.ts apply.
 
+import type { Page } from "@playwright/test";
+import { answerDevices, INVITE } from "./rendered-device-helpers";
 import { expect, test } from "./fixtures";
 import { answerUpdates, arrange, capture, LICENCE_ID, NO_UPDATE, type Seeded } from "./rendered-helpers";
 
@@ -141,6 +150,31 @@ test.describe("every page, light and dark, desktop and phone", () => {
       await page.getByRole("row").filter({ hasText: "Dana Ruiz" }).getByRole("button", { name: "Approve" }).click();
       await expect(page.getByRole("combobox", { name: /^Customer/ })).toHaveValue("Dana Ruiz");
     }));
+  test("paired devices, one being removed", async ({ admin }) => {
+    await answerDevices(admin);
+    await capture(admin, "account-devices", "/admin/account", undefined, async (page) => {
+      const lost = page.getByRole("listitem").filter({ hasText: "OFFICE-PC" });
+      await lost.getByRole("button", { name: "Remove" }).click();
+      await expect(lost.getByRole("group", { name: "Remove" })).toContainText("signed out at once");
+    });
+  });
+  test("pairing a device: the password, then the code", async ({ admin }) => {
+    await answerDevices(admin);
+    await admin.route("**/api/admin/devices/invites", (route) => route.fulfill({ status: 201, json: INVITE }));
+    const open = async (page: Page) => {
+      await page.getByRole("button", { name: "Pair a device" }).click();
+      await expect(page.getByRole("form", { name: "Pair a device" })).toBeVisible();
+    };
+    await capture(admin, "account-pairing", "/admin/account", undefined, open);
+    await capture(admin, "account-pairing-code", "/admin/account", undefined, async (page) => {
+      await open(page);
+      const form = page.getByRole("form", { name: "Pair a device" });
+      await form.getByLabel("Password").fill("any");
+      await form.getByLabel("Code from the authenticator app").fill("123456");
+      await form.getByRole("button", { name: "Show the pairing code" }).click();
+      await expect(page.getByRole("img", { name: "QR code to pair a device" })).toBeVisible();
+    });
+  });
   test("the theme button hovered", async ({ admin }) =>
     capture(admin, "theme-button-hover", "/admin", undefined, async (page) => {
       await page.getByRole("button", { name: /^Theme:/ }).hover();

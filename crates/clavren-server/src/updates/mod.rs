@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/09 09:57:45.588285
-//+ Revised: 	2026/11/22 00:10:44.528860
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/09 09:57:45.588285
++ Revised: 	2026/12/28 15:17:13.110881
+*/
 
 //! Server updates: which version runs, whether a newer release is out, and installing it.
 //!
@@ -26,13 +26,16 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use chrono::{DateTime, Utc};
 use serde_json::json;
 
 use crate::admin_auth::guard::Admin;
+use crate::config::UpdateSettings;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use install::{REQUESTS, install, write_failed};
 use status::{find, view};
+use version::Version;
 
 pub use status::{Available, Checking, LastCheck, Updates};
 
@@ -41,6 +44,12 @@ pub fn routes() -> Router<AppState> {
         .route("/updates", get(show))
         .route("/updates/check", post(check_now))
         .route("/updates/install", post(install))
+}
+
+/// The newer release the last check found, when there is one.
+pub async fn newer_version(settings: &UpdateSettings, now: DateTime<Utc>) -> Result<Option<Version>, ApiError> {
+    let found = find(settings).await?;
+    Ok(view(&found, settings, now).available.map(|release| release.version))
 }
 
 async fn show(State(state): State<AppState>, admin: Admin) -> Result<Json<Updates>, ApiError> {

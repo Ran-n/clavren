@@ -1,13 +1,18 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 14:12:44.515457
-+ Revised: 	2026/12/28 14:23:41.506792
++ Revised: 	2026/12/28 16:08:28.990762
 */
 
 //! The order every transaction locks rows of different tables in, so two of them never wait for each
 //! other: the product, its applications, its purchases, the customer, the licences; within a table,
 //! by ID. Deleting one of them also changes the rows that point at it, so a deletion locks those
 //! here, before the row it deletes when they come first.
+//!
+//! The admins' own rows never share a transaction with those, and have an order of their own: the
+//! admin, their device invite, their devices, their sessions. Deleting a device deletes its sessions,
+//! so whatever changes both starts with the device ([`crate::devices::cleanup::remove_all`] before
+//! ending the sessions).
 
 use sqlx::PgConnection;
 use uuid::Uuid;

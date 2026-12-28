@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 11:29:45.602899
-+ Revised: 	2026/12/28 14:23:41.859234
++ Revised: 	2026/12/28 15:58:34.910949
 */
 
 // Who the audit log names for what no admin did: the application, someone signing in, an
@@ -49,7 +49,8 @@ test("the audit log names who made real entries without an admin", async ({ admi
 const FAMILIES: Record<string, string[]> = {
   "The application": ["activation.created", "check.refused"],
   "Someone signing in": ["admin.login_failed"],
-  "clavren-admin, on the server": ["admin.created", "admin.disabled", "admin.enabled", "admin.password_reset"],
+  "clavren-admin, on the server": ["admin.created", "admin.disabled", "admin.enabled", "admin.password_reset", "device.removed"],
+  "Someone with a device": ["device.refused"],
   "The applicant": ["application.created", "application.key_collected"],
   "The buyer": ["purchase.created", "purchase.keys_collected"],
   "The payment provider": ["purchase.paid", "purchase.refunded", "purchase.disputed", "customer.created", "licence.issued", "licence.revoked"],

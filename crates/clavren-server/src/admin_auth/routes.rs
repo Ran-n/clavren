@@ -1,10 +1,12 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:35.373694
-//+ Revised: 	2026/11/22 00:10:41.471303
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:35.373694
++ Revised: 	2026/12/28 15:17:12.166080
+*/
 
 //! The admin authentication endpoints, under `/api/admin`.
+
+use std::time::Duration;
 
 use axum::Json;
 use axum::Router;
@@ -20,7 +22,7 @@ use uuid::Uuid;
 
 use super::account::{self, ChangePassword, ConfirmIdentity, ReplaceAuthenticator};
 use super::guard::SignedIn;
-use super::login::{self, LoginRequest};
+use super::login::{self, LoginRequest, SignedInAdmin};
 use super::{cookie, sessions};
 use crate::audit::{self, AuditAction, AuditEntry};
 use crate::http::AppState;
@@ -58,14 +60,16 @@ async fn sign_in(
     ApiJson(request): ApiJson<LoginRequest>,
 ) -> Result<Response, ApiError> {
     let signed_in = login::login(&state, request, ip).await?;
-    let cookie = cookie::set(
-        &signed_in.session.token,
-        state.settings.admin.session_lifetime,
-        state.settings.admin.secure_cookies,
-    );
-    let body =
-        session_body(&state, signed_in.id, &signed_in.username, &signed_in.session.token, signed_in.session.expires_at);
-    Ok(([(header::SET_COOKIE, cookie)], body).into_response())
+    Ok(session_opened(&state, &signed_in, state.settings.admin.session_lifetime))
+}
+
+/// The answer to a sign-in, with a password or a paired device: the session's cookie, which lasts
+/// `lifetime`, and who signed in.
+pub fn session_opened(state: &AppState, signed_in: &SignedInAdmin, lifetime: Duration) -> Response {
+    let SignedInAdmin { id, username, session } = signed_in;
+    let cookie = cookie::set(&session.token, lifetime, state.settings.admin.secure_cookies);
+    let body = session_body(state, *id, username, &session.token, session.expires_at);
+    ([(header::SET_COOKIE, cookie)], body).into_response()
 }
 
 async fn current(State(state): State<AppState>, signed_in: SignedIn) -> Json<serde_json::Value> {
@@ -145,9 +149,9 @@ async fn new_authenticator_secret(signed_in: SignedIn) -> Result<Json<serde_json
     Ok(Json(json!({ "secret": fresh.secret, "uri": fresh.uri, "qr_svg": qr_svg })))
 }
 
-/// The setup URI as an SVG QR code, for the dashboard to show without a QR library of its own.
-fn qr_svg(uri: &str) -> Result<String, ApiError> {
-    let code = QrCode::new(uri.as_bytes()).map_err(ApiError::internal)?;
+/// `text` as an SVG QR code, for the dashboard to show without a QR library of its own.
+pub fn qr_svg(text: &str) -> Result<String, ApiError> {
+    let code = QrCode::new(text.as_bytes()).map_err(ApiError::internal)?;
     Ok(code.render::<svg::Color<'_>>().min_dimensions(200, 200).build())
 }
 

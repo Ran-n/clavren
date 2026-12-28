@@ -1,10 +1,11 @@
-// The admin's own account: password, authenticator app, recovery codes, other sessions, and the
-// About card (this page is the dashboard's settings).
+// The admin's own account: password, authenticator app, recovery codes, other sessions, paired
+// devices, and the About card (this page is the dashboard's settings).
 
 import { useTitle } from "../shared/hooks";
 import { AboutCard } from "./AboutCard";
 import { useSignedIn } from "../shared/session";
 import { AuthenticatorSection } from "./AuthenticatorSection";
+import { DevicesSection } from "./DevicesSection";
 import { PasswordSection } from "./PasswordSection";
 import { RecoveryCodesSection } from "./RecoveryCodesSection";
 import { SessionsSection } from "./SessionsSection";
@@ -20,6 +21,7 @@ export function AccountPage() {
       <AuthenticatorSection />
       <RecoveryCodesSection />
       <SessionsSection />
+      <DevicesSection />
       <AboutCard />
     </section>
   );

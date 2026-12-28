@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:16.338815
-//+ Revised: 	2026/11/23 10:48:17.362440
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:16.338815
++ Revised: 	2026/12/28 15:17:12.968849
+*/
 
 //! `GET /api/admin/overview`: the numbers on the dashboard's first page. Test licences, their
 //! computers and their checks are left out: they are no customer's. What keys were charged is
@@ -21,9 +21,6 @@ use crate::backups::{self, BackupRun};
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::money::Currency;
-
-/// A backup older than this is shown as a warning.
-pub const BACKUP_WARNING_AGE: TimeDelta = TimeDelta::hours(48);
 
 pub fn routes() -> Router<AppState> {
     Router::new().route("/overview", get(overview))
@@ -77,8 +74,8 @@ async fn overview(State(state): State<AppState>, admin: Admin) -> Result<Json<Ov
     let since = admin.actor.at - TimeDelta::hours(24);
     let counts = counts_since(&state.pool, since).await?;
     let last_backup = backups::latest(&state.pool, 1).await?.pop();
-    let pending_applications = applications::repository::pending_count(&state.pool).await?;
-    let backup_overdue = last_backup.as_ref().is_none_or(|run| overdue(run.finished_at, admin.actor.at));
+    let pending_applications = applications::repository::pending(&state.pool).await?.count;
+    let backup_overdue = backups::overdue(last_backup.as_ref(), admin.actor.at);
     let charged = charged_sums(&state.pool, admin.actor.at).await?;
     let unpriced = unpriced_count(&state.pool).await?;
     let default_currency = state.settings.licensing.default_currency.clone();
@@ -148,8 +145,4 @@ async fn charged_sums(pool: &PgPool, now: DateTime<Utc>) -> Result<Vec<Charged>,
 /// The licences (not test ones) that have no price recorded.
 async fn unpriced_count(pool: &PgPool) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar("SELECT count(*) FROM licenses WHERE NOT is_test AND price_amount IS NULL").fetch_one(pool).await
-}
-
-fn overdue(finished_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
-    now - finished_at > BACKUP_WARNING_AGE
 }

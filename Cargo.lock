@@ -509,6 +509,7 @@ dependencies = [
  "jiff",
  "proptest",
  "qrcode",
+ "ring",
  "rpassword",
  "serde",
  "serde_json",

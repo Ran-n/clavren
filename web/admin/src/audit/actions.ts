@@ -10,6 +10,11 @@ const ACTIONS: Record<string, string> = {
   "admin.password_reset": "Password reset on the server",
   "admin.recovery_codes_regenerated": "New recovery codes",
   "admin.totp_changed": "Moved to a new authenticator app",
+  "device.invited": "Device invited",
+  "device.paired": "Device paired",
+  "device.renamed": "Device renamed",
+  "device.removed": "Device removed",
+  "device.refused": "Device refused",
   "admin.disabled": "Admin disabled",
   "admin.enabled": "Admin enabled",
   "product.created": "Product created",
@@ -52,6 +57,7 @@ export function describeAction(action: string): string {
 /** The action in words, with the details that matter for it (an update's versions). */
 export function describeEntry(action: string, metadata: Record<string, unknown>): string {
   const words = describeAction(action);
+  if (action === "admin.login" && typeof metadata.device === "string") return `${words} with a device`;
   if (action !== "server.update_requested") return words;
   const { from, to, skip_backup: skipBackup } = metadata;
   if (typeof from !== "string" || typeof to !== "string") return words;
@@ -67,6 +73,7 @@ export const ACTION_FILTERS = [
   { value: "customer.", label: "Customers" },
   { value: "product.", label: "Products" },
   { value: "purchase.", label: "Purchases" },
+  { value: "device.", label: "Devices" },
   { value: "admin.", label: "Admins and sign-ins" },
   { value: "server.", label: "Server" },
   ...Object.entries(ACTIONS).map(([value, label]) => ({ value, label: `· ${label}` })),

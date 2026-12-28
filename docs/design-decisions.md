@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.155237
-+ Revised: 	2026/12/28 14:23:39.953239
++ Revised: 	2026/12/28 15:58:34.327093
 -->
 
 # Design decisions
@@ -109,6 +109,7 @@ hashes, and backup checksums. The only exceptions:
 | Admin passwords | Argon2id | Human passwords need a deliberately slow, memory-hard function |
 | TOTP codes | HMAC-SHA-1 | Fixed by RFC 6238; authenticator apps only support it |
 | Ed25519 signatures | SHA-512 (internal) | Part of the signature algorithm |
+| Signatures of paired devices | SHA-256 (internal) | What the secure hardware of phones and Windows Hello signs with |
 
 ## A missing master key is only replaced on an empty database
 
@@ -548,6 +549,31 @@ changes nothing in a running script. `install.sh` installs it before the two scr
 that starts in between gets the new checks with the old script at worst, which is why the file's
 functions stay usable by the previous release's scripts.
 
+## Paired devices sign in with a key
+
+The native admin app is used away from home, so typing a password and an authenticator code each time
+would be the slow and the weak part (both would live on the same phone). It pairs once and then signs
+in with a key that never leaves the device's secure hardware ([api.md](api.md#paired-devices)).
+
+- **The host is signed.** The device signs the host it connects to, and the server checks it against its
+  own `CLAVREN_PUBLIC_URL`, never the request's `Host`. A fake server that passes the real one's
+  challenge on gets a signature the real one refuses. Changing the public address therefore means
+  pairing again.
+- **A device can't pair another.** An invite needs a password sign-in, the password and a second
+  factor, so an unlocked phone in the wrong hands can't leave a second device behind.
+- **An unknown device gets a challenge too**, stored in the same way, which is why
+  `admin_device_challenges.device_id` has no foreign key: the answer and its timing say nothing about
+  which devices exist. For the same reason the limit on challenges counts every one, not only those
+  that lead nowhere.
+- **Keys are compared, not parsed.** DER spells each value in one way, so for the two accepted kinds
+  of key (P-256, and RSA 2048 with exponent 65537) all but the key's own numbers is a fixed prefix.
+  Comparing it refuses every other curve, size and encoding without a DER parser. `ring`, which the
+  server's TLS client already brings, verifies the signatures.
+- **The alerts have a token of their own.** They are read in the background, when nobody is there to
+  unlock the key. The token shows counts and times only, so losing it gives away how many things wait.
+- **Shorter sessions than a browser's** (15 minutes idle, 12 hours): signing in again takes a
+  fingerprint. They are constants, not settings, as nothing about an installation changes them.
+
 ## The dashboard's tests run against a frozen clock
 
 The E2E and screenshot tests drive a real server (`examples/e2e_server.rs`) whose clock stands
@@ -590,7 +616,10 @@ Each table's non-trivial functional dependencies have its key as the determinant
 | `activations` | `id` | At most one row per licence with `revoked_at IS NULL`, unless it is a test licence (trigger) |
 | `admin_users` | `id`; `username` | |
 | `admin_recovery_codes` | `id` | |
-| `admin_sessions` | `id`; `token_hash` | |
+| `admin_sessions` | `id`; `token_hash` | Exception: for a session a device opened, `device_id → admin_user_id` also holds, as the device is one admin's. The column stays because password sessions have no device, and the foreign key on both columns makes a disagreement impossible |
+| `admin_devices` | `id`; `alert_token_hash` | The key's algorithm isn't stored: `public_key` names it |
+| `admin_device_invites` | `admin_user_id`; `code_hash` | |
+| `admin_device_challenges` | `challenge_hash` | |
 | `admin_preferences` | `admin_user_id` | `preferences` is one opaque document per admin; the Issue panel's customer ID in it is a reference the database doesn't enforce, so deleting a customer removes it in the same transaction |
 | `audit_logs` | `id` | `metadata` is a snapshot of the event, not a copy of live data. The record type isn't stored: `action → entity_type` held for every row, a dependency on a non-key column, so it is derived from the action in code (`audit/action.rs`) since 0.8 |
 | `verification_challenges` | `id` | |

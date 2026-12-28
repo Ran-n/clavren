@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.627908
-+ Revised: 	2026/12/28 14:23:39.907668
++ Revised: 	2026/12/28 15:58:34.238453
 -->
 
 # Deployment
@@ -462,7 +462,8 @@ HTTPS-only.
 | See recent backups | `journalctl -u clavren-backup -n 20`, or the dashboard's Overview (**Backups**) |
 | List admins | `clavren-admin list-admins` |
 | Add an admin | `clavren-new-admin` (nothing stays on screen), or `clavren-admin create-admin NAME` |
-| Forgotten password or lost phone | `clavren-admin reset-password NAME` (new password, new authenticator, new recovery codes) |
+| Forgotten password or lost phone | `clavren-admin reset-password NAME` (new password, new authenticator, new recovery codes; removes their paired devices) |
+| Lost phone or computer with the admin app | **Account → Devices → Remove** on the dashboard; its key and its sessions stop at once |
 | Block an admin | `clavren-admin disable-admin NAME` (`enable-admin` undoes it) |
 
 `clavren-admin` here is the shortcut from [B8](#b8-create-the-first-admin); add it to your
@@ -716,7 +717,8 @@ issuer. (The client library doesn't check it, so a change later still works.)
 
 **Check**: `curl -s https://new.example.com/health/ready` prints `{"status":"ok"}`. Admins sign in
 again at the new address (sessions belong to the old one); their authenticator entries, named
-"Clavren", keep working. Apps you build from now on use the new address.
+"Clavren", keep working. Devices with the admin app sign the address they connect to, so remove them
+under **Account → Devices** and pair them again. Apps you build from now on use the new address.
 
 ---
 

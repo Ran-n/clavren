@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.213599
-+ Revised: 	2026/12/28 14:23:39.996698
++ Revised: 	2026/12/28 15:58:34.466741
 -->
 
 # Development
@@ -108,6 +108,7 @@ has a file of its own beside it. It is still one test binary, named after the fo
 | `tests/admin_login/` | Sign-in: one answer for every failure, one-time codes, recovery codes, rate limits, addresses behind the tunnel, no secrets in logs or the audit log |
 | `tests/admin_session.rs` | Session expiry, sign-out, signing out other sessions, CSRF checks, disabled admins |
 | `tests/admin_account/` | Changing password, recovery codes and authenticator app |
+| `tests/devices/` | Paired devices: invites and pairing (used, expired and replaced codes, every wrong kind of key), signing in with both kinds of key, every refusal, limits, session lifetimes, what ends with a device, managing them, and the alerts with their token. The keys in `tests/device_keys/` were made for these tests |
 | `tests/maintenance.rs` | The hourly clean-up and its shutdown |
 | `tests/products/` | Products: create (codes made from names), list, edit, delete with their licences; the code lock; audit; session and CSRF |
 | `tests/customers.rs` | Customers: create, search, order, edit, delete without leaving personal data |
@@ -243,7 +244,9 @@ database in the local cluster (`.\scripts\local-db.ps1` must be running) and a c
 2027-03-01 09:30 UTC; the `flows` one also has a second admin (`--other-admin`), for the tests
 where another admin signs in in another tab, and sells keys through a stand-in payment provider
 (`--fake-payments`) whose checkout page is the purchase's own return page, so no network is
-needed; the `rendered` one has no provider, so its screenshots show selling as not set up. The `flows` project signs in, issues, copies, reveals, exports, edits in
+needed; the `rendered` one has no provider, so its screenshots show selling as not set up.
+`CLAVREN_E2E_PORT` moves the two ports (the second is the next one), and `DATABASE_URL` names another
+cluster, so two checkouts can run them at once. The `flows` project signs in, issues, copies, reveals, exports, edits in
 place, resets, revokes, deletes, works in bulk, and checks every result through the API. The `rendered`
 project compares every page, light and dark, at desktop and phone width, with the reviewed
 baselines in `web/admin/e2e/baselines`, and checks that no page scrolls sideways and that disabled
@@ -254,6 +257,20 @@ in the repository (names shorter than 3 letters and `runner`, `root` and `user` 
 they are CI defaults or ordinary words). After a deliberate visual change, run
 `npm run e2e -- --project=rendered --update-snapshots`, look at every changed image, and commit
 the ones that are right.
+
+**A server for the admin app's tests.** The same example runs by itself, on any free port, with a
+database it makes anew:
+
+```sh
+cargo run --example e2e_server -- 8095 target/app-e2e-data clavren_app_e2e --device-invite
+```
+
+It prints one JSON line when it is ready: the address, the admin's credentials and, with
+`--device-invite`, an `invite` with the `code`, the `address` and the `qr_text` a scanned QR code
+gives. An invite works once; each line `invite` written to its stdin prints another, as
+`{"invite": {…}}`. It stops when stdin closes. Its clock stands still, so nothing expires. The
+signed host is `127.0.0.1:8095`: from an Android emulator or phone, use `adb reverse tcp:8095 tcp:8095`
+and that same address. None of this is in the release: it is an example, not part of a binary.
 
 ## Building a release
 

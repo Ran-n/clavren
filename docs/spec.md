@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.098038
-+ Revised: 	2026/12/28 14:23:40.036573
++ Revised: 	2026/12/28 15:58:34.631205
 -->
 
 # Clavren — Specification
@@ -372,7 +372,16 @@ A trigger keeps at most one active activation per licence, except test licences 
 `id` UUID PK · `admin_user_id` FK · `code_hash` (BLAKE3; codes are 128-bit random) · `used_at` nullable.
 
 ### `admin_sessions`
-`id` UUID PK · `admin_user_id` FK · `token_hash` BYTEA unique (BLAKE3) · `created_at` · `last_seen_at` · `expires_at` · `revoked_at` nullable. Raw session tokens are never stored.
+`id` UUID PK · `admin_user_id` FK · `token_hash` BYTEA unique (BLAKE3) · `created_at` · `last_seen_at` · `expires_at` · `revoked_at` nullable · `device_id` nullable: the paired device that opened it (with the admin, a foreign key: a device's session is its own admin's, and goes with the device). Raw session tokens are never stored.
+
+### `admin_devices`
+`id` UUID PK · `admin_user_id` FK · `name` · `platform` · `public_key` BYTEA (DER SubjectPublicKeyInfo, which also names its algorithm: ECDSA P-256 or RSA 2048) · `alert_token_hash` BYTEA unique (BLAKE3) · `created_at` · `last_used_at` nullable (last sign-in).
+
+### `admin_device_invites`
+`admin_user_id` UUID PK/FK: one live invite per admin · `code_hash` BYTEA unique (BLAKE3; codes are 128-bit random) · `expires_at`.
+
+### `admin_device_challenges`
+`challenge_hash` BYTEA PK (BLAKE3) · `device_id` UUID, the ID asked for, which may not exist · `expires_at`.
 
 ### `admin_preferences`
 `admin_user_id` UUID PK/FK · `preferences` JSONB (theme, per-table filters, search, sort, page size, visible columns, last page), validated against a versioned schema; never contains a licence key (a search or filter that reads as one is refused), while a remembered search may name a customer · `updated_at`.
@@ -389,7 +398,7 @@ Recorded: licences issued, key revealed, copied as message or exported, licence 
 `hour` TIMESTAMPTZ PK (a whole hour) · `checks` BIGINT (> 0): successful checks in that hour, for the Overview (test licences' checks aren't counted). One row per hour, not per check.
 
 ### Housekeeping
-An hourly background task deletes used or expired challenges, expired or revoked sessions, and check counts older than 30 days, and ends purchases still unpaid 48 hours after they started. Licence applications and purchases are never deleted: they are history.
+An hourly background task deletes used or expired challenges, expired invites of devices, expired or revoked sessions, and check counts older than 30 days, and ends purchases still unpaid 48 hours after they started. Licence applications and purchases are never deleted: they are history.
 
 ---
 
@@ -421,7 +430,7 @@ A polished, responsive web application (React, TypeScript, Vite) embedded in the
 - **Activations**: table of computers: product, licence (with a **Test** badge), customer, device name, platform, app version, activated, last check, state; filters by state, product and kind. Revoking an activation here ends that computer's activation: the same as resetting its licence, except that a test licence's other computers go on.
 - **Purchases**: every purchase of keys online, newest first: started, state (pending, paid, ended; "Paid, no keys" flags a purchase paid after its product was deleted, to refund at the provider; "Partly refunded" with the amount, "Refunded", "Disputed" and "Dispute lost" show what came back), product, customer (once paid), keys, price per key, total, a link to each key's licence and whether the buyer collected them, and the provider with its payment reference; filter by state and search by the customer's name or email, both remembered. Read only. Every column but Started and State can be hidden. A licence bought online says **Bought online** on its page, linking here.
 - **Audit log**: who did what, when, from which IP; filters by action, admin, entity, date. An entry without an admin names who acted, by its action: the application, someone signing in, the applicant, the buyer, the payment provider, Clavren or the payment provider (a purchase that ended unpaid), or `clavren-admin` for what the command-line tool does; an action it doesn't know reads "Not an admin".
-- **Account**: change password, re-enrol TOTP, regenerate recovery codes, sign out everywhere else; and, last, **About**: Clavren and what it is, the version and whether it is an installed release or built from source, the author, Breren with its logo (linking to breren.com), the licence, and links to the source, releases, changelog and issue tracker, and **Third-party licences**, a text file the server carries with the licences of the dashboard's npm packages and the server's crates (each opens in a new tab). The Account page is the dashboard's settings, so About lives there rather than on a page of its own. Both binaries answer `--version` with `Clavren X.Y.Z`.
+- **Account**: change password, re-enrol TOTP, regenerate recovery codes, sign out everywhere else; **Devices**: the paired devices (name, edited in place, platform, paired on, last used), **Remove** with an inline confirmation, and **Pair a device**, which asks for the password and an authenticator code and then shows a QR code, the address and a code to type, until a device has paired or the code expires; and, last, **About**: Clavren and what it is, the version and whether it is an installed release or built from source, the author, Breren with its logo (linking to breren.com), the licence, and links to the source, releases, changelog and issue tracker, and **Third-party licences**, a text file the server carries with the licences of the dashboard's npm packages and the server's crates (each opens in a new tab). The Account page is the dashboard's settings, so About lives there rather than on a page of its own. Both binaries answer `--version` with `Clavren X.Y.Z`.
 
 ### Keys in the browser
 
@@ -433,23 +442,24 @@ CSV export columns: `licence_id, product_code, customer_name, customer_email, ke
 
 ## 9. Admin API
 
-Under `/api/admin`, authenticated by session cookie plus CSRF header; same-origin only. Every endpoint is documented in [api.md](api.md).
+Under `/api/admin`, authenticated by session cookie plus CSRF header; same-origin only in a browser. The native admin app uses the same API with a session its paired device opens, and reads its background alerts with a token that opens nothing else (section 10). Every endpoint is documented in [api.md](api.md).
 
 - **Expand**: related entities are IDs by default and full objects with `?expand=<field>` (repeatable). No `*_id` fields and no copied convenience fields. Licence: `product`, `customer`, `active_activation`. Activation: `licence`. Audit entry: `admin_user`. Expanding a page runs one query per field, never one per row.
 - **Pagination** on every list (cursor-based, page size up to 100).
 - **Bulk endpoints**: issue N licences (one multi-row insert), revoke a selection, edit expiry and/or notes of a selection, export a selection or the current filter. Up to 1,000 IDs, one transaction, all-or-nothing with an error naming the IDs that blocked it, one audit entry per item.
-- Resources: products, customers, licences (+ reveal, message, reset, revoke), activations (+ revoke), licence applications (+ approve, reject, bulk reject and delete), audit log, overview stats, backup status, updates (status, check now, install), session (login, logout, logout others), account (password, TOTP, recovery codes), preferences.
+- Resources: products, customers, licences (+ reveal, message, reset, revoke), activations (+ revoke), licence applications (+ approve, reject, bulk reject and delete), audit log, overview stats, backup status, updates (status, check now, install), session (login, logout, logout others), account (password, TOTP, recovery codes), devices (invite, pair, challenge, session, list, rename, remove, alerts), preferences.
 
 ---
 
 ## 10. Administrator security
 
 - No registration. Admins are created with `clavren-admin create-admin`.
-- **Password + TOTP** at every login: Argon2id password; TOTP per RFC 6238 (SHA-1, 6 digits, 30 s, ±1 step); a code can't be reused (`totp_last_used_step`). `create-admin` shows the TOTP QR code in the terminal and 10 one-time recovery codes, and needs a valid code before saving the account. The login failure message never says which factor was wrong.
+- **Password + TOTP** at every login from a browser: Argon2id password; TOTP per RFC 6238 (SHA-1, 6 digits, 30 s, ±1 step); a code can't be reused (`totp_last_used_step`). `create-admin` shows the TOTP QR code in the terminal and 10 one-time recovery codes, and needs a valid code before saving the account. The login failure message never says which factor was wrong.
 - **Sessions**: 256-bit random token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie; only its BLAKE3 hash is stored; expires after 12 hours idle or 7 days; revocable. CSRF token required on every state-changing request.
-- **Login rate limit**: 5 failures per 15 minutes per IP and per username.
+- **Paired devices**: the native admin app signs in with a key its device keeps in secure hardware and uses only after a fingerprint, face or PIN. Pairing needs a one-time code (10 minutes), which the dashboard gives for the password and a second factor; a device can't invite another. Signing in is signing a one-time challenge (2 minutes) together with the server's own public host, so another server can't pass a challenge on; an unknown device gets a challenge too. A device's session ends after 15 minutes idle or 12 hours. Its alert token, kept as a hash, reads counts of what waits (never a name, an email or a key) and opens nothing else. Removing the device ends its sessions, key and token at once; resetting or disabling the admin removes all of theirs. All of it is audited.
+- **Login rate limit**: 5 failures per 15 minutes per IP and per username; a device's refused pairings and sign-ins count towards the IP's.
 - **Account changes** (password, recovery codes, authenticator app) ask for the password again; new recovery codes also need the second factor, and a new authenticator needs a code from it. Wrong passwords there count towards the login rate limit, so a stolen session can't be used to guess the password. Changing the password signs out every other session.
-- **CLI** (`clavren-admin`, run on the Pi as the `clavren` user): `create-admin`, `reset-password <user>` (also re-enrols TOTP and revokes sessions), `disable-admin` / `enable-admin`, `list-admins`, `show-public-key` (the token-signing key in use and the next one). Changing the signing key is the `CLAVREN_SIGNING_KEY_VERSION` setting, switched once every application in use trusts the next key.
+- **CLI** (`clavren-admin`, run on the Pi as the `clavren` user): `create-admin`, `reset-password <user>` (also re-enrols TOTP, revokes sessions and removes paired devices), `disable-admin` / `enable-admin`, `list-admins`, `show-public-key` (the token-signing key in use and the next one). Changing the signing key is the `CLAVREN_SIGNING_KEY_VERSION` setting, switched once every application in use trusts the next key.
 
 ---
 
@@ -458,7 +468,7 @@ Under `/api/admin`, authenticated by session cookie plus CSRF header; same-origi
 - **Master key**: 256 random bits, created on first start in the data directory (`/var/lib/clavren/master.key`, mode `0600`, directory `0700`, owned by `clavren`). Never in the repository, a release package or a log.
 - If `master.key` is missing but the database has licences or admin accounts (their keys and TOTP secrets depend on it), Clavren **refuses to start** with a clear message. It never creates a replacement in that situation.
 - **Subkeys** derived with `blake3::derive_key`, one fixed versioned context each: licence encryption, licence lookup, token signing (`v1`, `v2`… for rotation), TOTP secret encryption.
-- **Hashes are BLAKE3**, except Argon2id for passwords, HMAC-SHA-1 inside TOTP, SHA-512 inside Ed25519 and HMAC-SHA-256 on Stripe's reports (each required by its standard or service).
+- **Hashes are BLAKE3**, except Argon2id for passwords, HMAC-SHA-1 inside TOTP, SHA-512 inside Ed25519, HMAC-SHA-256 on Stripe's reports and SHA-256 inside a paired device's signatures (each required by its standard or service).
 - Use established crates (`blake3`, `chacha20poly1305`, `ed25519-dalek`, `argon2`, `rand`/OS RNG); no hand-written cryptography.
 
 ---
@@ -506,7 +516,7 @@ clavren/
 │   │                       # wire types, error codes, check message, token claims, test vectors
 │   ├── clavren-server/     # library + binaries `clavren` and `clavren-admin`
 │   │   ├── src/            # products/ customers/ licences/ activations/ applications/ purchases/ trials/
-│   │   │                   # payments/ admin_auth/
+│   │   │                   # payments/ admin_auth/ devices/
 │   │   │                   # admin_cli/ admin_preferences/ audit/ backups/ updates/ crypto/ http/
 │   │   │                   # config/ maintenance.rs overview.rs money.rs logging.rs bin/
 │   │   └── tests/          # integration tests against a real database

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:53:29.794899
-+ Revised: 	2026/12/28 14:23:37.600090
++ Revised: 	2026/12/28 15:58:33.227054
 */
 
 //! The HTTP side: the router, its shared state and the layers every request goes through.
@@ -37,6 +37,7 @@ use crate::config::{
     AdminAuthSettings, ApplicationSettings, Config, LicensingSettings, PaymentSettings, ProxySettings, UpdateSettings,
 };
 use crate::crypto::key_ring::KeyRing;
+use crate::devices;
 use crate::payments::Payments;
 use crate::{
     activations, admin_auth, admin_preferences, applications, audit, backups, customers, dashboard, licences, overview,
@@ -171,6 +172,7 @@ fn public_routes() -> Router<AppState> {
 /// recovery codes, licence keys and customers' personal data.
 fn admin_routes() -> Router<AppState> {
     admin_auth::routes()
+        .merge(devices::routes())
         .merge(products::routes())
         .merge(customers::routes())
         .merge(licences::routes())

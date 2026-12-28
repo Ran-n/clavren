@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:35.256555
-//+ Revised: 	2026/11/08 14:55:44.297764
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:35.256555
++ Revised: 	2026/12/28 15:17:12.088957
+*/
 
 //! One-time recovery codes, for an admin who lost the phone with their authenticator app. Each is
 //! 128 random bits in Crockford Base32 (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X`); only its BLAKE3 hash is
@@ -18,7 +18,12 @@ const SYMBOLS: usize = 26;
 const GROUP: usize = 5;
 
 pub fn generate() -> Result<Vec<String>, RandomError> {
-    (0..COUNT).map(|_| random_bytes::<CODE_BYTES>().map(|bytes| group(&crockford::encode(&bytes)))).collect()
+    (0..COUNT).map(|_| new_code()).collect()
+}
+
+/// One code. The invites that pair a device are written the same way.
+pub fn new_code() -> Result<String, RandomError> {
+    random_bytes::<CODE_BYTES>().map(|bytes| group(&crockford::encode(&bytes)))
 }
 
 fn group(symbols: &str) -> String {

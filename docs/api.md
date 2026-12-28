@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.881392
-+ Revised: 	2026/12/28 14:23:39.748501
++ Revised: 	2026/12/28 15:58:34.045701
 -->
 
 # HTTP API
@@ -32,6 +32,9 @@ where it names the field and what is wrong with it.
 | `invalid_request` | 400 | The body isn't valid JSON, a field is missing, unknown or too long, or a value is malformed |
 | `invalid_credentials` | 401 | Wrong username, password or code. The same answer covers an unknown or disabled admin |
 | `unauthorized` | 401 | No session, or the session expired, was revoked, or its admin was disabled |
+| `invite_invalid` | 401 | A device's pairing code is wrong, used or expired |
+| `device_refused` | 401 | A paired device's sign-in or alert token isn't accepted, whatever the reason |
+| `password_session_required` | 403 | A session opened by a paired device asked for an invite |
 | `csrf_failed` | 403 | A state-changing request without this session's `X-CSRF-Token` |
 | `not_found` | 404 | Nothing has this ID (a malformed ID too) |
 | `method_not_allowed` | 405 | The address exists, but not for this method |
@@ -389,7 +392,8 @@ Everything under `/api/admin` answers with `Cache-Control: no-store`.
 **Session.** Signing in sets the `clavren_session` cookie (`HttpOnly`, `SameSite=Strict`, `Secure`
 over HTTPS, `Path=/`). A session ends after 12 hours without use or 7 days after sign-in, whichever
 comes first. It also ends when the admin signs out or is disabled or reset with `clavren-admin`;
-changing the password ends every other session of the admin, and keeps this one.
+changing the password ends every other session of the admin, and keeps this one. A session opened by
+a [paired device](#paired-devices) ends after 15 minutes without use or 12 hours after sign-in.
 
 **CSRF.** Every request except `GET` must send the session's CSRF token in `X-CSRF-Token`. The
 token comes back from sign-in and from `GET /api/admin/session`, so a reloaded page can fetch it
@@ -401,7 +405,8 @@ and sends the change again once, unless the session now belongs to another admin
 is spelt: case and surrounding spaces don't matter), after which sign-in answers `429`. An attempt
 is counted before the password is checked, so attempts sent at once can't all get through; one
 that signs in is taken back. Wrong passwords on the account endpoints count towards the same
-per-username limit. A successful sign-in clears that username's count. An IPv6 client address
+per-username limit, and refused pairings and sign-ins of [devices](#paired-devices) towards the same
+per-address one. A successful sign-in clears that username's count. An IPv6 client address
 counts by its /64 network. At most two password checks run at a time; more wait their turn.
 
 **Client address.** Behind Cloudflare Tunnel, the client's address comes from `CF-Connecting-IP`.
@@ -476,6 +481,113 @@ working until the new secret is confirmed.
 `code` comes from the new app. `204`; from then on, only the new app's codes work. Errors:
 `invalid_credentials` (wrong password), `invalid_request` (the secret is malformed or the code
 doesn't match it).
+
+### Paired devices
+
+The admin app pairs once, with a code from the dashboard, and then signs in with a key its phone or
+computer keeps in secure hardware. A device has two credentials:
+
+| Credential | Made by | Opens |
+|---|---|---|
+| Signing key | The device; the server keeps the public half | A session, like a password sign-in |
+| Alert token | The server, 32 random bytes, given once when pairing; the server keeps its BLAKE3 hash | The [alerts](#get-apiadmindevicesalerts-what-waits-for-the-admin), nothing else |
+
+Binary values are unpadded base64url.
+
+#### `POST /api/admin/devices/invites`: invite a device
+
+```json
+{ "password": "…", "code": "123456" }
+```
+
+Needs a session from a password sign-in, and its CSRF token. `201`:
+
+```json
+{ "code": "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X", "expires_at": "…", "address": "https://licences.example.com", "qr_svg": "<?xml …<svg …" }
+```
+
+The code is 128 random bits, works once and for 10 minutes, and replaces the admin's earlier one. It
+can be typed as loosely as a recovery code. The QR code holds
+`{"v":1,"server":"<address>","code":"<code>"}`. Errors: `invalid_credentials`, `rate_limited`,
+`password_session_required`.
+
+#### `POST /api/admin/devices/pair`: pair
+
+```json
+{ "code": "…", "name": "Pixel 7", "platform": "android", "algorithm": "es256", "public_key": "<DER SubjectPublicKeyInfo>" }
+```
+
+Needs no session. `algorithm` is `es256` (ECDSA P-256 with SHA-256, DER signatures, the key as an
+uncompressed point) or `rs256` (RSA of exactly 2048 bits with the exponent 65537, PKCS#1 v1.5 with SHA-256).
+`name` has up to 100 characters; `platform` up to 32 lowercase letters, digits, `-` and `_`.
+
+`201 {"device": "0190…", "username": "alice", "alert_token": "…"}`. Errors: `invalid_request` (which
+spends neither the code nor an attempt), `invite_invalid`, `rate_limited`.
+
+#### `POST /api/admin/devices/challenges`: ask for a challenge
+
+`{"device": "0190…"}` answers `201 {"challenge": "…", "expires_at": "…"}`: 32 random bytes, good
+once and for 2 minutes. An unknown device gets one too. 60 per hour per client address.
+
+#### `POST /api/admin/devices/session`: sign in with a device
+
+```json
+{ "device": "0190…", "challenge": "…", "signature": "…" }
+```
+
+The signature is over these UTF-8 lines, joined with `\n` and with no newline at the end:
+
+```text
+clavren-admin-device-v1
+<host>
+<device>
+<challenge>
+```
+
+`<host>` is the host of the server's public address (`CLAVREN_PUBLIC_URL`), in lowercase, with its
+port only when it isn't the scheme's own (443 for `https`, 80 for `http`). The server never takes it
+from the request, so another server can't pass a challenge on. For the server
+`https://licences.example.com`, the device `01900000-0000-7000-8000-000000000001` and the challenge
+bytes `00 01 … 1f`, the signed text is
+
+```text
+clavren-admin-device-v1
+licences.example.com
+01900000-0000-7000-8000-000000000001
+AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8
+```
+
+`200` with the cookie and body of a [password sign-in](#post-apiadminsession-sign-in). The session
+has the same rights, except making an invite. Any try spends the challenge. Errors: `device_refused`
+(every refusal), `rate_limited`, `invalid_request` (the body isn't the JSON above).
+
+#### Managing devices
+
+| Endpoint | Answer |
+|----------|--------|
+| `GET /api/admin/devices` | `{"data": [{"id", "name", "platform", "created_at", "last_used_at", "current"}]}`, the first paired first |
+| `PATCH /api/admin/devices/{id}` | `{"name": "…"}` renames it; answers the device |
+| `DELETE /api/admin/devices/{id}` | `204`. Its sessions end, and its key and alert token stop working |
+
+These need a session, and only show the admin's own devices; any other is `not_found`.
+`last_used_at` is the last sign-in (`null` before the first), and `current` marks the device whose
+session is asking. `reset-password` and `disable-admin` ([below](#clavren-admin)) remove all of an
+admin's devices; changing the password removes none.
+
+#### `GET /api/admin/devices/alerts`: what waits for the admin
+
+With `Authorization: Bearer <alert token>`, which is the only thing it takes:
+
+```json
+{ "pending_applications": 1, "newest_application_at": "…",
+  "paid_purchases_24h": 2, "newest_paid_at": "…",
+  "open_disputes": 0, "newest_dispute_at": null,
+  "backup_overdue": false, "new_version": null }
+```
+
+Each time is the newest among what its count counts, `null` when the count is 0. `backup_overdue` is
+the Overview's warning, and `new_version` the newer release the last update check found. No name, email
+or key is ever in it. `401 device_refused` means the device was removed.
 
 ---
 
@@ -938,7 +1050,7 @@ and `skip_backup` is `false`).
 |-----------|---------|
 | `action` | An action (`licence.revoked`) or a prefix ending in a dot (`licence.`) |
 | `admin`, `entity` | IDs |
-| `entity_type` | `licence`, `product`, `customer`, `application`, `purchase`, `activation`, `admin_user` or `server`: the entries whose action is about that kind of record; any other value lists nothing |
+| `entity_type` | `licence`, `product`, `customer`, `application`, `purchase`, `activation`, `admin_user`, `device` or `server`: the entries whose action is about that kind of record; any other value lists nothing |
 | `from`, `to` | RFC 3339 times; `from` included, `to` not |
 | `limit`, `after` | As everywhere |
 | `expand` | `admin_user` (`{id, username}`) |
@@ -995,8 +1107,8 @@ as the server. On the Pi, run it as the `clavren` user so it can read the master
 | Command | What it does |
 |---------|--------------|
 | `create-admin <username>` | Asks for a password twice, shows a QR code (and the key, to type in by hand) for the authenticator app, and saves the admin only after a valid code. Prints 10 recovery codes |
-| `reset-password <username>` | Same steps for an existing admin: new password, new authenticator, new recovery codes. Signs out all their sessions |
-| `disable-admin <username>` | Stops the admin signing in and ends their sessions |
+| `reset-password <username>` | Same steps for an existing admin: new password, new authenticator, new recovery codes. Signs out all their sessions and removes their paired devices |
+| `disable-admin <username>` | Stops the admin signing in, ends their sessions and removes their paired devices |
 | `enable-admin <username>` | Lets a disabled admin sign in again |
 | `list-admins` | Username, status, creation date and last sign-in of every admin |
 | `--version` | Prints `Clavren X.Y.Z`, the same line as `clavren --version`, without reading any configuration |

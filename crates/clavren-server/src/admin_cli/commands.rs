@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:35.553798
-//+ Revised: 	2026/11/22 00:10:41.549566
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:35.553798
++ Revised: 	2026/12/28 15:17:12.290446
+*/
 
 //! The `clavren-admin` commands.
 
@@ -18,6 +18,7 @@ use crate::activations::tokens;
 use crate::admin_auth::repository::{self, AdminRecord, Credentials};
 use crate::admin_auth::{is_valid_username, recovery_codes, sessions, totp};
 use crate::audit::{self, AuditAction, AuditEntry};
+use crate::devices::cleanup;
 
 pub async fn create_admin(context: &CliContext, terminal: &mut dyn Terminal, username: &str) -> Result<(), CliError> {
     if !is_valid_username(username) {
@@ -43,7 +44,7 @@ pub async fn create_admin(context: &CliContext, terminal: &mut dyn Terminal, use
 }
 
 /// A new password, a new authenticator and new recovery codes, for an admin who lost access.
-/// Signs them out everywhere.
+/// Signs them out everywhere and removes their paired devices.
 pub async fn reset_password(context: &CliContext, terminal: &mut dyn Terminal, username: &str) -> Result<(), CliError> {
     let admin = existing(context, username).await?;
     let enrolment = enrolment::enrol(terminal, &admin.username, context.clock.as_ref()).await?;
@@ -51,14 +52,18 @@ pub async fn reset_password(context: &CliContext, terminal: &mut dyn Terminal, u
     let now = context.clock.now();
     let mut transaction = context.pool.begin().await?;
     store_credentials(&mut transaction, admin.id, &credentials).await?;
+    let devices = cleanup::remove_all(&mut transaction, admin.id, now).await?;
     let revoked = sessions::revoke_all(&mut *transaction, admin.id, None, now).await?;
     let entry = AuditEntry::admin_account(AuditAction::AdminPasswordReset, None, Some(admin.id), None, now)
-        .with_metadata(json!({ "sessions_revoked": revoked }));
+        .with_metadata(json!({ "sessions_revoked": revoked, "devices_removed": devices }));
     audit::record(&mut *transaction, entry).await?;
     enrolment::show_recovery_codes(terminal, &enrolment.recovery_codes)?;
     transaction.commit().await?;
     tracing::info!(admin = %admin.username, "admin credentials reset with the CLI");
-    terminal.say(&format!("\n{} has a new password and authenticator, and was signed out everywhere.", admin.username));
+    terminal.say(&format!(
+        "\n{} has a new password and authenticator, was signed out everywhere and has no paired devices now.",
+        admin.username
+    ));
     Ok(())
 }
 
@@ -88,13 +93,14 @@ pub async fn disable_admin(context: &CliContext, terminal: &mut dyn Terminal, us
         terminal.say(&format!("{} is already disabled.", admin.username));
         return Ok(());
     }
+    let devices = cleanup::remove_all(&mut transaction, admin.id, now).await?;
     let revoked = sessions::revoke_all(&mut *transaction, admin.id, None, now).await?;
     let entry = AuditEntry::admin_account(AuditAction::AdminDisabled, None, Some(admin.id), None, now)
-        .with_metadata(json!({ "sessions_revoked": revoked }));
+        .with_metadata(json!({ "sessions_revoked": revoked, "devices_removed": devices }));
     audit::record(&mut *transaction, entry).await?;
     transaction.commit().await?;
     tracing::info!(admin = %admin.username, "admin disabled with the CLI");
-    terminal.say(&format!("{} is disabled and was signed out everywhere.", admin.username));
+    terminal.say(&format!("{} is disabled, was signed out everywhere and has no paired devices now.", admin.username));
     Ok(())
 }
 

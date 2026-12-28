@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/28 15:10:47.429091
++ Revised: 	2026/12/28 15:58:32.942014
 -->
 
 # Changelog
@@ -11,6 +11,15 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Added
+
+- Admins can pair a phone or a computer with the admin app, which then signs in with a key held in the device's secure hardware instead of a password. Admin API under `/api/admin/devices`: `invites`, `pair`, `challenges`, `session`, listing, renaming and removing, with the error codes `invite_invalid`, `device_refused` and `password_session_required`
+- A **Devices** section on the Account page: the paired devices, renaming and removing them, and **Pair a device**, which shows a QR code and a code to type for ten minutes
+- `GET /api/admin/devices/alerts` gives a paired device the counts of waiting applications, sales of the last day and open disputes, whether the backup is overdue, and the newer version, for a token that opens nothing else
+- The audit log records `device.invited`, `device.paired`, `device.renamed`, `device.removed` and `device.refused`, and a device's sign-in names the device
+- `clavren-admin reset-password` and `disable-admin` also remove the admin's paired devices
+- The end-to-end tests' server gives invites for the admin app's tests (`--device-invite`), and `CLAVREN_E2E_PORT` moves the ports of the end-to-end tests
 
 ## [0.9.0] — 2026-12-28
 

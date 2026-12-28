@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.214266
-+ Revised: 	2026/12/28 14:23:37.637910
++ Revised: 	2026/12/28 15:58:33.313962
 */
 
 //! Counting failures per key (a client address, a username) over a sliding window, in memory.
@@ -115,6 +115,9 @@ impl FailureLimiter {
 /// address, questions about how a purchase went per client address, and trials asked for and new
 /// trials started per client address.
 pub struct PublicLimits {
+    /// Challenges for paired devices, per client address; not only the failed ones, so the limit never
+    /// tells whether a device exists.
+    pub device_challenges: FailureLimiter,
     pub activations: FailureLimiter,
     pub checks_per_ip: FailureLimiter,
     pub checks_per_activation: FailureLimiter,
@@ -130,6 +133,7 @@ impl Default for PublicLimits {
     fn default() -> Self {
         let hour = Duration::from_secs(3600);
         Self {
+            device_challenges: FailureLimiter::new(60, hour),
             activations: FailureLimiter::new(10, hour),
             checks_per_ip: FailureLimiter::new(120, hour),
             checks_per_activation: FailureLimiter::new(30, hour),
@@ -147,6 +151,7 @@ impl Default for PublicLimits {
 
 impl PublicLimits {
     pub fn prune(&self, now: DateTime<Utc>) {
+        self.device_challenges.prune(now);
         self.activations.prune(now);
         self.checks_per_ip.prune(now);
         self.checks_per_activation.prune(now);
