@@ -1,6 +1,6 @@
 // The purchases table's columns: when it started, its state (with a warning for a paid purchase
 // without keys, and what came back: refunded, partly refunded, disputed, dispute lost), the product, the customer, how many keys at what price, the keys' licences, and
-// the payment provider and its reference.
+// the payment provider and its reference. All but when and the state can be hidden.
 
 import { Badge } from "../shared/components/Badge";
 import type { Column } from "../shared/components/DataTable";
@@ -65,15 +65,16 @@ export function columns(): Column<Purchase>[] {
   return [
     { key: "started", className: "table__nowrap", label: "Started", render: (purchase) => formatDateTime(purchase.created_at) },
     { key: "state", label: "State", render: (purchase) => <StateBadges purchase={purchase} /> },
-    { key: "product", label: "Product", render: (purchase) => expanded(purchase.product)?.name ?? <span className="muted">{idOf(purchase.product) ? "Product" : "Deleted product"}</span> },
-    { key: "customer", label: "Customer", render: (purchase) => <Customer purchase={purchase} /> },
-    { key: "quantity", label: "Keys", render: (purchase) => purchase.quantity },
-    { key: "unit_price", label: "Price per key", className: "table__nowrap", render: (purchase) => formatPrice(purchase.unit_price) },
-    { key: "total", label: "Total", className: "table__nowrap", render: (purchase) => formatPrice(purchase.total) },
-    { key: "licences", label: "Licences", render: (purchase) => <Keys purchase={purchase} /> },
+    { key: "product", label: "Product", optional: true, render: (purchase) => expanded(purchase.product)?.name ?? <span className="muted">{idOf(purchase.product) ? "Product" : "Deleted product"}</span> },
+    { key: "customer", label: "Customer", optional: true, render: (purchase) => <Customer purchase={purchase} /> },
+    { key: "quantity", label: "Keys", optional: true, render: (purchase) => purchase.quantity },
+    { key: "unit_price", label: "Price per key", optional: true, className: "table__nowrap", render: (purchase) => formatPrice(purchase.unit_price) },
+    { key: "total", label: "Total", optional: true, className: "table__nowrap", render: (purchase) => formatPrice(purchase.total) },
+    { key: "licences", label: "Licences", optional: true, render: (purchase) => <Keys purchase={purchase} /> },
     {
       key: "payment",
       label: "Payment",
+      optional: true,
       render: (purchase) => (
         <span className="stacked">
           <span>{purchase.provider}</span>

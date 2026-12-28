@@ -1,11 +1,11 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:54.580075
-//+ Revised: 	2026/11/22 00:10:54.580075
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:54.580075
++ Revised: 	2026/12/28 14:23:40.160731
+*/
 
-//! The Markdown checks: links and anchors resolve, the changelog keeps its format, and both hold
-//! for the repository itself.
+//! The Markdown checks: links and anchors resolve, the changelog keeps its format, and the
+//! repository's own changelog does (`scripts/ci.sh` checks its links).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a test that fails should panic
 

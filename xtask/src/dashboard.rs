@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 13:04:40.772096
-//+ Revised: 	2026/11/22 00:10:48.224870
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 13:04:40.772096
++ Revised: 	2026/12/28 14:23:40.076642
+*/
 
 //! Building the dashboard (`web/admin`) before the server embeds it, only when it is out of date.
 
@@ -40,10 +40,11 @@ pub fn build_if_stale(admin: &Path) -> Result<(), String> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(format!("could not read {}: {error}", admin.join(BUILT_FROM).display())),
     };
-    let stale = match modified(&admin.join("dist/index.html"))? {
-        None => true,
-        Some(built) => sources.newest > built || built_from.as_deref() != Some(list.as_str()),
-    };
+    let page = admin.join("dist/index.html");
+    // the build writes the crates' licences too, from the lock file
+    let stale = is_older(&page, &admin.join("../../Cargo.lock"))?
+        || modified(&page)?.is_none_or(|built| sources.newest > built)
+        || built_from.as_deref() != Some(list.as_str());
     if stale {
         tracing::info!(target: "xtask::dashboard", "building the dashboard");
         npm(admin, "run build")?;

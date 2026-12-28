@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:16.910282
-//+ Revised: 	2026/11/22 00:10:45.184848
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:16.910282
++ Revised: 	2026/12/28 14:23:38.818429
+*/
 
 //! `/api/admin/customers` against a real database: creating, searching, editing and deleting
 //! customers, and that deleting one leaves nothing personal behind.
@@ -90,10 +90,13 @@ async fn invalid_customers_are_refused(pool: PgPool) {
         json!({ "name": "Ana", "email": "ana" }),
         json!({ "email": "a@b.co" }),
         json!({ "name": "A", "phone": "1" }),
+        json!({ "name": "A\0na" }),
     ] {
         let reply = admin.call(Method::POST, "/api/admin/customers", Some(body.clone())).await;
         assert_eq!((reply.status, reply.error()), (StatusCode::BAD_REQUEST, "invalid_request"), "{body}");
     }
+    let search = admin.get("/api/admin/customers?q=a%00").await;
+    assert_eq!((search.status, search.error()), (StatusCode::BAD_REQUEST, "invalid_request"));
 }
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]

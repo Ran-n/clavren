@@ -1,15 +1,16 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:51.684499
-//+ Revised: 	2026/11/22 00:10:51.684499
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:51.684499
++ Revised: 	2026/12/28 14:23:39.374865
+*/
 
 //! The real update scripts (`deploy/clavren-update-check.sh`, `deploy/clavren-update.sh`) run by
 //! bash against a fake forge on 127.0.0.1, with releases signed by `clavren-sign` under a test
 //! key. `CLAVREN_UPDATE_TEST=1` lets them use plain HTTP and the test key; nothing else differs.
 //!
 //! They need bash, curl, jq, OpenSSL 3, b3sum, flock and tar: on a machine without one of them
-//! (Windows), every case says which is missing and passes without running. CI runs them.
+//! (Windows), every case says which is missing and passes without running. With `CI` set it fails
+//! instead, so that no CI run counts tests that never ran.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a test that fails should panic
 
@@ -54,10 +55,14 @@ fn missing_tool() -> Option<&'static str> {
     })
 }
 
-/// Skips the calling test, saying why, where the scripts can't run.
+/// Skips the calling test, saying why, where the scripts can't run; fails it in CI.
 macro_rules! needs_tools {
     () => {
         if let Some(tool) = crate::missing_tool() {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "the update script tests need {tool}, which isn't installed here"
+            );
             eprintln!("skipped: the update script tests need {tool}, which isn't installed here");
             return;
         }

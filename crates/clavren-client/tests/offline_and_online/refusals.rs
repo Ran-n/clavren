@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:22.643161
-+ Revised: 	2026/12/24 12:05:18.920925
++ Revised: 	2026/12/28 14:23:36.917757
 */
 
 //! What the server refuses, and failures that change nothing.
@@ -62,6 +62,7 @@ fn an_expired_licence_says_when_and_is_checked_again_later() {
     assert!(!client.needs_check(), "not again at once");
     computer.advance(days(1));
     assert!(client.needs_check(), "the administrator may extend it");
+    assert_eq!(client.check().unwrap(), Outcome::Expired { at: Some(ends) }, "refused again, it still says when");
     computer.server.set_mode(Mode::Normal);
     *computer.server.licence_expires_at.lock().unwrap() = None;
     assert!(client.check().unwrap().is_licensed(), "extended");

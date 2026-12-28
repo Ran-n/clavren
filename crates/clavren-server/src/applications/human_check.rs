@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/11 16:32:48.633583
-//+ Revised: 	2026/11/22 00:10:41.936148
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/11 16:32:48.633583
++ Revised: 	2026/12/28 14:23:37.284925
+*/
 
 //! The web form's human check: Cloudflare Turnstile. The page shows Cloudflare's widget, which
 //! hands it a one-time answer; the server asks Cloudflare whether that answer is good before
@@ -59,6 +59,10 @@ impl HumanCheck for Turnstile {
             // a wrong secret is the server's fault, not the applicant's
             if asked.error_codes.iter().any(|code| code.ends_with("-input-secret")) {
                 return Err(format!("Turnstile refused the secret ({:?}): check {}", asked.error_codes, SECRET_VAR));
+            }
+            // nor is Cloudflare failing, or a request it can't read
+            if asked.error_codes.iter().any(|code| matches!(code.as_str(), "internal-error" | "bad-request")) {
+                return Err(format!("Turnstile couldn't check the answer ({:?})", asked.error_codes));
             }
             if !asked.success {
                 tracing::warn!(codes = ?asked.error_codes, "Turnstile refused the web form's answer");

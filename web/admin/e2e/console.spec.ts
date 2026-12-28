@@ -22,15 +22,22 @@ test("revoking a computer on the Activations page frees its licence", async ({ a
   expect((await licence(api, issued.id)).state).toBe("unused");
 });
 
-test("the audit log names who did what, and filters by action and admin", async ({ admin, api, credentials }) => {
+test("the audit log names who did what, and filters by action and admin", async ({ admin, api, credentials, request }) => {
   const product = await createProduct(api);
-  await issue(api, product.id);
+  const issued = (await issue(api, product.id)).licences[0]!;
+  // newer than the licence, and by no admin: on top unless the filters work
+  await new Device(unique("LOG-PC")).activate(request, product.code, issued.key, "203.0.113.33");
   await admin.goto("/admin/audit");
   await admin.getByLabel("Action").selectOption({ label: "Licences" });
   const first = admin.getByRole("row").nth(1);
   await expect(first).toContainText("Licence issued");
-  await first.getByRole("button", { name: credentials.info.username }).click();
+  await admin.getByLabel("Action").selectOption({ index: 0 });
+  const byNoAdmin = admin.locator('td[data-label="Who"]').filter({ hasText: "The application" });
+  await expect(byNoAdmin).not.toHaveCount(0);
+  await admin.getByRole("row").getByRole("button", { name: credentials.info.username }).first().click();
   await expect(admin.getByText("Showing one admin.")).toBeVisible();
+  await expect(byNoAdmin).toHaveCount(0);
+  await expect(first).toContainText(credentials.info.username);
   await admin.getByRole("button", { name: "Show everything" }).click();
   await expect(admin.getByText("Showing one admin.")).toBeHidden();
 });

@@ -1,11 +1,11 @@
 // The Purchases page on the flows server, whose stand-in payment provider reports every purchase
 // paid at once: a purchase made on the buy page shows as paid with its three keys' licences, the
-// state filter and the search narrow the list and are remembered, and a licence bought online says
+// state filter and the search narrow the list and are remembered, a column can be hidden, and a licence bought online says
 // so on its page.
 
 import { ownAddress } from "./applications-helpers";
 import { createProduct } from "./data";
-import { expect, test } from "./fixtures";
+import { expect, settingsSaved, test } from "./fixtures";
 
 test("a purchase shows on the Purchases page with its keys, and the filters are remembered", async ({ admin, api, browser }) => {
   const product = await createProduct(api);
@@ -38,6 +38,18 @@ test("a purchase shows on the Purchases page with its keys, and the filters are 
   await expect(admin.getByText("No purchase matches.")).toBeVisible();
   await admin.getByLabel("Search by customer name or email").fill("");
   await admin.getByLabel("State").selectOption("all");
+
+  // the secondary columns can be hidden, and stay so
+  const columns = admin.locator(".column-picker");
+  await columns.locator("summary").click();
+  await expect(columns.getByRole("checkbox")).toHaveCount(7);
+  await columns.getByLabel("Payment").uncheck();
+  await expect(admin.getByRole("columnheader", { name: "Payment" })).toHaveCount(0);
+  await expect(admin.getByRole("columnheader", { name: "Total" })).toBeVisible();
+  await settingsSaved(api, ({ tables }) => tables["purchases"]?.columns?.includes("payment") === false);
+  await admin.reload();
+  await expect(row).toBeVisible();
+  await expect(admin.getByRole("columnheader", { name: "Payment" })).toHaveCount(0);
 
   await row.getByRole("link", { name: "Key 1" }).click();
   await expect(admin.getByRole("link", { name: "Bought online" })).toBeVisible();

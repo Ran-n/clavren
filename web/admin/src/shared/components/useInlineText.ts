@@ -25,13 +25,16 @@ export function useInlineText({ value, onSave }: Options) {
   }
 
   function cancel() {
+    if (saving) return;
     finishing.current = true;
     setDraft(null);
     setError(null);
   }
 
-  async function commit() {
+  /** Saves the draft; `refusal` is why what the field holds can't be saved, if it can't. */
+  async function commit(refusal: string | null = null) {
     if (draft === null || finishing.current) return;
+    if (refusal) return setError(refusal);
     const next = draft.trim() === "" ? null : draft.trim();
     if (next === (value ?? null)) return cancel();
     finishing.current = true;

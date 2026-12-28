@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:36.037326
-//+ Revised: 	2026/11/09 16:05:47.686164
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:36.037326
++ Revised: 	2026/12/28 14:23:37.404392
+*/
 
 //! The client's real address. Behind Cloudflare Tunnel every connection comes from `cloudflared`
 //! on localhost, and the real address is in a header; that header is believed only when the
@@ -20,17 +20,22 @@ use super::error::ApiError;
 use crate::config::ProxySettings;
 
 pub fn resolve(peer: IpAddr, headers: &HeaderMap, proxies: &ProxySettings) -> IpAddr {
-    if !proxies.trusted.contains(&peer) {
+    // a server listening on `[::]` sees an IPv4 proxy as `::ffff:127.0.0.1`: the same address
+    let peer = peer.to_canonical();
+    if !proxies.trusted.iter().any(|trusted| trusted.to_canonical() == peer) {
         return peer;
     }
     headers
-        .get(&proxies.client_ip_header)
+        // X-Forwarded-For style lists: the proxy appends the address it saw, to the client's own
+        // header or as another one, so the last entry of the last is the only one it vouches for;
+        // the ones before it are whatever the client sent
+        .get_all(&proxies.client_ip_header)
+        .iter()
+        .next_back()
         .and_then(|value| value.to_str().ok())
-        // X-Forwarded-For style lists: the proxy appends the address it saw, so the last entry is
-        // the only one it vouches for; the ones before it are whatever the client sent
         .and_then(|value| value.rsplit(',').next())
-        .and_then(|last| last.trim().parse().ok())
-        .unwrap_or(peer)
+        .and_then(|last| last.trim().parse::<IpAddr>().ok())
+        .map_or(peer, |client| client.to_canonical())
 }
 
 /// The rate-limit key for a client address. An IPv6 address counts by its /64 network: one
@@ -86,6 +91,20 @@ mod tests {
         assert_eq!(resolved, "203.0.113.7".parse::<IpAddr>().unwrap());
     }
 
+    /// Regression: listening on `[::]`, an IPv4 proxy's address comes mapped into IPv6 and wasn't
+    /// recognised, so every visitor counted as the proxy.
+    #[test]
+    fn a_trusted_proxy_is_recognised_by_its_mapped_address() {
+        let client: IpAddr = "203.0.113.7".parse().unwrap();
+        let mapped: IpAddr = "::ffff:127.0.0.1".parse().unwrap();
+        assert_eq!(resolve(mapped, &headers("::ffff:203.0.113.7"), &ProxySettings::default()), client);
+        let settings = ProxySettings { trusted: vec![mapped], ..ProxySettings::default() };
+        assert_eq!(resolve(localhost(), &headers("203.0.113.7"), &settings), client);
+        let stranger = "::ffff:198.51.100.4".parse().unwrap();
+        let resolved = resolve(stranger, &headers("203.0.113.7"), &ProxySettings::default());
+        assert_eq!(resolved, "198.51.100.4".parse::<IpAddr>().unwrap());
+    }
+
     #[test]
     fn the_header_from_anyone_else_is_ignored() {
         let stranger: IpAddr = "198.51.100.4".parse().unwrap();
@@ -106,6 +125,16 @@ mod tests {
         assert_eq!(resolved, "2001:db8::1".parse::<IpAddr>().unwrap());
         let resolved = resolve(localhost(), &headers("203.0.113.9,198.51.100.3"), &ProxySettings::default());
         assert_eq!(resolved, "198.51.100.3".parse::<IpAddr>().unwrap());
+    }
+
+    /// Regression: a proxy that adds a header of its own (HAProxy) left the client's first, and that
+    /// one was used.
+    #[test]
+    fn a_repeated_header_uses_the_one_the_proxy_added() {
+        let mut both = headers("192.0.2.1");
+        both.append(HeaderName::from_static("cf-connecting-ip"), HeaderValue::from_static("203.0.113.7"));
+        let resolved = resolve(localhost(), &both, &ProxySettings::default());
+        assert_eq!(resolved, "203.0.113.7".parse::<IpAddr>().unwrap());
     }
 
     /// Regression: IPv6 addresses were counted one by one, so a single /64 had 2^64 allowances.

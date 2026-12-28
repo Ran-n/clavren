@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:05:26.925259
-//+ Revised: 	2026/11/22 00:10:45.500522
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:05:26.925259
++ Revised: 	2026/12/28 14:23:38.941108
+*/
 
 //! Undoing single migrations keeps what was there before them.
 
@@ -104,6 +104,23 @@ async fn existing_products_get_30_offline_days_and_undoing_keeps_them(pool: PgPo
     let days: i32 = sqlx::query_scalar("SELECT offline_days FROM products").fetch_one(&pool).await.unwrap();
     assert_eq!(days, 30);
     MIGRATOR.undo(&pool, 20261112000001).await.unwrap();
+    let names: Vec<String> = sqlx::query_scalar("SELECT name FROM products").fetch_all(&pool).await.unwrap();
+    assert_eq!(names, ["Avalio Lite"]);
+}
+
+/// Products made before trials have none; undoing drops the trials and keeps the products.
+#[sqlx::test(migrations = false)]
+async fn existing_products_get_no_trial_and_undoing_trials_keeps_them(pool: PgPool) {
+    MIGRATOR.run(&pool).await.unwrap();
+    MIGRATOR.undo(&pool, 20261224000001).await.unwrap();
+    sqlx::query("INSERT INTO products (code, name) VALUES ('avalio-lite', 'Avalio Lite')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    MIGRATOR.run(&pool).await.unwrap();
+    let minutes: Option<i32> = sqlx::query_scalar("SELECT trial_minutes FROM products").fetch_one(&pool).await.unwrap();
+    assert_eq!(minutes, None);
+    MIGRATOR.undo(&pool, 20261224000001).await.unwrap();
     let names: Vec<String> = sqlx::query_scalar("SELECT name FROM products").fetch_all(&pool).await.unwrap();
     assert_eq!(names, ["Avalio Lite"]);
 }

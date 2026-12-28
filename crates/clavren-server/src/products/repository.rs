@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:16.059583
-+ Revised: 	2026/12/24 18:33:20.235071
++ Revised: 	2026/12/28 14:23:38.059446
 */
 
 //! Database access for products.
@@ -10,7 +10,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
-use super::{Product, Usage};
+use super::{Product, Usage, checks};
 use crate::http::pagination::Cursor;
 
 /// The unique constraint on `products.code`.
@@ -20,8 +20,8 @@ macro_rules! select_products {
     ($rest:literal) => {
         concat!(
             "SELECT id, code, name, description, message_template, is_active, accepts_applications, key_instructions,
-                    website_url, (logo_svg IS NOT NULL) AS has_logo, offline_days, price_amount, price_currency,
-                    sells_online, created_at, updated_at
+                    website_url, (logo_svg IS NOT NULL) AS has_logo, offline_days, trial_minutes,
+                    price_amount, price_currency, sells_online, created_at, updated_at
              FROM products ",
             $rest
         )
@@ -32,8 +32,9 @@ pub async fn insert(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     sqlx::query(
         "INSERT INTO products
              (id, code, name, description, message_template, is_active, accepts_applications, key_instructions,
-              website_url, offline_days, price_amount, price_currency, sells_online, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+              website_url, offline_days, price_amount, price_currency, sells_online, created_at, updated_at,
+              trial_minutes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
     )
     .bind(product.id)
     .bind(&product.code)
@@ -50,6 +51,7 @@ pub async fn insert(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     .bind(product.sells_online)
     .bind(product.created_at)
     .bind(product.updated_at)
+    .bind(product.trial_minutes)
     .execute(executor)
     .await?;
     Ok(())
@@ -68,7 +70,8 @@ pub async fn update(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     sqlx::query(
         "UPDATE products SET code = $2, name = $3, description = $4, message_template = $5, is_active = $6,
          accepts_applications = $7, key_instructions = $8, website_url = $9, offline_days = $10,
-         price_amount = $11, price_currency = $12, sells_online = $13, updated_at = $14 WHERE id = $1",
+         price_amount = $11, price_currency = $12, sells_online = $13, updated_at = $14,
+         trial_minutes = $15 WHERE id = $1",
     )
     .bind(product.id)
     .bind(&product.code)
@@ -84,6 +87,7 @@ pub async fn update(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     .bind(&product.price.price_currency)
     .bind(product.sells_online)
     .bind(product.updated_at)
+    .bind(product.trial_minutes)
     .execute(executor)
     .await?;
     Ok(())
@@ -94,13 +98,15 @@ pub async fn delete(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx:
     Ok(())
 }
 
-/// The product with this code.
+/// The product with this code, typed in any case as when it was given one.
 pub async fn find_by_code(executor: impl PgExecutor<'_>, code: &str) -> Result<Option<Product>, sqlx::Error> {
+    let Ok(code) = checks::code(code) else { return Ok(None) };
     sqlx::query_as(select_products!("WHERE code = $1")).bind(code).fetch_optional(executor).await
 }
 
 /// The active product with this code: what its key page at `/apply?product=<code>` shows.
 pub async fn find_active_by_code(executor: impl PgExecutor<'_>, code: &str) -> Result<Option<Product>, sqlx::Error> {
+    let Ok(code) = checks::code(code) else { return Ok(None) };
     sqlx::query_as(select_products!("WHERE code = $1 AND is_active")).bind(code).fetch_optional(executor).await
 }
 
@@ -129,6 +135,7 @@ pub async fn logo(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Stri
 
 /// The logo of the active product with this code.
 pub async fn active_logo_by_code(executor: impl PgExecutor<'_>, code: &str) -> Result<Option<String>, sqlx::Error> {
+    let Ok(code) = checks::code(code) else { return Ok(None) };
     let query = sqlx::query_scalar("SELECT logo_svg FROM products WHERE code = $1 AND is_active").bind(code);
     Ok(query.fetch_optional(executor).await?.flatten())
 }
@@ -182,6 +189,11 @@ pub async fn page(
     .bind(count)
     .fetch_all(executor)
     .await
+}
+
+/// Whether anyone ever tried the product: its computers are known by codes made with its own.
+pub async fn has_trials(executor: impl PgExecutor<'_>, id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM trials WHERE product_id = $1)").bind(id).fetch_one(executor).await
 }
 
 /// Where a page ending at `product` continues.

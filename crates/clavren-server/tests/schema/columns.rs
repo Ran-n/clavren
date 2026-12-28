@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:27.616868
-+ Revised: 	2026/12/24 18:33:20.769308
++ Revised: 	2026/12/28 14:23:39.165043
 */
 
 //! Every table's columns, against the documented schema.
@@ -109,6 +109,7 @@ async fn table_columns_match_the_documented_schema(pool: PgPool) {
                 "sells_online",
                 "logo_svg",
                 "website_url",
+                "trial_minutes",
             ],
         ),
         (
@@ -133,6 +134,18 @@ async fn table_columns_match_the_documented_schema(pool: PgPool) {
                 "refunded_at",
                 "disputed_at",
                 "dispute_lost_at",
+            ],
+        ),
+        (
+            "trials",
+            &[
+                "product_id",
+                "computer_hash",
+                "installation_hash",
+                "used_seconds",
+                "granted_seconds",
+                "started_at",
+                "last_asked_at",
             ],
         ),
         ("verification_challenges", &["id", "activation_id", "nonce_hash", "created_at", "expires_at", "consumed_at"]),

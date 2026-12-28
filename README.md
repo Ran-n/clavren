@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.923033
-+ Revised: 	2026/12/24 21:16:14.956164
++ Revised: 	2026/12/28 14:23:35.713884
 -->
 
 <div align="center">
@@ -23,7 +23,7 @@ move or cancel a key whenever you need to. It runs on a Raspberry Pi you own.
 <a href="https://github.com/Ran-n/clavren/releases/latest"><img src="https://img.shields.io/github/v/release/Ran-n/clavren?label=version" alt="Latest version"></a>
 <a href="docs/deployment.md#before-you-start"><img src="https://img.shields.io/badge/server-Raspberry_Pi-555" alt="Server: Raspberry Pi"></a>
 <a href="docs/client-integration.md"><img src="https://img.shields.io/badge/apps-Windows-555" alt="Apps: Windows"></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-PBL_v2.0-555" alt="License: PayBack License v2.0"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-PBL_v2.1-555" alt="License: PayBack License v2.1"></a>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/licences-dark.png">
@@ -63,6 +63,7 @@ hands, on your own server, without a licensing company in the middle.
 - **You stay in control.** Cancel any key, used or not, and it stops on any computer that goes online within about a day. See who has each key and every computer it has been on.
 - **Permanent or until a date.** Sell for good, or for a school year and extend it later.
 - **Prices on record.** Every key issued records what it was charged, or that it was free, and the Overview adds it up.
+- **Let people try it.** Give an app a trial measured in the time it's actually open, say 2 hours, with no key and no sign-up. It needs the internet only to start, and deleting the app's data doesn't start it again.
 - **People can apply.** Open a product to applications and people ask for a licence from inside your app or on a web form. An approved key activates in the app by itself.
 - **A front page for your apps.** Your address lists every app people can get a key for, with its logo and price, in English, Galician or Spanish.
 - **Test licences.** Every new product comes with a test key that works on as many of your own computers as you like, kept out of the numbers.
@@ -77,9 +78,10 @@ Everything happens in one dashboard, served by the Pi at your own address, under
 |------|---------------|
 | **Overview** | How many keys are unused, in use and revoked, what was charged, backups and updates |
 | **Licences** | Issue keys, find them, copy, reset, revoke, edit notes and prices, in bulk too |
-| **Customers**, **Products** | Who has keys, and what each app sells (price, offline days, applications) |
+| **Customers**, **Products** | Who has keys, and what each app sells (price, offline days, trial, applications) |
 | **Activations** | Every computer a key has been on |
 | **Applications** | Requests for a licence, to approve or reject |
+| **Purchases** | Keys sold online: who paid, what went back |
 | **Audit log**, **Account** | Who did what and when; your password, authenticator and sessions |
 
 <table>
@@ -190,9 +192,11 @@ nothing that doesn't verify.
 ## Privacy and your data
 
 - **Your server, your data.** Customers, keys, computers and applications live in the PostgreSQL database on your Pi, and in its backups on your own drive. Nothing goes to Breren or anyone else.
-- **What an app sends.** When a key is entered and at each daily check: the key, the computer's public key and name, the platform and the app's version, to your server only.
+- **What an app sends.** When a key is entered: the key, the computer's public key and name, the platform and the app's version. Once a day after that: a signed check with the app's version. All of it to your server only.
+- **What a trial sends.** An app with a trial contacts your server when it's first opened without a key, every 15 minutes of use, and once a day after the trial ended or when there is none. It sends the time used, a random code for the installation and a code for the computer, made from Windows' own ID, that can't be turned back into it and is different for each app. No name, email or computer name. The code is kept until you delete the product.
+- **Cloudflare.** If you serve HTTPS through a Cloudflare Tunnel, the traffic passes through Cloudflare, which could technically read it, keys included.
 - **Keys are kept encrypted.** Licence keys and authenticator secrets are encrypted in the database with a master key on the Pi; admin passwords are stored only as hashes.
-- **Update checks.** Once a day the server asks GitHub and GitLab for the newest release, sending nothing but its version. `CLAVREN_UPDATE_SOURCE=off` turns this off.
+- **Update checks.** Every six hours the server asks GitHub and GitLab for the newest release, sending nothing but its version. `CLAVREN_UPDATE_SOURCE=off` turns this off.
 - **Buying a key.** If you sell online, the buyer pays on Stripe's page: Stripe gets their name, email and card, and tells your server the name and email. Card numbers never reach your server.
 - **The application form.** It sends the applicant's name, email and message to your server. If you turn on Cloudflare Turnstile, Cloudflare sees the visitor while it checks they are a person.
 
@@ -207,13 +211,13 @@ nothing that doesn't verify.
 <details>
 <summary><b>Is it free?</b></summary>
 
-Personal and non-commercial use is free. Commercial use needs a revenue-share agreement under the [PayBack License (PBL) v2.0](LICENSE).
+Personal and non-commercial use is free. Commercial use needs a revenue-share agreement under the [PayBack License (PBL) v2.1](LICENSE).
 </details>
 
 <details>
 <summary><b>Do I need an account with anyone?</b></summary>
 
-No. Clavren runs on your own Pi; nobody else signs you in or sees your keys. You need a domain name for its address, and a free Cloudflare account if you serve HTTPS through a Cloudflare Tunnel.
+No. Clavren runs on your own Pi; nobody else signs you in or keeps your keys. You need a domain name for its address, and a free Cloudflare account if you serve HTTPS through a Cloudflare Tunnel.
 </details>
 
 <details>
@@ -231,7 +235,7 @@ The server runs on a Raspberry Pi 3 B+ or newer with a 64-bit system, or on anot
 <details>
 <summary><b>Does it replace a licensing service?</b></summary>
 
-Yes, for apps you sell yourself: it does what a hosted licence-key service does (issue, activate, check, revoke), without the monthly fee or a third party holding your customers' details. It doesn't take payments.
+Yes, for apps you sell yourself: it does what a hosted licence-key service does (issue, activate, check, revoke), without the monthly fee or a third party holding your customers' details. It can sell keys too, through your own Stripe account.
 </details>
 
 <details>
@@ -323,7 +327,7 @@ the license's revenue-share record.
 
 ## License
 
-[PayBack License (PBL) v2.0](LICENSE): free for personal and non-commercial use; commercial use requires a revenue-share agreement.
+[PayBack License (PBL) v2.1](LICENSE): free for personal and non-commercial use; commercial use requires a revenue-share agreement.
 
 ---
 

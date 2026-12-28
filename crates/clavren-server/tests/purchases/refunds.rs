@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 10:48:21.512928
-//+ Revised: 	2026/11/23 10:48:21.512928
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 10:48:21.512928
++ Revised: 	2026/12/28 14:23:39.067769
+*/
 
 //! The provider reporting money back: a full refund or a lost dispute revokes the purchase's keys
 //! (and the buyer's page says it was refunded), a partial refund or an open dispute keeps them, a
@@ -105,7 +105,9 @@ async fn a_partial_refund_keeps_the_keys_until_the_rest_goes_back(pool: PgPool) 
 async fn a_dispute_won_keeps_the_keys(pool: PgPool) {
     let selling = Selling::new(pool).await;
     let purchase = paid_purchase(&selling, 1).await;
-    assert_eq!(selling.dispute(purchase, Won).await.unwrap(), UNCHANGED, "no dispute to win yet");
+    assert_eq!(selling.dispute(purchase, Won).await.unwrap(), revoked(0), "its opening may come late");
+    assert_eq!(selling.dispute(purchase, Opened).await.unwrap(), UNCHANGED, "and doesn't open it then");
+    selling.licensing.admin.fixture.clock.advance(std::time::Duration::from_secs(60));
     assert_eq!(selling.dispute(purchase, Opened).await.unwrap(), revoked(0));
     assert_eq!(selling.dispute(purchase, Opened).await.unwrap(), UNCHANGED);
     assert!(view(&selling, purchase).await["disputed_at"].is_string());
@@ -165,9 +167,10 @@ async fn the_system_audits_the_reports_and_each_revoked_key(pool: PgPool) {
     let actions: Vec<&str> = entries.iter().map(|(action, ..)| action.as_str()).collect();
     assert_eq!(actions, ["purchase.disputed", "licence.revoked", "purchase.disputed"]);
     assert!(entries.iter().all(|(_, admin, _)| admin.is_none()), "system work: no admin");
-    assert_eq!(entries[0].2, json!({ "outcome": "opened", "licences": 0 }));
+    let reported_at = selling.licensing.now();
+    assert_eq!(entries[0].2, json!({ "outcome": "opened", "licences": 0, "reported_at": reported_at }));
     assert_eq!(entries[1].2, json!({ "purchase": purchase }));
-    assert_eq!(entries[2].2, json!({ "outcome": "lost", "licences": 1 }));
+    assert_eq!(entries[2].2, json!({ "outcome": "lost", "licences": 1, "reported_at": reported_at }));
 }
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
@@ -208,4 +211,32 @@ async fn a_purchase_paid_after_its_product_was_deleted_is_refunded_without_keys(
     assert_eq!(selling.refund(purchase, PRICE_CENTS).await.unwrap(), revoked(0));
     let overview = selling.licensing.admin.get("/api/admin/overview").await.body;
     assert_eq!(overview["charged"], json!([]), "it never counted, so nothing is taken off");
+}
+
+/// Regression: a refund locks the purchase and then its licences; deleting the product or the
+/// customer took them the other way round, which ended in a deadlock.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn deleting_a_customer_or_product_waits_for_the_purchase_before_its_licences(pool: PgPool) {
+    let selling = Selling::new(pool.clone()).await;
+    let purchase = paid_purchase(&selling, 1).await;
+    let (product, customer): (Uuid, Uuid) =
+        sqlx::query_as("SELECT product_id, customer_id FROM purchases WHERE id = $1")
+            .bind(purchase)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    for path in [format!("/api/admin/customers/{customer}"), format!("/api/admin/products/{product}")] {
+        let mut refund = pool.begin().await.unwrap();
+        clavren::purchases::repository::find_for_update(&mut refund, purchase).await.unwrap().unwrap();
+        let take_the_licences = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await; // the deletion waits by now
+            sqlx::query("SET LOCAL lock_timeout = '2s'").execute(&mut *refund).await.unwrap();
+            let lock = "SELECT 1 FROM licenses WHERE purchase_id = $1 FOR UPDATE";
+            sqlx::query(lock).bind(purchase).execute(&mut *refund).await.unwrap();
+            refund.commit().await.unwrap();
+        };
+        let (deleted, ()) =
+            tokio::join!(selling.licensing.admin.call(axum::http::Method::DELETE, &path, None), take_the_licences);
+        assert!(deleted.status.is_success(), "{path}: {}", deleted.status);
+    }
 }

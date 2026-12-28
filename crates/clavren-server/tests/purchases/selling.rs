@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 01:27:35.266945
-//+ Revised: 	2026/11/23 10:48:21.595506
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 01:27:35.266945
++ Revised: 	2026/12/28 14:23:39.115789
+*/
 
 //! Which products may sell online, and the housekeeping that ends checkouts never paid.
 
@@ -94,4 +94,10 @@ async fn checkouts_unpaid_after_48_hours_end(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(ended, [old], "the paid one and the 2-hour-old one stay ({paid}, {recent})");
+    let audited: Vec<uuid::Uuid> =
+        sqlx::query_scalar("SELECT entity_id FROM audit_logs WHERE action = 'purchase.ended'")
+            .fetch_all(selling.pool())
+            .await
+            .unwrap();
+    assert_eq!(audited, [old]);
 }

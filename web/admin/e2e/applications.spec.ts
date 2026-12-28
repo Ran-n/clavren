@@ -51,6 +51,35 @@ test("an application sent on the web is approved, and its key collected on the s
   await applicant.close();
 });
 
+test("approving says so when the applicant's existing customer can't be looked up", async ({ admin, api, browser }) => {
+  const product = await openProduct(api);
+  const name = unique("Noa");
+  const email = `${name.toLowerCase()}@example.com`;
+  await api.call("POST", "/customers", { name: `${name} Rey`, email });
+  const applicant = await browser.newPage();
+  await ownAddress(applicant);
+  await apply(applicant, product.code, name, email);
+  await applicant.close();
+
+  const lookup = (url: URL) => url.pathname.endsWith("/customers") && url.searchParams.get("q") === email;
+  await admin.route(lookup, (route) => route.fulfill({ status: 500, json: { error: "internal_error", message: "", server_time: "2027-03-01T09:30:00Z" } }));
+  const logged: string[] = [];
+  admin.on("console", (message) => logged.push(message.text()));
+  await admin.goto("/admin/applications");
+  const row = admin.getByRole("row").filter({ hasText: name });
+  await row.getByRole("button", { name: "Approve" }).click();
+  const form = admin.getByRole("form", { name: "Approve application" });
+  await expect(form.getByRole("alert")).toContainText("Couldn't check whether this applicant is already a customer.");
+  expect(logged.some((text) => text.includes("existing customer couldn't be looked up"))).toBe(true);
+
+  // once it works, the customer is found and nothing is said
+  await admin.unroute(lookup);
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await row.getByRole("button", { name: "Approve" }).click();
+  await expect(form.getByText(`${name} Rey`)).toBeVisible();
+  await expect(form.getByRole("alert")).toHaveCount(0);
+});
+
 test("a rejection's reason reaches the applicant", async ({ admin, api, browser }) => {
   const product = await openProduct(api);
   const name = unique("Bo");
@@ -89,4 +118,26 @@ test("an approved application whose licence was revoked since reads as withdrawn
   await expect(applicant.getByText("its licence has been withdrawn since")).toBeVisible();
   await expect(applicant.locator("code.key")).toHaveCount(0);
   await applicant.close();
+});
+
+test("a refused Reject's error doesn't stay in the Delete question", async ({ admin, api, request }) => {
+  const product = await openProduct(api);
+  const name = unique("Uxia");
+  const sent = await request.post("/api/v1/applications", {
+    data: { product: product.code, name, email: `${name.toLowerCase()}@example.com` },
+    headers: { "cf-connecting-ip": "203.0.113.91" },
+  });
+  expect(sent.status(), await sent.text()).toBe(201);
+  await admin.route("**/api/admin/applications/*/reject", (route) =>
+    route.fulfill({ status: 500, json: { error: "internal_error", message: "", server_time: "2027-03-01T09:30:00Z" } }),
+  );
+  await admin.goto("/admin/applications");
+  const row = admin.getByRole("row").filter({ hasText: name }).first();
+  await row.getByRole("button", { name: "Reject" }).click();
+  await admin.getByRole("group", { name: "Reject" }).getByRole("button", { name: "Reject" }).click();
+  await expect(admin.getByRole("alert")).toBeVisible();
+  await row.getByRole("button", { name: "Delete" }).click();
+  const question = admin.getByRole("group", { name: "Delete" });
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(admin.getByRole("alert")).toHaveCount(0);
 });

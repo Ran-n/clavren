@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:27.514199
-+ Revised: 	2026/12/24 18:33:20.875251
++ Revised: 	2026/12/28 14:23:39.209041
 */
 
 //! What the database itself refuses about products.
@@ -59,6 +59,19 @@ async fn offline_days_default_to_30_and_stay_within_2_to_3650(pool: PgPool) {
         assert!(matches!(code.as_deref(), Some("23514" | "23502")), "{bad:?}: {code:?}");
     }
     for good in [2, 3650] {
+        sqlx::query(set).bind(id).bind(good).execute(&pool).await.unwrap();
+    }
+}
+
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn a_trial_is_optional_and_lasts_1_to_60000_minutes(pool: PgPool) {
+    let id = product(&pool, "avalio-lite").await;
+    let set = "UPDATE products SET trial_minutes = $2 WHERE id = $1";
+    for bad in [0, 60_001] {
+        let error = sqlx::query(set).bind(id).bind(bad).execute(&pool).await.unwrap_err();
+        assert!(is_check_or_unique_violation(&error), "{bad}");
+    }
+    for good in [Some(1), Some(60_000), None] {
         sqlx::query(set).bind(id).bind(good).execute(&pool).await.unwrap();
     }
 }

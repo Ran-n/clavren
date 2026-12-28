@@ -1,15 +1,15 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:09.222740
-//+ Revised: 	2026/11/22 00:10:40.114041
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:09.222740
++ Revised: 	2026/12/28 14:23:35.893548
+*/
 
 //! Checking in the background: a thread that checks whenever a check is due, retries a failed one
 //! after 1, 5, 15, then every 60 minutes, and tells the application when the outcome changes. It
 //! never touches the UI thread; the application decides what to do with each outcome.
 
-use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -26,24 +26,45 @@ pub const BACKOFF: [Duration; 4] =
 /// and the time seen is saved regularly.
 const LONGEST_SLEEP: Duration = Duration::from_secs(10 * 60);
 
+/// What the checker is told while it waits.
+#[derive(PartialEq)]
+pub(crate) enum Signal {
+    Stop,
+    /// The application changed what there is to check: a key, a purchase or a licence application.
+    Look,
+}
+
+impl Client {
+    /// Has the checker look now rather than when it would have next.
+    pub(crate) fn wake_checker(&self) {
+        if let Some(checker) = &*self.checker.lock().unwrap_or_else(PoisonError::into_inner) {
+            // it may have stopped since; then nobody waits for it
+            let _ = checker.send(Signal::Look);
+        }
+    }
+}
+
 /// The running checker. Stops (and waits for its thread) when stopped or dropped.
 pub struct Background {
-    stop: Option<Sender<()>>,
+    stop: Option<Sender<Signal>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Background {
     /// Starts checking. `on_change` runs on the checker's thread whenever an online check gives a
-    /// different kind of outcome from the last one reported (starting from [`Client::status`]).
+    /// different kind of outcome from the last one reported (starting from [`Client::status`]), and,
+    /// for an application with a trial, whenever the trial or what waits meanwhile changes.
     pub fn spawn(client: Arc<Client>, on_change: impl Fn(Outcome) + Send + 'static) -> std::io::Result<Self> {
-        let (stop, stopped) = mpsc::channel();
+        let (stop, signals) = mpsc::channel();
+        *client.checker.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop.clone());
         let checker = Checker::new(client, on_change);
-        let thread = std::thread::Builder::new().name("licence-checks".into()).spawn(move || checker.run(&stopped))?;
+        let thread = std::thread::Builder::new().name("licence-checks".into()).spawn(move || checker.run(&signals))?;
         Ok(Self { stop: Some(stop), thread: Some(thread) })
     }
 
-    /// Stops the checker and waits for its thread, which may be finishing a check: up to two
-    /// requests, each within the transport's timeout (30 seconds in all with [`HttpTransport`]).
+    /// Stops the checker and waits for its thread, which may be finishing a check: up to
+    /// three requests, each within the transport's timeout (45 seconds in all with
+    /// [`HttpTransport`]).
     /// Dropping it does the same, so stop it off the UI thread when that matters.
     ///
     /// [`HttpTransport`]: crate::transport::HttpTransport
@@ -54,7 +75,7 @@ impl Background {
     fn shut_down(&mut self) {
         if let Some(stop) = self.stop.take() {
             // the thread may have ended already; then there is nothing to tell
-            let _ = stop.send(());
+            let _ = stop.send(Signal::Stop);
         }
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()

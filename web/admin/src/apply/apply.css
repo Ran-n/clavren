@@ -84,6 +84,7 @@ body {
 
 /* The key page: the product's description and the administrator's instructions above the form. */
 .apply-key-page__description,
+.apply-key-page__trial,
 .apply-key-page__instructions {
   margin: 0;
 }

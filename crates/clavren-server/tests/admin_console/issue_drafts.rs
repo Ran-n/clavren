@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:50.447385
-//+ Revised: 	2026/11/22 00:10:50.447385
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:50.447385
++ Revised: 	2026/12/28 14:23:38.540574
+*/
 
 //! The Issue panel's remembered customer and notes: saved with the preferences, and the customer
 //! removed from every admin's draft when they are deleted.
@@ -13,7 +13,7 @@ fn draft(customer: &str) -> Value {
     json!({
         "version": 1,
         "theme": "system",
-        "tables": { "licences": { "filters": {}, "issue": { "open": true, "customer": customer, "notes": "School order 42" } } },
+        "tables": { "licences": { "filters": { "state": "unused", "customer": customer, "not_customer": "" }, "issue": { "open": true, "customer": customer, "notes": "School order 42" } } },
     })
 }
 
@@ -53,6 +53,13 @@ async fn deleting_a_customer_clears_them_from_every_admin_s_draft(pool: PgPool) 
     for issue in drafts {
         assert_eq!(issue, json!({ "open": true, "notes": "School order 42" }), "the customer goes, the rest stays");
     }
+    let filters: Vec<Value> =
+        sqlx::query_scalar("SELECT preferences #> '{tables,licences,filters}' FROM admin_preferences")
+            .fetch_all(pool)
+            .await
+            .unwrap();
+    let kept = json!({ "state": "unused", "not_customer": "" });
+    assert_eq!(filters, [kept.clone(), kept], "a filter by them would show an empty list");
 }
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]

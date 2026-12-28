@@ -103,7 +103,7 @@ export const test = base.extend<Fixtures>({
   },
 });
 
-export type SavedSettings = { theme: string; last_page?: string; tables: Record<string, { filters?: Record<string, string> } | undefined> };
+export type SavedSettings = { theme: string; last_page?: string; tables: Record<string, { filters?: Record<string, string>; columns?: string[] } | undefined> };
 
 /** Waits until the server holds what the dashboard shows (it saves a moment after each change),
  * so the next request is the test's own. */

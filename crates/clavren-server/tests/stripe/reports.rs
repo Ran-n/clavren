@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 17:30:06.266479
-+ Revised: 	2026/12/24 19:44:22.058264
++ Revised: 	2026/12/28 14:23:39.292594
 */
 
 //! What Stripe reports: a payment issues the keys, whenever it comes; refunds and lost disputes
@@ -119,11 +119,34 @@ async fn only_a_lost_dispute_revokes_the_keys(pool: PgPool) {
         ("charge.dispute.created", "needs_response", true, "paid"),
         ("charge.dispute.closed", "lost", true, "refunded"),
     ];
+    let mut at = shop.licensing.now().timestamp() - 60;
     for (kind, status, disputed, expected) in steps {
-        assert_eq!(shop.report(kind, dispute(purchase, status)).await.0, StatusCode::OK);
+        at += 1;
+        assert_eq!(shop.report_of(kind, dispute(purchase, status), at).await.0, StatusCode::OK);
         let open: bool =
             sqlx::query_scalar("SELECT disputed_at IS NOT NULL FROM purchases").fetch_one(shop.pool()).await.unwrap();
         assert_eq!((open, shop.status(&secret).await["status"].as_str()), (disputed, Some(expected)), "{status}");
+    }
+}
+
+/// Regression: an update Stripe sent again after the dispute was won opened it again, for good.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn an_update_from_before_a_dispute_was_won_doesnt_open_it_again(pool: PgPool) {
+    let shop = Shop::new(pool).await;
+    let (purchase, _) = shop.bought(1).await;
+    shop.pay(purchase).await;
+    let now = shop.licensing.now().timestamp();
+    let steps = [
+        ("needs_response", now - 90, true),
+        ("won", now - 30, false),
+        ("under_review", now - 60, false),
+        ("needs_response", now, true), // another dispute
+    ];
+    for (status, at, disputed) in steps {
+        assert_eq!(shop.report_of("charge.dispute.updated", dispute(purchase, status), at).await.0, StatusCode::OK);
+        let open: bool =
+            sqlx::query_scalar("SELECT disputed_at IS NOT NULL FROM purchases").fetch_one(shop.pool()).await.unwrap();
+        assert_eq!(open, disputed, "{status}");
     }
 }
 

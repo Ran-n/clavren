@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:42:04.302841
-+ Revised: 	2026/12/24 18:33:19.572684
++ Revised: 	2026/12/28 14:23:37.073105
 */
 
 //! The messages of licence applications: the form, a product's key page, sending one and asking
@@ -52,6 +52,9 @@ pub struct KeyPageResponse {
     /// Its page on the seller's website.
     #[serde(default)]
     pub website_url: Option<String>,
+    /// How many minutes of running time it can be tried without a key; `None` without a trial.
+    #[serde(default)]
+    pub trial_minutes: Option<i32>,
     pub server_time: Timestamp,
 }
 

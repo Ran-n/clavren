@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/09 09:57:45.672709
-//+ Revised: 	2026/11/22 00:10:44.367059
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/09 09:57:45.672709
++ Revised: 	2026/12/28 14:23:38.378837
+*/
 
 //! The files the server shares with the update scripts in `CLAVREN_DATA_DIR/updates`:
 //!
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::version::Version;
 
@@ -114,11 +114,22 @@ pub struct UpdateStatus {
     /// `None` when the request itself was refused before a version could be read.
     pub version: Option<Version>,
     pub state: UpdateState,
+    /// `None` too for a stage this version doesn't know: the rest still says how the update went.
+    #[serde(default, deserialize_with = "known_stage")]
     pub stage: Option<UpdateStage>,
     /// For a failure: what went wrong and what to do, in plain English.
     pub message: Option<String>,
     pub started_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
+}
+
+fn known_stage<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<UpdateStage>, D::Error> {
+    let Some(name) = Option::<String>::deserialize(deserializer)? else { return Ok(None) };
+    let stage = serde_json::from_value(name.as_str().into());
+    if stage.is_err() {
+        tracing::warn!(stage = %name, "the update status names an unknown stage");
+    }
+    Ok(stage.ok())
 }
 
 /// What the server asks `clavren-update.sh` to do. Only these two fields: the root script decides

@@ -45,7 +45,7 @@ export function OfflineDays({ days, onSave }: Props) {
         aria-invalid={error ? true : undefined}
         inputMode="numeric"
         value={draft}
-        disabled={saving}
+        readOnly={saving}
         autoFocus
         onKeyDown={onKeyDown}
         onBlur={() => void commit()}

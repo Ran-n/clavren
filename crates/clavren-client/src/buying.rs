@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 10:23:56.562566
-//+ Revised: 	2026/11/23 10:48:18.322654
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 10:23:56.562566
++ Revised: 	2026/12/28 14:23:35.992050
+*/
 
 //! Buying a key from inside the application: start a purchase, open the provider's checkout page
 //! in the browser, keep the secret the server answers with, and, once paid, activate the first key
@@ -16,7 +16,7 @@ use zeroize::Zeroize;
 use crate::client::Client;
 use crate::online::{error_code, parsed, retry_after};
 use crate::outcome::Bought;
-use crate::state::{Application, Purchase};
+use crate::state::{Application, Purchase, State};
 use crate::store::StoreError;
 use crate::transport::Answer;
 
@@ -53,7 +53,9 @@ impl Client {
             return Ok(Bought::Unreachable);
         };
         let waiting = Purchase { id: purchase, secret, started_at: self.clock.now(), last_check: None };
-        self.persist_started(waiting)?;
+        if let Some(refused) = self.persist_started(&waiting)? {
+            return Ok(refused);
+        }
         tracing::info!(quantity, "purchase started");
         Ok(Bought::Started { checkout_url })
     }
@@ -65,7 +67,13 @@ impl Client {
         if self.status().is_licensed() {
             return Some(Bought::AlreadyLicensed);
         }
-        let state = self.lock();
+        self.in_the_way_of_buying(&self.lock())
+    }
+
+    fn in_the_way_of_buying(&self, state: &State) -> Option<Bought> {
+        if self.offline_outcome(state, self.clock.now()).is_licensed() {
+            return Some(Bought::AlreadyLicensed);
+        }
         if state.purchase.is_some() {
             // a second one would replace the first one's secret, and its keys would never arrive
             return Some(Bought::AlreadyPending);
@@ -73,16 +81,23 @@ impl Client {
         matches!(state.application, Some(Application::Pending { .. })).then_some(Bought::ApplicationPending)
     }
 
-    fn persist_started(&self, purchase: Purchase) -> Result<(), StoreError> {
+    /// Keeps the purchase, unless something came in its way while the server answered: the buyer
+    /// then never sees its checkout, and the server ends it unpaid.
+    fn persist_started(&self, purchase: &Purchase) -> Result<Option<Bought>, StoreError> {
         let mut state = self.lock();
-        let mut started = state.clone();
-        started.purchase = Some(purchase);
-        // the licence this computer had isn't valid (checked before starting): the purchase replaces it
-        started.application = None;
-        started.refusal = None;
-        started.activation = None;
-        started.token = None;
-        self.commit(&mut state, started)
+        if let Some(refused) = self.in_the_way_of_buying(&state) {
+            return Ok(Some(refused));
+        }
+        self.commit_change(&mut state, |started| {
+            started.purchase = Some(purchase.clone());
+            // the licence this computer had isn't valid (checked before starting): the purchase replaces it
+            started.application = None;
+            started.refusal = None;
+            started.activation = None;
+            started.token = None;
+        })?;
+        self.wake_checker();
+        Ok(None)
     }
 
     /// Sets aside the waiting purchase: [`Self::status`] goes back to
@@ -96,9 +111,7 @@ impl Client {
         if state.purchase.is_none() {
             return Ok(());
         }
-        let mut dismissed = state.clone();
-        dismissed.purchase = None;
-        self.commit(&mut state, dismissed)
+        self.commit_change(&mut state, |dismissed| dismissed.purchase = None)
     }
 
     /// The keys of the purchases paid, the latest one's activated key first, once: they are forgotten as
@@ -110,10 +123,10 @@ impl Client {
             return Ok(Vec::new());
         }
         let keys = state.purchased_keys.clone();
-        let mut read = state.clone();
-        read.purchased_keys.zeroize();
-        read.purchased_keys = Vec::new();
-        self.commit(&mut state, read)?;
+        self.commit_change(&mut state, |read| {
+            read.purchased_keys.zeroize();
+            read.purchased_keys = Vec::new();
+        })?;
         Ok(keys)
     }
 }

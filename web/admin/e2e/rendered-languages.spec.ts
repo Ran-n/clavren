@@ -21,7 +21,7 @@ for (const lang of ["gl", "es"]) {
     });
     test("the application form", async ({ page }) => capture(page, `apply-${lang}`, `/apply?lang=${lang}`));
     test("a product's key page, taking applications", async ({ page }) => {
-      await answerKeyPage(page, 200, keyPage());
+      await answerKeyPage(page, 200, keyPage({ trial_minutes: 90 }));
       await capture(page, `apply-key-open-${lang}`, `/apply?product=avalio-lite&lang=${lang}`);
     });
     test("an application waiting", async ({ page }) => {

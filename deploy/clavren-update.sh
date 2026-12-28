@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/11/09 09:57:46.001976
-#+ Revised: 	2026/11/22 00:28:31.593575
+#+ Revised: 	2026/12/28 14:23:39.659853
 # ------------------------------------------------------------------------------
 
 # Installs a newer Clavren release when the dashboard asks for one. Runs as root, started by
@@ -176,7 +176,8 @@ unpack_bundle() {
 run_installer() {
     stage=$([[ $skip == true ]] && printf installing || printf backing_up)
     status running "$stage"
-    local args=() result reached
+    local args=() result reached backup='the backup made before the update'
+    [[ $skip == true ]] && backup='your last backup (none was made before this update)'
     [[ $skip == true ]] && args+=(--skip-backup)
     trap - ERR
     set +e
@@ -191,7 +192,7 @@ run_installer() {
     case $reached in
         backing_up) refuse "The backup before the update failed, so nothing was installed; see journalctl -u clavren-backup." ;;
         installing | restarting)
-            refuse "The update stopped after the new files were copied. Go back to the previous version (deployment.md, Going back): sudo cp -p $BIN_DIR/clavren.previous $BIN_DIR/clavren && sudo cp -p $BIN_DIR/clavren-admin.previous $BIN_DIR/clavren-admin && sudo systemctl restart clavren" ;;
+            refuse "The update stopped after the new files were copied. Go back to the previous version (deployment.md, Going back): sudo systemctl stop clavren && sudo cp -p $BIN_DIR/clavren.previous $BIN_DIR/clavren && sudo cp -p $BIN_DIR/clavren-admin.previous $BIN_DIR/clavren-admin && sudo systemctl start clavren. If it doesn't start then, the update had already changed the database: restore $backup too, with sudo $here/clavren-restore.sh ARCHIVE." ;;
         *) refuse "The installer stopped before changing anything; see journalctl -u clavren-update." ;;
     esac
 }
@@ -203,12 +204,13 @@ report() {
 
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
-# Writes status.json in one step, in root's own folder.
+# Writes status.json in one step, in root's own folder. Each step is checked by hand: refuse calls
+# this where set -e is off, and on a full disk an empty file would replace the last good one.
 status() {
     local state=$1 at_stage=$2 message=${3:-} finished=${4:-}
     local temporary
-    temporary=$(mktemp "$STATUS_DIR/.status.XXXXXX")
-    jq -n --arg version "$version" --arg state "$state" --arg stage "$at_stage" --arg message "$message" \
+    temporary=$(mktemp "$STATUS_DIR/.status.XXXXXX") || return 1
+    if ! jq -n --arg version "$version" --arg state "$state" --arg stage "$at_stage" --arg message "$message" \
         --arg started_at "$started_at" --arg finished_at "$finished" '{
             version: (if $version == "" then null else $version end),
             state: $state,
@@ -216,9 +218,10 @@ status() {
             message: (if $message == "" then null else $message end),
             started_at: $started_at,
             finished_at: (if $finished_at == "" then null else $finished_at end)
-        }' >"$temporary"
-    chmod 0644 "$temporary"
-    mv -f -- "$temporary" "$STATUS_FILE"
+        }' >"$temporary" || ! chmod 0644 "$temporary" || ! mv -f -- "$temporary" "$STATUS_FILE"; then
+        rm -f -- "$temporary"
+        return 1
+    fi
 }
 
 # Records why the update can't go on, for the dashboard and the journal, and stops.

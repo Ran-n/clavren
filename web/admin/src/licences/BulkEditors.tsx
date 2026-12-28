@@ -2,7 +2,7 @@
 // a customer for every chosen licence. Apply runs the change; a failure stays under the editor, which keeps
 // what was typed. Escape cancels.
 
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "../shared/components/Button";
 import { ErrorNotice } from "../shared/components/Notice";
 import { PriceInput } from "../shared/components/PriceField";
@@ -54,13 +54,17 @@ export function ValueEditor({ field, onApply, onCancel }: { field: ValueField; o
   const [value, setValue] = useState("");
   const [busy, error, apply] = useApply();
   const { label, type, maxLength } = VALUE_FIELDS[field];
+  const input = useRef<HTMLInputElement>(null);
+  // a date typed halfway reads as empty, which would make every licence permanent: the browser says
+  // what is missing, as in a form
+  const save = () => input.current?.reportValidity() && void apply(() => onApply(value));
   return (
     <Editor busy={busy} error={error} onCancel={onCancel}>
       <label className="field field--inline">
         <span className="field__label">{label}</span>
-        <input type={type} value={value} maxLength={maxLength} onChange={(event) => setValue(event.target.value)} autoFocus />
+        <input ref={input} type={type} value={value} maxLength={maxLength} onChange={(event) => setValue(event.target.value)} autoFocus />
       </label>
-      <Button size="small" variant="primary" busy={busy} onClick={() => void apply(() => onApply(value))}>
+      <Button size="small" variant="primary" busy={busy} onClick={save}>
         Apply
       </Button>
     </Editor>

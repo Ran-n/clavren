@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:22.546470
-+ Revised: 	2026/12/24 12:05:17.950888
++ Revised: 	2026/12/28 14:23:36.878206
 */
 
 //! The clock set back, or simply wrong: what the client makes of the time.
@@ -21,6 +21,18 @@ fn setting_the_clock_back_needs_an_online_check() {
     assert_eq!(client.status(), Outcome::NeedsCheck);
     assert!(client.needs_check());
     assert!(client.check().unwrap().is_licensed(), "the server's time puts things right");
+}
+
+/// Regression: the next check was due a year away once the clock was put right.
+#[test]
+fn a_clock_that_was_ahead_never_delays_a_check_by_more_than_the_interval() {
+    let computer = Computer::new();
+    let client = computer.activated();
+    computer.advance(days(365));
+    computer.server.set_mode(Mode::Refuse("licence_expired", 403));
+    client.check().unwrap();
+    computer.advance(days(-365));
+    assert_eq!(client.time_until_due(), Duration::from_secs(24 * 3600));
 }
 
 /// Regression: after a check, the system clock became the baseline and tokens were judged by it,

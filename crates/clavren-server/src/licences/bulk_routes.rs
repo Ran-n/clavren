@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:38:24.215180
-//+ Revised: 	2026/11/22 00:10:43.121927
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:38:24.215180
++ Revised: 	2026/12/28 14:23:37.717547
+*/
 
 //! The `/licences/bulk/…` and `/licences/export` handlers: one change, revocation, deletion or CSV
 //! for many licences, chosen by ID or by filter.
@@ -27,9 +27,9 @@ use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::json;
+use sqlx::PgConnection;
 use uuid::Uuid;
 
-/// An export by filter covers at most this many licences.
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/licences/bulk/edit", post(bulk_edit))
@@ -38,6 +38,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/licences/export", post(export))
 }
 
+/// An export by filter covers at most this many licences.
 const MAX_EXPORT: u32 = 10_000;
 
 /// The IDs, and the same fields as [`LicenceChanges`].
@@ -126,21 +127,24 @@ async fn export(
     admin: Admin,
     ApiJson(request): ApiJson<ExportRequest>,
 ) -> Result<Response, ApiError> {
+    // one snapshot: a licence revoked between reading it and its key would seem to have lost its key
+    let mut snapshot = state.pool.begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ").await?;
     let rows = match (request.ids, request.filter) {
-        (Some(ids), None) => selected_rows(&state, ids).await?,
-        (None, Some(filter)) => filtered_rows(&state, &admin, filter).await?,
+        (Some(ids), None) => selected_rows(&mut snapshot, ids).await?,
+        (None, Some(filter)) => filtered_rows(&state, &mut snapshot, &admin, filter).await?,
         _ => return Err(ApiError::invalid_request("give either ids or filter")),
     };
-    let csv = disclosure::export(&state, &admin.actor, &rows).await?;
+    let csv = disclosure::export(&state, &mut snapshot, &admin.actor, &rows).await?;
+    snapshot.commit().await?;
     Ok(csv_response(csv, admin.actor.at))
 }
 
 /// The licences with these IDs; refused, naming the missing ones, when one doesn't exist.
-async fn selected_rows(state: &AppState, ids: Vec<Uuid>) -> Result<Vec<LicenceRow>, ApiError> {
+async fn selected_rows(connection: &mut PgConnection, ids: Vec<Uuid>) -> Result<Vec<LicenceRow>, ApiError> {
     if ids.is_empty() || ids.len() > MAX_BATCH {
         return Err(ApiError::invalid_request(format!("ids must list 1 to {MAX_BATCH} licences")));
     }
-    let rows = repository::find_many(&state.pool, &ids).await?;
+    let rows = repository::find_many(connection, &ids).await?;
     let missing: Vec<Uuid> = ids.iter().filter(|id| !rows.iter().any(|row| row.id == **id)).copied().collect();
     if !missing.is_empty() {
         return Err(ApiError::not_found().with_ids(missing));
@@ -149,9 +153,14 @@ async fn selected_rows(state: &AppState, ids: Vec<Uuid>) -> Result<Vec<LicenceRo
 }
 
 /// The licences the filter matches; refused when there are more than an export takes.
-async fn filtered_rows(state: &AppState, admin: &Admin, filter: FilterParams) -> Result<Vec<LicenceRow>, ApiError> {
+async fn filtered_rows(
+    state: &AppState,
+    connection: &mut PgConnection,
+    admin: &Admin,
+    filter: FilterParams,
+) -> Result<Vec<LicenceRow>, ApiError> {
     let filter = filter.into_filter(&state.keys, admin.actor.at);
-    let rows = repository::page(&state.pool, &filter, Order::Newest, None, fetch_count(MAX_EXPORT)).await?;
+    let rows = repository::page(connection, &filter, Order::Newest, None, fetch_count(MAX_EXPORT)).await?;
     if rows.len() > MAX_EXPORT as usize {
         return Err(ApiError::invalid_request(format!(
             "the filter matches more than {MAX_EXPORT} licences; narrow it"

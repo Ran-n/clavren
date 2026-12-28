@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:53.640368
-//+ Revised: 	2026/11/22 00:10:53.640368
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:53.640368
++ Revised: 	2026/12/28 14:23:40.115891
+*/
 
 //! Asking git about the repository: its state and the committed files, never the work tree's.
 
@@ -30,7 +30,9 @@ pub fn text(root: &Path, args: &[&str]) -> Result<String, String> {
 
 /// The paths with uncommitted changes, untracked files included.
 pub fn dirty(root: &Path) -> Result<Vec<String>, String> {
-    Ok(text(root, &["status", "--porcelain"])?.lines().map(|line| line.get(3..).unwrap_or(line).to_string()).collect())
+    // not `text`: each line starts with two columns of state, either of which may be a space
+    let status = bytes(root, &["status", "--porcelain"])?;
+    Ok(String::from_utf8_lossy(&status).lines().map(|line| line.get(3..).unwrap_or(line).to_string()).collect())
 }
 
 /// The commit a tag points at, or `None` when there is no such tag.

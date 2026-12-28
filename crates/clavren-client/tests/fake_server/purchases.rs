@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/23 10:48:18.896977
-+ Revised: 	2026/12/24 12:05:16.188420
++ Revised: 	2026/12/28 14:23:36.776728
 */
 
 //! What the fake server says about the purchase it started, as the test decided it.
@@ -9,6 +9,9 @@
 #![allow(dead_code)] // only the buying tests buy
 
 use super::*;
+
+/// Something a test does in the middle of a request.
+pub type Meanwhile = Box<dyn FnOnce() + Send>;
 
 /// The ID of every purchase the server starts.
 pub const PURCHASE: Uuid = Uuid::from_u128(6);
@@ -34,12 +37,21 @@ pub fn purchase_secret() -> String {
 }
 
 impl FakeServer {
+    /// Runs `meanwhile` while the next purchase is being answered.
+    pub fn during_the_next_purchase(&self, meanwhile: impl FnOnce() + Send + 'static) {
+        *self.meanwhile.lock().unwrap() = Some(Box::new(meanwhile));
+    }
+
     /// The answer to the purchase paths; `None` for any other.
     pub(super) fn purchase_answer(&self, path: &str, body: &Value, now: Timestamp) -> Option<Answer> {
         match path {
             "/api/v1/purchases" => {
                 assert_eq!((&body["product"], &body["method"]), (&json!(PRODUCT), &json!("card")));
                 self.purchases.lock().unwrap().push(body.clone());
+                let meanwhile = self.meanwhile.lock().unwrap().take();
+                if let Some(meanwhile) = meanwhile {
+                    meanwhile();
+                }
                 Some(answer(
                     201,
                     json!({

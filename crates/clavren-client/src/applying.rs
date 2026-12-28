@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/11 16:32:48.289637
-//+ Revised: 	2026/11/23 10:48:12.609151
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/11 16:32:48.289637
++ Revised: 	2026/12/28 14:23:35.848746
+*/
 
 //! Applying for a licence from inside the application: send the applicant's name, address and an
 //! optional message; keep the secret the server answers with; ask now and then how it went; and,
@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::client::Client;
 use crate::online::{error_code, parsed, retry_after};
 use crate::outcome::Applied;
-use crate::state::Application;
+use crate::state::{Application, State};
 use crate::store::StoreError;
 use crate::transport::Answer;
 
@@ -58,7 +58,9 @@ impl Client {
             tracing::error!(status = 201, "the licence application got an answer without an application and a secret");
             return Ok(Applied::Unreachable);
         };
-        self.persist_sent(application, secret)?;
+        if let Some(refused) = self.persist_sent(application, &secret)? {
+            return Ok(refused);
+        }
         tracing::info!("licence application sent");
         Ok(Applied::Sent)
     }
@@ -67,22 +69,36 @@ impl Client {
         if self.status().is_licensed() {
             return Some(Applied::AlreadyLicensed);
         }
-        if self.lock().purchase.is_some() {
+        self.in_the_way_of_applying(&self.lock())
+    }
+
+    fn in_the_way_of_applying(&self, state: &State) -> Option<Applied> {
+        if self.offline_outcome(state, self.clock.now()).is_licensed() {
+            return Some(Applied::AlreadyLicensed);
+        }
+        if state.purchase.is_some() {
             return Some(Applied::PurchasePending);
         }
         // a second one would replace the first one's secret, and its approval would never arrive
-        self.pending().map(|_| Applied::AlreadyPending)
+        matches!(state.application, Some(Application::Pending { .. })).then_some(Applied::AlreadyPending)
     }
 
-    fn persist_sent(&self, application: Uuid, secret: String) -> Result<(), StoreError> {
+    /// Keeps the application, unless something came in its way while the server answered.
+    fn persist_sent(&self, application: Uuid, secret: &str) -> Result<Option<Applied>, StoreError> {
         let mut state = self.lock();
-        let mut sent = state.clone();
-        sent.application = Some(Application::Pending { id: application, secret, last_check: None });
-        // the licence this computer had isn't valid (checked before sending): the application replaces it
-        sent.refusal = None;
-        sent.activation = None;
-        sent.token = None;
-        self.commit(&mut state, sent)
+        if let Some(refused) = self.in_the_way_of_applying(&state) {
+            return Ok(Some(refused));
+        }
+        self.commit_change(&mut state, |sent| {
+            sent.application =
+                Some(Application::Pending { id: application, secret: secret.to_string(), last_check: None });
+            // the licence this computer had isn't valid (checked before sending): the application replaces it
+            sent.refusal = None;
+            sent.activation = None;
+            sent.token = None;
+        })?;
+        self.wake_checker();
+        Ok(None)
     }
 
     /// Sets aside the licence application (waiting or rejected): [`Self::status`] goes back to
@@ -93,9 +109,7 @@ impl Client {
         if state.application.is_none() {
             return Ok(());
         }
-        let mut dismissed = state.clone();
-        dismissed.application = None;
-        self.commit(&mut state, dismissed)
+        self.commit_change(&mut state, |dismissed| dismissed.application = None)
     }
 
     /// The waiting application's ID and secret.

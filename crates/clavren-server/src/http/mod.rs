@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:53:29.794899
-+ Revised: 	2026/12/24 18:33:19.882139
++ Revised: 	2026/12/28 14:23:37.600090
 */
 
 //! The HTTP side: the router, its shared state and the layers every request goes through.
@@ -40,7 +40,7 @@ use crate::crypto::key_ring::KeyRing;
 use crate::payments::Payments;
 use crate::{
     activations, admin_auth, admin_preferences, applications, audit, backups, customers, dashboard, licences, overview,
-    payments, products, purchases, updates,
+    payments, products, purchases, trials, updates,
 };
 use error::ApiError;
 use rate_limit::{FailureLimiter, PublicLimits};
@@ -161,6 +161,7 @@ fn public_routes() -> Router<AppState> {
         .merge(applications::public_routes())
         .merge(purchases::public_routes())
         .merge(payments::stripe::routes())
+        .merge(trials::routes())
         .method_not_allowed_fallback(method_not_allowed)
         .layer(no_store())
         .merge(products::logo::public_routes().method_not_allowed_fallback(method_not_allowed))

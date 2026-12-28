@@ -12,9 +12,9 @@ const answer = (status: number, error: string) => ({ status, contentType: "appli
 const SESSION_ENDED = answer(401, "unauthorized");
 const SERVER_FAILED = answer(500, "internal_error");
 
-/** Makes every settings save get `reply`; reads still reach the server. */
+/** Makes every settings save get `reply`; reads still reach the server. The newest route wins, so an
+ * earlier one stays: without it, a save under way as they change would reach the server and succeed. */
 async function failSaves(page: Page, reply: ReturnType<typeof answer>): Promise<void> {
-  await page.unroute("**/api/admin/preferences");
   await page.route("**/api/admin/preferences", (route) => (route.request().method() === "PUT" ? route.fulfill(reply) : route.continue()));
 }
 

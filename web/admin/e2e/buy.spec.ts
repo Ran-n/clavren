@@ -3,6 +3,7 @@
 // and collecting them on the purchase's page. Refusals and the other states are fixed answers.
 
 import type { Page } from "@playwright/test";
+import { gl } from "../src/apply/locales/gl";
 import { ownAddress } from "./applications-helpers";
 import { createProduct } from "./data";
 import { expect, test } from "./fixtures";
@@ -47,9 +48,36 @@ test("a buyer pays for three keys and collects them", async ({ api, page }) => {
 
   // the bookmarked page shows the same keys
   await page.reload();
-  expect(await keysOn(page).allTextContents()).toEqual(keys);
+  await expect(keysOn(page)).toHaveText(keys);
   const licences = await api.get<{ data: unknown[] }>(`/licences?product=${product.id}`);
   expect(licences.data).toHaveLength(3);
+});
+
+test("a buyer who chose Galician comes back from paying in Galician", async ({ api, page }) => {
+  const product = await sellingProduct(api);
+  await ownAddress(page);
+  await page.goto(`/buy?product=${product.code}&lang=gl`);
+  await page.getByRole("button", { name: gl["buy.pay"] }).click();
+  await expect(page).toHaveURL(/\/buy\/status\?lang=gl#[A-Za-z0-9_-]{43}$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "gl");
+  await expect(page.getByText(gl["purchase.paidOne"])).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(gl["purchase.title"]);
+});
+
+test("a purchase kept before its language was still opens, in the browser's language", async ({ page }) => {
+  const purchase = "00000000-0000-7000-8000-000000000008";
+  let asked = "";
+  await page.route("**/api/v1/purchases/status", (route) => {
+    asked = (route.request().postDataJSON() as { secret: string }).secret;
+    return route.fulfill({ json: purchaseStatus("paid") });
+  });
+  await page.goto("/buy/status");
+  await page.evaluate((id) => localStorage.setItem(`clavren.purchase.${id}`, "kept-secret"), purchase);
+  await page.goto(`/buy/status?purchase=${purchase}`);
+  await expect(page.getByText("Paid. Here are your 3 keys")).toBeVisible();
+  await expect(page).toHaveURL(/\/buy\/status#kept-secret$/);
+  expect(asked).toBe("kept-secret");
 });
 
 test("the number of keys stays from 1 to 10", async ({ api, page }) => {
@@ -116,4 +144,20 @@ test("a purchase waiting for its payment asks again by itself", async ({ page })
   await page.goto("/buy/status#secret");
   await expect(page.getByText("Waiting for the payment…")).toBeVisible();
   await expect(page.getByText("Paid. Here are your 3 keys")).toBeVisible({ timeout: 15_000 });
+});
+
+test("coming back from the payment provider to the page as it was left can pay again", async ({ api, page }) => {
+  const purchase = "00000000-0000-7000-8000-000000000012";
+  const product = await sellingProduct(api);
+  await page.route("**/api/v1/purchases", (route) =>
+    route.fulfill({ status: 201, json: { purchase, secret: purchase, checkout_url: "/not-there-yet", server_time: "2027-03-01T09:30:00Z" } }),
+  );
+  await page.route("**/not-there-yet", (route) => route.fulfill({ status: 204 })); // leaves the browser on this page
+  await page.goto(`/buy?product=${product.code}`);
+  const pay = page.getByRole("button", { name: "Pay with card" });
+  await pay.click();
+  await expect(pay).toBeDisabled();
+  // what a browser that kept the page says when Back shows it again
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(pay).toBeEnabled();
 });

@@ -31,6 +31,7 @@ export function keyPage(extra: object = {}) {
     sells_online: false,
     logo_url: null,
     website_url: null,
+    trial_minutes: null,
     server_time: "2027-03-01T09:30:00Z",
     ...extra,
   };

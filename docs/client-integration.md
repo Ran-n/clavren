@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.447469
-+ Revised: 	2026/12/24 22:16:20.844039
++ Revised: 	2026/12/28 14:23:39.852834
 -->
 
 # Client integration
@@ -26,7 +26,8 @@ protocol in [api.md](api.md#application-api).
   never leave half a file. A copy never saves over what another copy saved since it last read
   the file: it takes what the other saved instead, and whatever it was doing answers
   `StoreError::ChangedElsewhere` (trying again works), so a copy left at the key prompt can't
-  undo the licence another copy just activated.
+  undo the licence another copy just activated. When the other copy only counted its trial, what
+  this one was doing is saved on top of it.
 - **Works offline** for its product's offline days after its last successful check (30 unless
   the administrator set 2 to 3,650 on the Products page): the cached token is signed by
   Clavren and verified locally against the public keys the application embeds.
@@ -38,8 +39,8 @@ protocol in [api.md](api.md#application-api).
   back since the last check add up, across restarts too), and asks for an online check instead of
   trusting it. Tokens are judged by the server's time (the system clock plus the difference
   measured from the signed token's issue time at the last check), so a computer whose clock is
-  simply wrong works normally, and setting the clock back before a check doesn't stretch the 30
-  days. A clock that was ahead and is put right by more than an hour needs one online check.
+  simply wrong works normally, and setting the clock back before a check doesn't stretch the
+  product's offline days. A clock that was ahead and is put right by more than an hour needs one online check.
 - **Talks HTTPS only**: `HttpTransport` refuses a plain `http://` server address unless it is
   this computer (`localhost`, `127.0.0.1`, `::1`), because the key travels in the activation.
   The server's certificate is checked against the ones the operating system trusts, so it also
@@ -108,8 +109,8 @@ checks.stop();
 
 The background checker calls `check()` whenever one is due and reports only when the outcome's
 kind changes (a renewed token is not a change). `stop()` wakes it and waits for it to finish, so
-the application shuts down cleanly; a check under way finishes first (two requests, up to 15
-seconds each), so call `stop()` (or drop it) off the UI thread when that matters. A panic in the
+the application shuts down cleanly; a check under way finishes first (up to three requests of
+at most 15 seconds each), so call `stop()` (or drop it) off the UI thread when that matters. A panic in the
 callback is logged and checking goes on.
 
 `status()` never touches the disk, so calling it often costs nothing. The time it saw (for
@@ -150,6 +151,74 @@ if ui.link("How to get a key").clicked() {
 ```
 
 ---
+
+## A trial
+
+A product can have a trial: running time, set on the dashboard's Products page, that each computer may
+use the application without a key. An application opts in with one line, and keeps the background
+checker running, which starts the trial, counts the time and reports it:
+
+```rust
+let config = Config::new("avalio-lite", keys, env!("CARGO_PKG_VERSION")).with_trial();
+```
+
+Without `with_trial()` nothing changes: no key, nothing sent. With it, the three trial outcomes come
+into play, for a product without a trial too (it goes from `TrialNotStarted` to `NeedsActivation`):
+
+```rust
+let outcome = client.status();
+if outcome.may_run() { run_app() } else { show_licence_screen(&outcome) }
+match outcome {
+    Outcome::Trial { remaining, .. } if remaining <= TRIAL_WARNING => { /* "5 minutes of trial left" */ }
+    Outcome::TrialNotStarted => { /* "Connect to the internet to start the trial, or enter a key." */ }
+    Outcome::TrialEnded => { /* save, lock: "The trial is over. Enter a key to go on." */ }
+    _ => { /* … */ }
+}
+```
+
+- **Ask `may_run()`**, not `is_licensed()`: the second says whether there is a licence.
+- **It starts online and then runs offline** to its end: the computer is given the whole trial at
+  once. Deleting the application's data therefore ends it, so keep the licence file when the
+  application is updated or uninstalled.
+- **Save whenever `may_run()` turns false**, whatever the outcome is: with an application or a
+  purchase waiting, the end of the trial shows as `ApplicationPending` or `PurchasePending`, not as
+  `TrialEnded`. Leave the person's work open behind the licence screen, so a key goes on where they
+  were. `activate` works at any time, during the trial too.
+- **The checker calls back** when the trial starts, when `TRIAL_WARNING` (5 minutes) is left, when it
+  ends, and when what waits changes. `remaining` is updated every minute, so read
+  `status()` now and then to show it, not on every frame: a save under way can hold it up for
+  some milliseconds.
+- **Some outcomes are only messages** during a trial: `PurchaseEnded`, or a key that was approved
+  but is already in use, come once and don't stop it. Show them, and ask `status().may_run()`
+  whether to lock, never the outcome of the callback.
+- **On the first start**, show that it is starting instead of the licence screen until the callback
+  comes, for a few seconds at most. Without internet none comes and `TrialNotStarted` stays: say so,
+  with a **Try again** button that calls `check()` off the UI thread. The checker tries every minute
+  too.
+- **A virtual machine gets no trial**, as if the application hadn't asked for one: it needs a key.
+  `is_virtual_machine()` tells, so the licence screen can say why.
+- **One trial per computer**: a second Windows account, or a portable copy beside an installed one,
+  has data of its own and finds the trial used up.
+- **An application or a purchase** sent during the trial doesn't interrupt it: `status()` stays
+  `Trial`, and `waiting()` says `ApplicationPending`, `ApplicationRejected` or `PurchasePending`.
+- **Stop the checker** when the application closes: that gives back the minute charged ahead.
+- **Say what is sent** where the application talks about privacy: the time used, a random code for
+  the installation and a code for the computer, made from Windows' own ID, that can't be turned back
+  into it; no name or email. It is sent every 15 minutes of use, and once a day after the trial ended
+  or when the product has none.
+- **Tests**: `with_trial_on("a name")` gives a test its own computer, and `count_trial(elapsed)`
+  passes time without waiting.
+
+Without the crate: read the computer's ID, which on Windows is
+`SystemIdentification.GetSystemIdForPublisher` when its source is `Tpm` or `Uefi` (its bytes in
+base64url), and otherwise `MachineGuid` in `HKLM\SOFTWARE\Microsoft\Cryptography`, in the
+registry's 64-bit view; on Linux `/etc/machine-id`. Make the [computer code](api.md#test-vectors).
+Keep in the protected state 32 random bytes for the installation (saved before the first request),
+the last grant, the time used, the time charged ahead and the time last reported.
+`POST /api/v1/trials` ([api.md](api.md#post-apiv1trials)) when there is no grant, after 15 more
+minutes of use, at the end, and daily once it is over. Verify the grant before keeping it. Count with a
+monotonic clock at most every minute, at most two minutes at a time, and save each count with the
+next minute charged; a start adds what was charged and never given back.
 
 ## Applying for a licence
 
@@ -242,7 +311,10 @@ first of the `keys` of a `paid` answer ([api.md](api.md)).
 | `Unreachable` | Activating needs the server, which can't be reached | Asks to try again later |
 | `ApplicationPending` | A licence application from this computer waits for the administrator | Says so; may offer to type a key instead |
 | `ApplicationRejected { reason }` | The application was rejected (or its licence withdrawn) | Shows `reason` (the administrator's, for the applicant); offers to apply again or to type a key, with the **How to get a key** link |
-| `PurchasePending` | A purchase from this computer waits for its payment | Says so; may offer to open the checkout again or to set it aside |
+| `PurchasePending` | A purchase from this computer waits for its payment | Says so; may offer to set it aside, or to open the checkout again if it kept the address `Bought::Started` gave it |
+| `Trial { remaining, limit }` | No key, and the product's trial is running ([A trial](#a-trial)) | Runs; warns when 5 minutes are left |
+| `TrialNotStarted` | The server couldn't be asked about a trial yet, or the time used can't be saved (`check()` then fails with `Temporary::Storage`) | Asks to connect to start it, or for a key |
+| `TrialEnded` | The trial is used up | Saves, locks and asks for a key, with the **How to get a key** link |
 | `PurchaseEnded` | The purchase ended unpaid, or its money went back | Says so once; then asks for a key as `NeedsActivation` |
 
 A temporary failure during a check (network, server error) changes nothing while the cached token
@@ -376,8 +448,8 @@ Run the check on a background thread or task. The UI never waits on the network.
 - tells the application only when the outcome's kind changes (a renewed token is not a change)
 - survives its own bugs and the application's: an unexpected error is logged and retried after
   the longest backoff, and an error in the application's callback is logged while checking goes on
-- stops at shutdown when asked: it wakes, lets a check under way finish (two requests of at most
-  15 seconds each), and saves the time seen
+- stops at shutdown when asked: it wakes, lets a check under way finish (up to three requests of at
+  most 15 seconds each), and saves the time seen
 
 ### Taking a token
 
@@ -470,7 +542,7 @@ works on any number of computers at once, so one key serves every developer and 
 ## In the application
 
 - **Lock everything behind the licence, not just the window.** Background work (scheduled jobs,
-  alerts, lookups) also asks `status()` first and does nothing until it is `Licensed`. The
+  alerts, lookups) also asks `status()` first and does nothing until it may run (`may_run()`). The
   licence screen comes up even when the application starts hidden (in the tray, say), because
   its work has stopped.
 - **Show the licence in the settings:** whether it is a test licence, whether it is permanent or
@@ -478,7 +550,8 @@ works on any number of computers at once, so one key serves every developer and 
   **Check now**, which runs a check off the UI thread.
 - **Stop the checker at shutdown,** before closing anything its check uses (the HTTP client, for
   one), on every way the application quits.
-- **Tell users what is sent.** The key when activating, then a signed check once a day, which
-  carries the computer's name and the application version. A privacy section or user guide
+- **Tell users what is sent.** When activating: the key, the computer's public key and name, the
+  platform and the application version. Then a signed check once a day, which carries only the
+  application version. A privacy section or user guide
   should say so, name the licence server, and say that the saved licence file is encrypted for
   this account and useless when copied.

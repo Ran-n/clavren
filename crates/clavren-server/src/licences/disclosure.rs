@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:15.076583
-//+ Revised: 	2026/11/22 00:10:43.197852
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:15.076583
++ Revised: 	2026/12/28 14:23:37.754592
+*/
 
 //! The three ways a stored key leaves the server: **Reveal**, **Copy message** and CSV export.
 //! Each is audited per licence. A revoked licence has no key left to show.
@@ -11,6 +11,7 @@ use std::collections::HashMap;
 
 use clavren_protocol::licence_key::LicenceKey;
 use serde_json::json;
+use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
 use super::{LicenceRow, State, repository, secrets};
@@ -57,16 +58,24 @@ pub fn fill_message(product: &Product, customer: Option<&Customer>, keys: &[Lice
     message_template::fill(&product.message_template, &values)
 }
 
-/// `rows` as CSV, with the keys that still exist. Audited per licence.
-pub async fn export(state: &AppState, actor: &Actor, rows: &[LicenceRow]) -> Result<String, ApiError> {
+/// `rows` as CSV, with the keys that still exist, read in the snapshot the rows came from. Audited
+/// per licence.
+pub async fn export(
+    state: &AppState,
+    snapshot: &mut PgConnection,
+    actor: &Actor,
+    rows: &[LicenceRow],
+) -> Result<String, ApiError> {
     let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
-    let products =
-        by_id(products::repository::find_many(&state.pool, &distinct(rows, |row| Some(row.product_id))).await?, |p| {
-            p.id
-        });
+    let products = by_id(
+        products::repository::find_many(&mut *snapshot, &distinct(rows, |row| Some(row.product_id))).await?,
+        |p| p.id,
+    );
     let customers =
-        by_id(customers::repository::find_many(&state.pool, &distinct(rows, |row| row.customer_id)).await?, |c| c.id);
-    let keys = keys_of(state, &ids).await?;
+        by_id(customers::repository::find_many(&mut *snapshot, &distinct(rows, |row| row.customer_id)).await?, |c| {
+            c.id
+        });
+    let keys = keys_of(state, &mut *snapshot, &ids).await?;
     ensure_keys_stored(rows, &keys)?;
     let mut csv = String::from(CSV_HEADER);
     csv.push_str("\r\n");
@@ -74,7 +83,7 @@ pub async fn export(state: &AppState, actor: &Actor, rows: &[LicenceRow]) -> Res
         csv.push_str(&csv_line(row, &products, &customers, &keys));
         csv.push_str("\r\n");
     }
-    audit::record_for_each(&state.pool, actor, AuditAction::LicenceExported, &ids, json!({})).await?;
+    audit::record_for_each(&mut *snapshot, actor, AuditAction::LicenceExported, &ids, json!({})).await?;
     tracing::info!(count = ids.len(), "licences exported");
     Ok(csv)
 }
@@ -123,7 +132,7 @@ pub fn csv_cell(value: &str) -> String {
 }
 
 async fn key_of(state: &AppState, id: Uuid) -> Result<LicenceKey, ApiError> {
-    if let Some(key) = keys_of(state, &[id]).await?.remove(&id) {
+    if let Some(key) = keys_of(state, &state.pool, &[id]).await?.remove(&id) {
         return Ok(key);
     }
     match repository::find_many(&state.pool, &[id]).await?.pop() {
@@ -134,8 +143,12 @@ async fn key_of(state: &AppState, id: Uuid) -> Result<LicenceKey, ApiError> {
     }
 }
 
-async fn keys_of(state: &AppState, ids: &[Uuid]) -> Result<HashMap<Uuid, LicenceKey>, ApiError> {
-    repository::stored_keys(&state.pool, ids)
+async fn keys_of(
+    state: &AppState,
+    executor: impl PgExecutor<'_>,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, LicenceKey>, ApiError> {
+    repository::stored_keys(executor, ids)
         .await?
         .into_iter()
         .map(|stored| {

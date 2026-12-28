@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:12.407002
-//+ Revised: 	2026/11/22 00:10:40.752785
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:12.407002
++ Revised: 	2026/12/28 14:23:36.993599
+*/
 
 //! Activation tokens: JWTs signed with Ed25519 (`alg` `EdDSA`), which applications check offline
 //! against the public keys they embed. Only this one shape is produced or accepted: three base64url
@@ -55,12 +55,19 @@ struct Header {
 /// The public keys an application trusts, by key ID (`v1`, `v2`…).
 pub type TrustedKeys = BTreeMap<String, VerifyingKey>;
 
+const LICENCE_TYPE: &str = "JWT";
+
+pub fn sign(claims: &Claims, kid: &str, key: &SigningKey) -> String {
+    sign_as(claims, LICENCE_TYPE, kid, key)
+}
+
+/// Signs `claims` as a token of kind `typ`: each kind is accepted only as itself.
 #[expect(
     clippy::expect_used,
     reason = "a header and claims of strings, integers and booleans always serialise; an empty token would hide a bug"
 )]
-pub fn sign(claims: &Claims, kid: &str, key: &SigningKey) -> String {
-    let header = Header { alg: "EdDSA".into(), typ: "JWT".into(), kid: kid.into() };
+pub(crate) fn sign_as(claims: &impl Serialize, typ: &str, kid: &str, key: &SigningKey) -> String {
+    let header = Header { alg: "EdDSA".into(), typ: typ.into(), kid: kid.into() };
     let header =
         encoding::encode(&serde_json::to_vec(&header).expect("a token header always serialises: only strings"));
     let claims = encoding::encode(
@@ -81,6 +88,8 @@ pub enum TokenError {
     BadSignature,
     #[error("the token is for another product")]
     WrongProduct,
+    #[error("the token is for another computer")]
+    WrongComputer,
     #[error("the token has expired")]
     Expired,
 }
@@ -88,21 +97,7 @@ pub enum TokenError {
 /// The claims of `token` if its signature checks out with one of `trusted`, it is for `product`,
 /// and it hasn't expired at `now` (Unix seconds).
 pub fn verify(token: &str, trusted: &TrustedKeys, product: &str, now: i64) -> Result<Claims, TokenError> {
-    let mut parts = token.split('.');
-    let (Some(header), Some(claims), Some(signature), None) = (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return Err(TokenError::Malformed);
-    };
-    let parsed: Header = parse(header)?;
-    if parsed.alg != "EdDSA" || parsed.typ != "JWT" {
-        return Err(TokenError::Malformed);
-    }
-    let key = trusted.get(&parsed.kid).ok_or(TokenError::UnknownKey)?;
-    let signature = encoding::decode_array::<64>(signature).ok_or(TokenError::Malformed)?;
-    let signing_input = &token[..header.len() + 1 + claims.len()];
-    key.verify_strict(signing_input.as_bytes(), &Signature::from_bytes(&signature))
-        .map_err(|_| TokenError::BadSignature)?;
-    let claims: Claims = parse(claims)?;
+    let claims: Claims = verify_as(token, LICENCE_TYPE, trusted)?;
     if claims.aud != product {
         return Err(TokenError::WrongProduct);
     }
@@ -110,6 +105,29 @@ pub fn verify(token: &str, trusted: &TrustedKeys, product: &str, now: i64) -> Re
         return Err(TokenError::Expired);
     }
     Ok(claims)
+}
+
+/// The claims of `token` if it is of kind `typ` and its signature checks out with one of `trusted`.
+pub(crate) fn verify_as<T: for<'de> Deserialize<'de>>(
+    token: &str,
+    typ: &str,
+    trusted: &TrustedKeys,
+) -> Result<T, TokenError> {
+    let mut parts = token.split('.');
+    let (Some(header), Some(claims), Some(signature), None) = (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(TokenError::Malformed);
+    };
+    let parsed: Header = parse(header)?;
+    if parsed.alg != "EdDSA" || parsed.typ != typ {
+        return Err(TokenError::Malformed);
+    }
+    let key = trusted.get(&parsed.kid).ok_or(TokenError::UnknownKey)?;
+    let signature = encoding::decode_array::<64>(signature).ok_or(TokenError::Malformed)?;
+    let signing_input = &token[..header.len() + 1 + claims.len()];
+    key.verify_strict(signing_input.as_bytes(), &Signature::from_bytes(&signature))
+        .map_err(|_| TokenError::BadSignature)?;
+    parse(claims)
 }
 
 /// The claims of `token` without checking anything: only for showing what a token said (its

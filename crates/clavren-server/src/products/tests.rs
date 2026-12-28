@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:16.190589
-+ Revised: 	2026/12/24 18:33:20.388606
++ Revised: 	2026/12/28 14:23:38.155664
 */
 
 use chrono::{DateTime, Utc};
@@ -27,6 +27,7 @@ fn new(code: &str, name: &str) -> NewProduct {
         key_instructions: None,
         website_url: None,
         offline_days: None,
+        trial_minutes: None,
         price: None,
         test_licence: true,
     }

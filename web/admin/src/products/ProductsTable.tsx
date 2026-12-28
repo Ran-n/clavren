@@ -1,5 +1,5 @@
 // The products table: one row per product, with the new-product row first while it is open, and a
-// row's question (deactivate, delete, limit, stop selling) opened below it.
+// row's question (deactivate, delete, limit, trial, stop selling) opened below it.
 
 import { DataTable } from "../shared/components/DataTable";
 import { usePaymentMethods } from "../shared/overviewFacts";
@@ -29,6 +29,7 @@ export function ProductsTable({ paged, saves, question, newProduct }: Props) {
     ask: (product, action) => void question.ask(product, action),
     setApplications,
     setOfflineDays: question.setOfflineDays,
+    setTrial: question.setTrial,
     setPrice: (product, price) => save(product, "price", price),
     setLogo: saveLogo,
     selling: { paymentMethods, start: startSelling, askStop: question.askStopSelling },

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:11.244813
-+ Revised: 	2026/12/24 12:05:04.474555
++ Revised: 	2026/12/28 14:23:36.384775
 */
 
 //! What going online shares: keeping a refusal, taking a token in, and reading the server's
@@ -52,9 +52,13 @@ impl Client {
         Ok(refusal_outcome(refusal))
     }
 
-    /// The licence expiry the last token carried, for telling the user when it ended.
+    /// The licence expiry the last token carried, or an earlier refusal kept from it, for telling
+    /// the user when it ended.
     fn licence_expiry(&self) -> Option<Timestamp> {
         let state = self.lock();
+        if let Some(Refusal::Expired { at }) = state.refusal {
+            return at;
+        }
         let claims = token::unverified_claims(state.token.as_deref()?)?;
         claims.lic_exp.map(time::from_unix_seconds)
     }

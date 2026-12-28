@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:13.708171
-//+ Revised: 	2026/11/09 22:30:54.786696
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:13.708171
++ Revised: 	2026/12/28 14:23:37.560096
+*/
 
 //! Checks for text fields from request bodies. Values are trimmed; an optional field left blank
 //! counts as empty. Each error names the field, so the dashboard can show it next to the input.
@@ -36,6 +36,10 @@ pub fn email(value: Option<&str>) -> Result<Option<String>, ApiError> {
 }
 
 fn within(field: &str, value: &str, max_chars: usize) -> Result<String, ApiError> {
+    if value.contains('\0') {
+        // PostgreSQL's text can't hold it
+        return Err(ApiError::invalid_request(format!("{field} must not contain a null character")));
+    }
     if value.chars().count() > max_chars {
         return Err(ApiError::invalid_request(format!("{field} must be at most {max_chars} characters")));
     }
@@ -73,6 +77,7 @@ mod tests {
         assert_eq!(required("name", " ", 10).unwrap_err().code(), "invalid_request");
         assert_eq!(required("name", "ñññ", 3).unwrap(), "ñññ", "characters, not bytes");
         assert!(required("name", "abcd", 3).is_err());
+        assert_eq!(required("name", "a\0b", 3).unwrap_err().code(), "invalid_request");
     }
 
     #[test]

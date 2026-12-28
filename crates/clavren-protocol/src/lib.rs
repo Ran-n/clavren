@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.550022
-+ Revised: 	2026/12/24 12:05:19.714446
++ Revised: 	2026/12/28 14:23:36.956562
 */
 
 //! Everything the Clavren server and its clients must agree on: wire types, error codes, the
@@ -15,4 +15,5 @@ pub mod encoding;
 pub mod licence_key;
 pub mod time;
 pub mod token;
+pub mod trial;
 pub mod wire;

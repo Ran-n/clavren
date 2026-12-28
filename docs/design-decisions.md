@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.155237
-+ Revised: 	2026/12/24 22:16:20.885574
++ Revised: 	2026/12/28 14:23:39.953239
 -->
 
 # Design decisions
@@ -163,6 +163,43 @@ means for them (a banner, fewer features) from the token; Clavren doesn't.
   licence it leaves the others working. Reset still ends every computer.
 - Undoing the migration keeps test licences as ordinary ones, each on its latest computer only.
 
+## Trials are measured in running time
+
+An application without a key sent nothing to Clavren before trials, so a trial is a new
+connection, and only applications built for it make it. It starts by itself, the maintainer's
+choice over a button: one step less for the person trying it.
+
+- **Running time, not days**: someone who opens a program once a week gets as much as someone who
+  opens it daily. It also takes the calendar out of it, so there is no clock to set back.
+- **The computer counts, the server keeps.** Only the program knows when it is open. The server
+  keeps the total, or deleting the program's data would start a new trial.
+- **The whole trial at once, charged in advance.** The maintainer wanted a trial that needs the
+  internet only to start. Then the server can't tell a computer that is offline from one whose data
+  was deleted after running offline, so it counts everything it gave as used unless the
+  installation that got it says otherwise. The price is that deleting the data ends an honest
+  person's trial. Giving 30 minutes at a time was built first and dropped: it cost that person less,
+  and everyone the internet every half hour.
+- **An installation code, saved before the first request.** The server first recognised the holder
+  by its last grant; when the answer that carried the first one got lost, the trial was over before
+  it began. With the code known on both sides beforehand, asking again is safe. A second Windows
+  account can't use up the first one's trial with it either.
+- **A hash of the computer's ID, one per product.** Windows' system ID comes from the security chip
+  or the firmware on most computers, so installing Windows again doesn't change it; `MachineGuid`
+  does change, and is used where there is nothing better. The hash says nothing about the person,
+  and the product in it stops anyone from following one computer across products. It is kept until
+  the product is deleted, because forgetting it would restart the trial.
+- **None in a virtual machine**: making a new one takes a minute, and each is a new computer. Someone
+  who works in one needs a key.
+- **A strong counter, not an uncrackable one.** What stops everyone is a separate trial build
+  without the paid parts, or running the product on a server. The maintainer chose the counter:
+  Breren's sources are public, so whoever can build them can remove it anyway.
+- **No device key or challenge.** Someone else can't guess a computer's hash, and lying about one's
+  own is no different from changing the computer's ID, which isn't defended against.
+- **A signed grant** all the same, because the client trusts the computer's certificates: whoever
+  controls the computer could otherwise answer in the server's place.
+- **A token of its own kind.** Grants and licence tokens are signed with the same key, so `typ`
+  tells them apart; clients from before trials already refuse any `typ` but `JWT`.
+
 ## Licence applications
 
 The spec first had keys handed out by hand only, and no page for customers. Applications add a way
@@ -271,7 +308,8 @@ nothing else, which matters because Stripe reviews each seller and may refuse on
   to the purchase's total, is right in both cases.
 - **What isn't Clavren's is accepted.** The Stripe account may sell other things. A refused report
   is sent again for three days and can get the address turned off, so only a report that may still
-  apply is refused. A dispute carries only its payment, so one whose payment is unknown is logged.
+  apply is refused. A dispute carries only its payment, so one whose payment is unknown
+  is refused during its first hour, as the payment may still come, and then logged.
 - **Hosted checkout and plain HTTPS.** One request and one report endpoint need no Stripe library,
   and card numbers never reach the server.
 - **The provider sells.** A Merchant of Record handles VAT, refunds and disputes; Clavren never
@@ -404,11 +442,11 @@ nothing from elsewhere, no framing.
 
 ## Updates are found and installed outside the server
 
-The server makes no outgoing connection and runs as an unprivileged user under
+For updates the server makes no outgoing connection, and it runs as an unprivileged user under
 `NoNewPrivileges` and `ProtectSystem=strict`: it can't replace its own binary or restart itself,
 and must not be able to, or a stolen admin session would own the Pi. So two scripts do the work,
-each started by a systemd path unit when the server writes a file in `/var/lib/clavren/updates`,
-the only folder it can write:
+each started by a systemd path unit when the server writes a file in
+`/var/lib/clavren/updates`; the server can write nothing outside `/var/lib/clavren`:
 
 - **Checking** (`clavren-update-check.sh`, as the clavren user) runs from a timer every 6 hours
   and when **Check now** writes `check-request`. It writes `latest.json`, which the server only
@@ -543,7 +581,7 @@ Each table's non-trivial functional dependencies have its key as the determinant
 
 | Table | Key | Notes |
 |-------|-----|-------|
-| `products` | `id`; `code` | Both candidate keys; the rest (`key_instructions`, `logo_svg`, `website_url`, `offline_days` and the price included) depends on either |
+| `products` | `id`; `code` | Both candidate keys; the rest (`key_instructions`, `logo_svg`, `website_url`, `offline_days`, `trial_minutes` and the price included) depends on either |
 | `customers` | `id`; `email` when present | Name and email live here, not on each licence |
 | `licenses` | `id`; `key_lookup` | No stored state or redemption time (derived, see above); `is_test` depends on the licence alone; the price is what this key was charged, not a copy of the product's |
 | `license_key_secrets` | `license_id` | |
@@ -558,5 +596,6 @@ Each table's non-trivial functional dependencies have its key as the determinant
 | `verification_challenges` | `id` | |
 | `backup_runs` | `id` | |
 | `check_counts` | `hour` | One total per hour, not a copy of anything stored elsewhere |
+| `trials` | `(product_id, computer_hash)` | Which installation holds the trial, what it used and was given; the time left isn't stored, as it follows from the product's length |
 
 `crates/clavren-server/tests/schema` pins each table's columns, and `schema/audit.rs` checks that every audit action has its record type and that the down migration restoring the old column maps the same actions.

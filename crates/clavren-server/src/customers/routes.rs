@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:13.529185
-//+ Revised: 	2026/11/22 00:10:42.812234
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:13.529185
++ Revised: 	2026/12/28 14:23:37.362006
+*/
 
 //! `/api/admin/customers`: search, create, read, edit and delete customers. Logs and audit entries
 //! name customers by ID only.
@@ -27,6 +27,7 @@ use crate::http::error::ApiError;
 use crate::http::extract::{ApiJson, ApiPath, ApiQuery};
 use crate::http::fields::contains_pattern;
 use crate::http::pagination::{Page, PageParams, fetch_count, wrong_order};
+use crate::lock_order;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -109,7 +110,9 @@ async fn remove(
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     let mut transaction = state.pool.begin().await?;
+    lock_order::before_customer(&mut transaction, id).await?;
     repository::find_for_update(&mut transaction, id).await?.ok_or_else(ApiError::not_found)?;
+    lock_order::licences_of_customer(&mut transaction, id).await?;
     // the name and email they applied with go too
     applications::repository::delete_of_customer(&mut *transaction, id).await?;
     admin_preferences::forget_customer(&mut *transaction, id).await?;

@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:36:30.334296
-//+ Revised: 	2026/11/14 17:13:08.936879
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:36:30.334296
++ Revised: 	2026/12/28 14:23:38.418893
+*/
 
 use super::*;
 
@@ -23,6 +23,15 @@ fn a_status_reads_as_the_script_writes_it() {
     let status: UpdateStatus = serde_json::from_str(text).unwrap();
     assert_eq!((status.state, status.stage), (UpdateState::Running, Some(UpdateStage::BackingUp)));
     assert_eq!(status.version, Some(Version(0, 4, 0)));
+}
+
+#[test]
+fn a_status_with_an_unknown_stage_keeps_the_rest() {
+    let text = r#"{"version": "0.4.0", "state": "failed", "stage": "polishing", "message": "Free some space.",
+                   "started_at": "2026-11-09T10:00:00Z", "finished_at": "2026-11-09T10:01:00Z"}"#;
+    let status: UpdateStatus = serde_json::from_str(text).unwrap();
+    assert_eq!((status.state, status.stage), (UpdateState::Failed, None));
+    assert_eq!(status.message.as_deref(), Some("Free some space."));
 }
 
 #[test]

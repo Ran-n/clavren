@@ -17,10 +17,13 @@ async function existingCustomer(email: string): Promise<Customer | null> {
   return page.data.find((customer) => customer.email?.toLowerCase() === email.toLowerCase()) ?? null;
 }
 
-/** The applicant's existing customer, when one has their email, becomes the choice the form opened with. */
-function useMatchingCustomer(application: Application, setCustomer: Dispatch<SetStateAction<CustomerChoice>>): void {
+/** The applicant's existing customer, when one has their email, becomes the choice the form opened with.
+ * `true` when that couldn't be looked up. */
+function useMatchingCustomer(application: Application, setCustomer: Dispatch<SetStateAction<CustomerChoice>>): boolean {
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let current = true;
+    setFailed(false);
     existingCustomer(application.email).then(
       // only while the choice is still the one the form opened with: the admin may have picked meanwhile
       (found) =>
@@ -29,18 +32,22 @@ function useMatchingCustomer(application: Application, setCustomer: Dispatch<Set
         setCustomer((chosen) =>
           chosen.kind === "new" && chosen.name === application.name && chosen.email === application.email ? { kind: "existing", customer: found } : chosen,
         ),
-      // no match found is the default: a new customer from the application
-      () => undefined,
+      // the form still works: it says so, and starts from a new customer
+      (failure: unknown) => {
+        console.warn("the applicant's existing customer couldn't be looked up", failure);
+        if (current) setFailed(true);
+      },
     );
     return () => {
       current = false;
     };
   }, [application.email, application.name, setCustomer]);
+  return failed;
 }
 
 export function useApproveForm(application: Application, onApproved: (application: Application) => void) {
   const [customer, setCustomer] = useState<CustomerChoice>({ kind: "new", name: application.name, email: application.email });
-  useMatchingCustomer(application, setCustomer);
+  const lookupFailed = useMatchingCustomer(application, setCustomer);
   const [expiry, setExpiry] = useState("");
   const [notes, setNotes] = useState("");
   const fallbackCurrency = useDefaultCurrency();
@@ -66,5 +73,5 @@ export function useApproveForm(application: Application, onApproved: (applicatio
     }
   }
 
-  return { customer, setCustomer, expiry, setExpiry, notes, setNotes, amount, setAmount, priceCurrency, setCurrency, price, busy, error, submit };
+  return { customer, setCustomer, lookupFailed, expiry, setExpiry, notes, setNotes, amount, setAmount, priceCurrency, setCurrency, price, busy, error, submit };
 }

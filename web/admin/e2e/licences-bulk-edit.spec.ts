@@ -63,6 +63,18 @@ test("the bulk bar sets one expiry date on the selected licences, or none", asyn
   await expect(admin.getByRole("row").filter({ hasText: "28 Feb 2029" })).toHaveCount(2);
   expect(await expiries()).toEqual(["2028-01-31T23:59:59Z", "2029-02-28T23:59:59Z", "2029-02-28T23:59:59Z"]);
 
+  // a date typed halfway is refused: nothing is sent
+  await rows.getByLabel("Select this row").check();
+  await bar.getByRole("button", { name: "Edit expiry" }).click();
+  const field = bar.getByLabel("New expiry (empty: permanent)");
+  await field.fill("2030-05-05");
+  await field.press("Delete");
+  await bar.getByRole("button", { name: "Apply" }).click();
+  await expect(field).toBeFocused(); // the browser says there what is missing
+  expect(await expiries()).toEqual(["2028-01-31T23:59:59Z", "2029-02-28T23:59:59Z", "2029-02-28T23:59:59Z"]);
+  await bar.getByRole("button", { name: "Cancel" }).click();
+  await rows.getByLabel("Select this row").uncheck();
+
   // an empty date makes them permanent
   await rows.getByLabel("Select this row").check();
   await bar.getByRole("button", { name: "Edit expiry" }).click();

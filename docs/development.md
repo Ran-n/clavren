@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.213599
-+ Revised: 	2026/12/24 21:16:15.016649
++ Revised: 	2026/12/28 14:23:39.996698
 -->
 
 # Development
@@ -74,7 +74,7 @@ tests create and drop their own). Git Bash on Windows runs it too, with PostgreS
 from postgresql.org: the script puts `C:\Program Files\PostgreSQL\17\bin` first on `PATH` and
 stops when `pg_dump` is not version 17. `scripts/ci-setup.sh` is only for the Debian/Ubuntu CI
 runners and is not needed locally. On Windows the update script tests (`tests/update_scripts/`)
-pass without running; GitHub runs them for pull requests and releases. It also needs
+pass without running (with `CI` set they fail instead); GitHub runs them for pull requests and releases. It also needs
 `cargo install cargo-audit --locked`. Use a scratch database server or
 role for this, not the one that holds data you keep.
 
@@ -117,6 +117,7 @@ has a file of its own beside it. It is still one test binary, named after the fo
 | `tests/test_licences/` | Test licences: one with every new product, issued, listed and exported as such, on several computers, the `test` token claim, ending one computer or all, revoking, left out of the Overview |
 | `tests/checks/` | Challenges and checks: signed tokens, the device signature, replayed and expired challenges, reset, revoked and deleted licences and products, per-activation limits |
 | `tests/applications/` | Licence applications from both sides: what the form offers, sending one, asking how it went with the secret, approving (which issues the licence whose key the applicant collects) and rejecting with a reason |
+| `tests/trials/` | Trials: the whole trial given at once, only the first installation's count believed, changed lengths, products without one, the code lock, the rate limits, two first requests at once |
 | `tests/purchases/` | Keys sold online, with a stand-in payment provider: a paid purchase issues its keys to the buyer as a customer (the same one for the same email), once however often it is reported, for a product made inactive meanwhile, and none for one deleted; ending, the audit without an admin, which products may sell, and checkouts ended after 48 hours |
 | `tests/stripe/` | Stripe against a stand-in for its API: the exact request that opens a checkout, a page without Managed Payments refused, errors that leak nothing; its signed reports (paid now or days later, expired, refunded in full or in part, disputed), the ones that aren't Clavren's, and the unsigned ones |
 | `tests/application_rules/` | The rules around applications: the rate limits, the web form's human check (passing, failing, unable to run), bulk decisions, the list's filters, history, what deleting a customer or a product takes with it |
@@ -124,12 +125,14 @@ has a file of its own beside it. It is still one test binary, named after the fo
 | `tests/dashboard.rs` | The embedded pages: their files, the public ones and the dashboard under `/admin`, its old addresses, cache and security headers, API paths that stay JSON errors |
 | `tests/updates/` | Updates: what the scripts' files say (newer only, failed checks, unreadable files), Check now, the install request and its refusals, audit and rollback, session and CSRF |
 | `tests/backup_restore.rs` | A `pg_dump` archive restores into an empty database and everything still works with the same master key; the deploy scripts parse |
-| `tests/golden/` | Formats that outlive a version, against checked-in files: the licences CSV byte for byte, and every kept `backup-vN.dump` restoring with the restore script's flags and migrating to today's schema (a fresh dump must list the same objects as the newest one). After a deliberate change: `CLAVREN_UPDATE_GOLDEN=1 cargo test --test golden`, keeping the old dump as the next `backup-vN.dump` |
-| `tests/update_scripts/` | The real `deploy/clavren-update-check.sh` and `clavren-update.sh` against a fake forge on 127.0.0.1, with releases signed by `clavren-sign`: signed, unsigned and tampered releases, GitHub or GitLab down, redirects, size and time limits, and the saved answers of both forges in `tests/golden/releases/`. They need bash, curl, jq, OpenSSL 3, b3sum and flock, so on Windows they say so and pass without running; CI runs them |
+| `tests/golden/` | Formats that outlive a version, against checked-in files: the licences CSV byte for byte, and every kept `backup-vN.dump` restoring over the current schema with the restore script's own function and migrating to today's schema (a fresh dump must list the same objects as the newest one). After a deliberate change: `CLAVREN_UPDATE_GOLDEN=1 cargo test --test golden`, keeping the old dump as the next `backup-vN.dump` |
+| `tests/update_scripts/` | The real `deploy/clavren-update-check.sh` and `clavren-update.sh` against a fake forge on 127.0.0.1, with releases signed by `clavren-sign`: signed, unsigned and tampered releases, GitHub or GitLab down, redirects, size and time limits, and the saved answers of both forges in `tests/golden/releases/`. They need bash, curl, jq, OpenSSL 3, b3sum and flock, so on Windows they say so and pass without running; with `CI` set they fail instead |
 | `tests/live_turnstile.rs` | Only with `cargo test -p clavren-server --features live`: the human check against Cloudflare's real Turnstile service, with its published always-pass and always-fail test keys. Offline it says "skipped: offline". Never run by `scripts/ci.sh` or the coverage gate |
 | `crates/clavren-client/tests/offline_and_online/` | The client against a fake server: offline days, refusals, clock rollback, the background checker |
 | `crates/clavren-client/tests/applying/` | Applying from the application against a fake server: sending, waiting across restarts, the approved key activated by itself, a rejection with its reason, every refusal |
-| `crates/clavren-client/tests/against_server/` | The client against the real server over HTTP: activate, check, reset, a second computer, revoke, a deleted licence or product |
+| `crates/clavren-client/tests/buying/` | Buying from the application against a fake server: waiting across restarts, how often it is asked about, the first key activated by itself, a purchase ended or refunded, every refusal |
+| `crates/clavren-client/tests/trying/` | The trial against a fake server: counting, offline to the end, restarts, deleted data, a lost first answer, a killed program, two copies, a full disk, clock changes, applying and buying meanwhile, a licence before it, the background checker's warning and end |
+| `crates/clavren-client/tests/against_server/` | The client against the real server over HTTP: activate, check, reset, a second computer, revoke, a deleted licence or product, a trial |
 | `xtask/tests/tasks.rs` | The `xtask` binary as `cargo xtask` runs it: only known tasks run |
 
 Tests that check logs use `common::capture_logs`. It installs one global subscriber that sends each
@@ -219,11 +222,14 @@ app before saving anything. The commands are listed in [api.md](api.md#clavren-a
 ```sh
 cd web/admin
 npm ci
-npm run build      # type-checks, then builds into web/admin/dist
+npm run build      # type-checks, then builds into web/admin/dist (needs cargo, see below)
 npm run dev        # dev server; forwards /api and /health to a local Clavren on port 8080
 npm run typecheck  # the dashboard and its tests
 npm run e2e        # end-to-end and screenshot tests (below)
 ```
+
+The build also writes `dist/third-party-licences.txt` (`web/admin/build/`), so it needs `cargo` and
+an up-to-date `Cargo.lock`. It lists the crates of the release target, `aarch64-unknown-linux-gnu`.
 
 `cargo build` embeds `web/admin/dist` in the server (`crates/clavren-server/build.rs`), so build
 the dashboard first. Without it the server still builds, and its pages say how to build the

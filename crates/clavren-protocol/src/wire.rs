@@ -1,16 +1,17 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:12.470214
-+ Revised: 	2026/12/24 12:05:19.999225
++ Revised: 	2026/12/28 14:23:37.030452
 */
 
 //! The public API's requests, responses and error codes (`/api/v1`): activations, checks,
-//! licence applications and purchases. Binary values are base64url
+//! licence applications, purchases and trials. Binary values are base64url
 //! strings; times are RFC 3339 in UTC. Every response carries the server's time, for diagnostics:
 //! it isn't signed, so clients take the server's time from the token's `iat` instead.
 
 mod applications;
 mod purchases;
+mod trials;
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,7 @@ use uuid::Uuid;
 
 pub use applications::*;
 pub use purchases::*;
+pub use trials::*;
 
 /// `POST /api/v1/activations`
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +114,8 @@ pub enum ErrorCode {
     PurchaseUnknown,
     /// The payment provider couldn't open a checkout right now.
     PaymentsUnavailable,
+    /// The product has no trial: a key is needed.
+    TrialUnavailable,
     RateLimited,
     InvalidRequest,
     InternalError,
@@ -132,6 +136,7 @@ impl ErrorCode {
             Self::HumanCheckFailed => "human_check_failed",
             Self::PurchaseUnknown => "purchase_unknown",
             Self::PaymentsUnavailable => "payments_unavailable",
+            Self::TrialUnavailable => "trial_unavailable",
             Self::RateLimited => "rate_limited",
             Self::InvalidRequest => "invalid_request",
             Self::InternalError => "internal_error",

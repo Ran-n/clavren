@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:11.545654
-+ Revised: 	2026/12/24 12:05:05.635707
++ Revised: 	2026/12/28 14:23:36.425439
 */
 
 //! What the application is told about its licence, about sending a licence application, and
@@ -53,6 +53,16 @@ pub enum Outcome {
     /// The purchase ended unpaid, or the money went back (a refund or a lost dispute): it was
     /// forgotten. Told once; [`crate::Client::status`] then says [`Outcome::NeedsActivation`].
     PurchaseEnded,
+    /// No key, but the product's trial is running: the application runs. `remaining` is the
+    /// running time left of `limit`, counted while the application is open and updated every
+    /// minute; warn when it is at most [`crate::TRIAL_WARNING`].
+    Trial { remaining: Duration, limit: Duration },
+    /// The product may have a trial, but this computer couldn't ask yet: ask to connect to start
+    /// it, or for a key. Also while the trial's time can't be saved (the disk is full, the file is
+    /// write-protected): [`crate::Client::check`] then fails with [`Temporary::Storage`].
+    TrialNotStarted,
+    /// The trial is used up: save, lock, and ask for a key.
+    TrialEnded,
 }
 
 /// What came of sending a licence application ([`crate::Client::apply`]).
@@ -103,7 +113,27 @@ pub enum Bought {
 }
 
 impl Outcome {
-    /// Whether the application may run.
+    /// Whether the application may run: on a licence, or on its trial.
+    pub fn may_run(&self) -> bool {
+        matches!(self, Self::Licensed { .. } | Self::Trial { .. })
+    }
+
+    /// Whether this says how something ended, rather than how the licence stands: during a trial
+    /// it comes once, and [`crate::Client::status`] never repeats it.
+    pub(crate) fn is_told_once(&self) -> bool {
+        matches!(
+            self,
+            Self::PurchaseEnded
+                | Self::InvalidKey
+                | Self::AlreadyActivatedElsewhere
+                | Self::Revoked
+                | Self::Expired { .. }
+                | Self::ProductUnavailable
+        )
+    }
+
+    /// Whether this computer holds a valid licence. An application with a trial asks
+    /// [`Self::may_run`] to decide whether to run.
     pub fn is_licensed(&self) -> bool {
         matches!(self, Self::Licensed { .. })
     }

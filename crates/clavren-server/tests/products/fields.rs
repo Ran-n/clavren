@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:05:27.329064
-//+ Revised: 	2026/11/14 12:05:27.329064
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:05:27.329064
++ Revised: 	2026/12/28 14:23:38.981261
+*/
 
 //! Key instructions, offline days and the price.
 
@@ -120,4 +120,25 @@ async fn a_bad_price_is_refused(pool: PgPool) {
         assert!(reply.body["message"].as_str().unwrap().contains(words), "{bad}: {:?}", reply.body);
     }
     assert_eq!(admin.get(&path).await.body["price"], Value::Null);
+}
+
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn a_trial_is_none_until_set_and_can_be_changed_and_cleared(pool: PgPool) {
+    let admin = Admin::new(pool).await;
+    let product = create(&admin, "avalio-lite", "Avalio Lite").await;
+    assert_eq!(product["trial_minutes"], Value::Null);
+    let path = format!("/api/admin/products/{}", id_of(&product));
+    for minutes in [json!(120), json!(1), json!(60_000), Value::Null] {
+        let changed = admin.call(Method::PATCH, &path, Some(json!({ "trial_minutes": minutes }))).await;
+        assert_eq!((changed.status, &changed.body["trial_minutes"]), (StatusCode::OK, &minutes));
+    }
+    for bad in [json!(0), json!(-5), json!(60_001), json!(1.5), json!("2 h")] {
+        let refused = admin.call(Method::PATCH, &path, Some(json!({ "trial_minutes": bad }))).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{bad}: {:?}", refused.body);
+    }
+    let body = json!({ "name": "Lab", "trial_minutes": 90, "test_licence": false });
+    let made = admin.call(Method::POST, "/api/admin/products", Some(body)).await;
+    assert_eq!(made.body["trial_minutes"], 90);
+    let fields = audit(&admin).await.into_iter().map(|(_, _, metadata)| metadata).nth(1);
+    assert_eq!(fields, Some(json!({ "fields": ["trial_minutes"] })));
 }

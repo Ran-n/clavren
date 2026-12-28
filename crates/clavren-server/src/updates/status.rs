@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:38:23.579523
-//+ Revised: 	2026/11/22 00:10:44.611971
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:38:23.579523
++ Revised: 	2026/12/28 14:23:38.458884
+*/
 
 //! What the dashboard is told about updates: the running version, the last check, the newer
 //! release and how an update in progress is going, read from the files the scripts write.
@@ -23,6 +23,7 @@ use crate::http::error::ApiError;
 use chrono::TimeDelta;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -75,12 +76,22 @@ pub(super) struct Found {
     pub(super) installer_present: bool,
 }
 
-/// Logs the unreadable file in full and tells the dashboard what to run.
-fn unreadable(error: FileError) -> ApiError {
+/// Logs why the last check's file can't be read and tells the dashboard what writes it again.
+fn unreadable_check(error: FileError, path: &Path) -> ApiError {
     tracing::error!(%error, "an update file can't be read");
-    ApiError::update_file_unreadable(
-        "The update check left a file Clavren can't read; run sudo systemctl start clavren-update-check",
-    )
+    ApiError::update_file_unreadable(format!(
+        "Clavren can't read {}; run sudo systemctl start clavren-update-check to write it again",
+        path.display()
+    ))
+}
+
+/// What was read, or nothing when it can't be: the next update writes the status and the request
+/// again, so a damaged one is logged and must not keep the dashboard from asking for that update.
+fn or_absent<T>(read: Result<Option<T>, FileError>) -> Option<T> {
+    read.unwrap_or_else(|error| {
+        tracing::error!(%error, "an update file can't be read; going on without it");
+        None
+    })
 }
 
 pub(super) async fn find(settings: &UpdateSettings) -> Result<Found, ApiError> {
@@ -91,15 +102,15 @@ pub(super) async fn find(settings: &UpdateSettings) -> Result<Found, ApiError> {
         files::read::<InstallRequest>(&request_path),
         tokio::fs::try_exists(&settings.installer),
     );
+    let installer = installer.map(|present| present.then_some(()));
     let installer_present =
-        installer.map_err(|source| unreadable(FileError::Read { path: settings.installer.clone(), source }))?;
-    let requested = match requested.map_err(unreadable)? {
-        Some(request) => {
-            files::age(&request_path).await.map_err(unreadable)?.map(|waiting| Requested { request, waiting })
-        }
+        or_absent(installer.map_err(|source| FileError::Read { path: settings.installer.clone(), source })).is_some();
+    let requested = match or_absent(requested) {
+        Some(request) => or_absent(files::age(&request_path).await).map(|waiting| Requested { request, waiting }),
         None => None,
     };
-    Ok(Found { latest: latest.map_err(unreadable)?, status: status.map_err(unreadable)?, requested, installer_present })
+    let latest = latest.map_err(|error| unreadable_check(error, &latest_path))?;
+    Ok(Found { latest, status: or_absent(status), requested, installer_present })
 }
 
 pub(super) fn view(found: &Found, settings: &UpdateSettings, now: DateTime<Utc>) -> Updates {

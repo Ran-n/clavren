@@ -16,3 +16,5 @@ web/admin/e2e/rendered-languages.spec.ts:generic-api-key:27
 crates/clavren-server/tests/golden/main.rs:generic-api-key:73
 # Another made-up key, for the golden licences CSV:
 crates/clavren-server/tests/golden/main.rs:generic-api-key:83
+# The made-up key of the rendered pages, on the status page in Galician:
+web/admin/e2e/apply-languages.spec.ts:generic-api-key:84

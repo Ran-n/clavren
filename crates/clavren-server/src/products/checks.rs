@@ -1,13 +1,13 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:59:04.335065
-+ Revised: 	2026/12/24 18:33:19.962294
++ Revised: 	2026/12/28 14:23:37.931178
 */
 
 //! The checks of a product's fields that have rules of their own: its code, message template,
 //! key instructions, website and offline days.
 
-use super::{MAX_OFFLINE_DAYS, MIN_OFFLINE_DAYS, message_template};
+use super::{MAX_OFFLINE_DAYS, MAX_TRIAL_MINUTES, MIN_OFFLINE_DAYS, message_template};
 use crate::http::error::ApiError;
 use crate::http::fields;
 use serde::Deserialize;
@@ -32,6 +32,17 @@ pub(super) fn offline_days(days: i32) -> Result<i32, ApiError> {
     } else {
         Err(ApiError::invalid_request(format!(
             "offline_days must be from {MIN_OFFLINE_DAYS} to {MAX_OFFLINE_DAYS} days, got {days}"
+        )))
+    }
+}
+
+/// From 1 to [`MAX_TRIAL_MINUTES`].
+pub(super) fn trial_minutes(minutes: i32) -> Result<i32, ApiError> {
+    if (1..=MAX_TRIAL_MINUTES).contains(&minutes) {
+        Ok(minutes)
+    } else {
+        Err(ApiError::invalid_request(format!(
+            "trial_minutes must be from 1 to {MAX_TRIAL_MINUTES} minutes, or null for no trial, got {minutes}"
         )))
     }
 }
@@ -78,6 +89,9 @@ pub(super) fn code(value: &str) -> Result<String, ApiError> {
 }
 
 pub(super) fn template_text(value: &str) -> Result<String, ApiError> {
+    if value.contains('\0') {
+        return Err(ApiError::invalid_request("message_template must not contain a null character"));
+    }
     if value.chars().count() > MAX_TEMPLATE {
         return Err(ApiError::invalid_request(format!("message_template must be at most {MAX_TEMPLATE} characters")));
     }

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 18:02:24.823446
-+ Revised: 	2026/12/24 18:33:21.519874
++ Revised: 	2026/12/28 14:23:37.322541
 */
 
 //! What the public pages show of the products: the front page's list, and one product's key page.
@@ -64,6 +64,7 @@ pub(super) async fn key_page(
             description: product.description,
             key_instructions: product.key_instructions,
             website_url: product.website_url,
+            trial_minutes: product.trial_minutes,
             accepts_applications: product.accepts_applications,
             server_time: to_wire(now),
         }))

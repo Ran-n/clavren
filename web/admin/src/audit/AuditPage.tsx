@@ -11,6 +11,7 @@ import { useTablePreferences } from "../shared/preferences";
 import { Link } from "../shared/router";
 import { expanded, type AuditEntry } from "../shared/types";
 import { ACTION_FILTERS, describeEntry } from "./actions";
+import { actorWithoutAdmin } from "./actors";
 
 /** A `2027-03-01` date input's day, at its start in the browser's time zone; none if it isn't one. */
 function day(value: string | undefined): Date | undefined {
@@ -29,11 +30,6 @@ export function dayAfter(value: string | undefined): string | undefined {
   if (!after) return undefined;
   after.setDate(after.getDate() + 1);
   return after.toISOString();
-}
-
-/** Without an admin, an entry comes from the application API or from `clavren-admin`. */
-function byApplication(action: string): boolean {
-  return action.startsWith("activation.") || action.startsWith("check.");
 }
 
 function Entity({ entry, onPick }: { entry: AuditEntry; onPick: (id: string) => void }) {
@@ -62,7 +58,7 @@ function columns(onAdmin: (id: string) => void, onEntity: (id: string) => void):
       label: "Who",
       render: (entry) => {
         const admin = expanded(entry.admin_user);
-        if (!admin) return <span className="muted">{byApplication(entry.action) ? "The application" : "clavren-admin, on the server"}</span>;
+        if (!admin) return <span className="muted">{actorWithoutAdmin(entry.action)}</span>;
         return <button type="button" className="link-button" onClick={() => onAdmin(admin.id)}>{admin.username}</button>;
       },
     },

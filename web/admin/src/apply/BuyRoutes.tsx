@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { BuyPage } from "./BuyPage";
 import { t } from "./i18n";
-import { keptSecret } from "./purchaseSecrets";
+import { kept } from "./purchaseSecrets";
 import { purchaseStatusPath } from "./publicApi";
 import { PurchaseStatusView } from "./PurchaseStatusView";
 
@@ -26,9 +26,22 @@ function findSecret(): string {
   const inFragment = secretInFragment();
   if (inFragment) return inFragment;
   const purchase = new URLSearchParams(window.location.search).get("purchase");
-  const kept = purchase ? keptSecret(purchase) : null;
-  if (kept) window.history.replaceState(null, "", purchaseStatusPath(kept));
-  return kept ?? "";
+  const secret = purchase ? kept(purchase)?.secret : null;
+  if (secret) window.history.replaceState(null, "", purchaseStatusPath(secret));
+  return secret ?? "";
+}
+
+/** Puts the language the buyer paid in back in the address the payment provider returned them to,
+ * which has none. Called before the page's language is chosen. */
+export function restorePurchaseLanguage(): void {
+  const { pathname, search, hash } = window.location;
+  const address = new URLSearchParams(search);
+  const purchase = address.get("purchase");
+  if (pathname.replace(/\/+$/, "") !== PURCHASE_PATH || !purchase || address.has("lang")) return;
+  const lang = kept(purchase)?.lang;
+  if (!lang) return;
+  address.set("lang", lang);
+  window.history.replaceState(null, "", `${PURCHASE_PATH}?${address}${hash}`);
 }
 
 export function PurchaseRoute() {

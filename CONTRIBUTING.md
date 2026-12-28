@@ -1,8 +1,8 @@
-[//]: # ( ---------------------------------------------------------------------- )
-[//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
-[//]: # (+ Created: 	2026/11/02 14:18:55.039726 )
-[//]: # (+ Revised: 	2026/11/09 08:54:53.487099 )
-[//]: # ( ---------------------------------------------------------------------- )
+<!--
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:18:55.039726
++ Revised: 	2026/12/28 14:23:35.668633
+-->
 
 Thank you for your interest in contributing.
 
@@ -53,7 +53,7 @@ Open an issue and include:
 1. Fork the repository
 2. Branch from `main`
 3. Make your change, with tests of every kind it touches (see [docs/spec.md](docs/spec.md#15-testing)): a bug fix starts with a regression test that fails without it
-4. Check that `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `.\scripts\coverage.ps1` (all tests plus the coverage gate) and, for dashboard changes, `npm run build` and `npm run e2e` in `web/admin` pass (see [docs/development.md](docs/development.md)); formatting, lints, tests and the type check also run on every push, and a pull request needs them green
+4. Check that `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `.\scripts\coverage.ps1` (all tests plus the coverage gate) and, for dashboard changes, `npm run build` and `npm run e2e` in `web/admin` pass (see [docs/development.md](docs/development.md)); formatting, lints, tests and the type check also run on every pull request, which needs them green
 5. Commit following the style below
 6. Open a pull request against `main` and describe *why* the change is needed
 
@@ -90,8 +90,8 @@ Commits use a bracketed title line followed by a Conventional Commits body.
 
 ## License
 
-This project is distributed under the [PayBack License (PBL) v2.0](LICENSE).
+This project is distributed under the [PayBack License (PBL) v2.1](LICENSE).
 
 Contributing does not transfer copyright. Non-trivial contributions may entitle contributors to a revenue share, subject to being listed in `CONTRIBUTORS` and a quorum vote among existing contributors.
 
-Personal and non-commercial use is free. Commercial use requires a revenue-share agreement per the PBL v2.0 terms.
+Personal and non-commercial use is free. Commercial use requires a revenue-share agreement per the PBL v2.1 terms.

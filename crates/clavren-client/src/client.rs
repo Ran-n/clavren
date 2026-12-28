@@ -1,11 +1,13 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:10.584826
-+ Revised: 	2026/12/24 12:16:50.430301
++ Revised: 	2026/12/28 14:23:36.119975
 */
 
 //! The licence of one application on this computer: its offline status, and when to check online.
 
+use std::sync::atomic::AtomicU32;
+use std::sync::mpsc::Sender;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use clavren_protocol::check::device_hash;
@@ -15,6 +17,7 @@ use clavren_protocol::token::{self, Claims};
 use ed25519_dalek::SigningKey;
 use jiff::{SignedDuration, Timestamp};
 
+use crate::background::Signal;
 use crate::clock::Clock;
 use crate::config::Config;
 use crate::outcome::Outcome;
@@ -40,6 +43,10 @@ pub struct Client {
     pub(crate) saved_seen: Mutex<Seen>,
     /// What the store held when this program last loaded or saved it.
     pub(crate) stored: Mutex<Stored>,
+    /// How many counts of the trial's time in a row couldn't be saved.
+    pub(crate) unsaved_counts: AtomicU32,
+    /// Wakes the background checker, once there is one.
+    pub(crate) checker: Mutex<Option<Sender<Signal>>>,
 }
 
 /// `value` percent-encoded for a query string: everything but letters, digits and `-._~`.
@@ -65,7 +72,7 @@ impl Client {
         clock: Box<dyn Clock>,
     ) -> Self {
         let mut unreadable = None;
-        let (state, stored) = match store.load() {
+        let (mut state, stored) = match store.load() {
             Ok(Some(bytes)) => (parse_state(&bytes), Stored::Known(Some(bytes))),
             Ok(None) => (State::default(), Stored::Known(None)),
             Err(error @ StoreError::Io { .. }) => {
@@ -78,9 +85,15 @@ impl Client {
                 (State::default(), Stored::Unknown)
             }
         };
+        if let Some(trial) = &mut state.trial {
+            trial.settle();
+        }
+        // also for a state saved before trials
+        state.had_licence |= state.activation.is_some() || state.refusal.is_some();
         let saved_seen = Mutex::new(Seen::of(&state));
         let stored = Mutex::new(stored);
-        Self { config, store, transport, clock, state: Mutex::new(state), unreadable, saved_seen, stored }
+        let (state, checker, unsaved_counts) = (Mutex::new(state), Mutex::new(None), AtomicU32::new(0));
+        Self { config, store, transport, clock, state, unreadable, saved_seen, stored, unsaved_counts, checker }
     }
 
     /// The address of this product's "how to get a key" page on the licence server,
@@ -110,7 +123,7 @@ impl Client {
         if let Some(refusal) = state.refusal {
             return refusal_outcome(refusal);
         }
-        let Some(token) = state.token.as_deref() else { return tokenless_outcome(state) };
+        let Some(token) = state.token.as_deref() else { return self.tokenless_outcome(state) };
         if clock_set_back(state, now) {
             tracing::warn!("the clock is behind the latest time seen; the licence must be checked online");
             return Outcome::NeedsCheck;
@@ -143,6 +156,19 @@ impl Client {
         Ok(claims)
     }
 
+    /// Without a token: waiting for a check; on a running trial, whatever else waits
+    /// ([`Self::waiting`] says what); waiting for a purchase or an application; a trial that can't
+    /// go on; or in need of a key.
+    fn tokenless_outcome(&self, state: &State) -> Outcome {
+        if state.activation.is_some() {
+            return Outcome::NeedsCheck;
+        }
+        match self.trial_outcome(state) {
+            Some(running @ Outcome::Trial { .. }) => running,
+            other => waiting_outcome(state).or(other).unwrap_or(Outcome::NeedsActivation),
+        }
+    }
+
     pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -171,14 +197,13 @@ fn device_public_key(state: &State) -> Option<[u8; 32]> {
     signing_key(state).map(|key| key.verifying_key().to_bytes())
 }
 
-/// Without a token: waiting for a check, for a purchase, for an application, or for a key.
-fn tokenless_outcome(state: &State) -> Outcome {
-    match (&state.activation, &state.application) {
-        (Some(_), _) => Outcome::NeedsCheck,
-        (None, _) if state.purchase.is_some() => Outcome::PurchasePending,
-        (None, Some(Application::Pending { .. })) => Outcome::ApplicationPending,
-        (None, Some(Application::Rejected { reason })) => Outcome::ApplicationRejected { reason: reason.clone() },
-        (None, None) => Outcome::NeedsActivation,
+/// The purchase or application waiting (or rejected) on this computer, if there is one.
+pub(crate) fn waiting_outcome(state: &State) -> Option<Outcome> {
+    match &state.application {
+        _ if state.purchase.is_some() => Some(Outcome::PurchasePending),
+        Some(Application::Pending { .. }) => Some(Outcome::ApplicationPending),
+        Some(Application::Rejected { reason }) => Some(Outcome::ApplicationRejected { reason: reason.clone() }),
+        None => None,
     }
 }
 

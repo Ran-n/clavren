@@ -1,14 +1,15 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:11.161065
-//+ Revised: 	2026/11/23 10:48:12.825526
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:11.161065
++ Revised: 	2026/12/28 14:23:36.323006
+*/
 
 //! Client library for Breren applications: activates a licence key, keeps the device key in a file
 //! only this Windows account can read (DPAPI; other systems plug in their own
 //! [`store::Protector`]), validates the cached activation token offline and renews
 //! it in the background, sends licence applications and activates their key once approved, buys
-//! keys (the buyer pays on the provider's page) and activates the first once paid, and reports a typed outcome the application turns into its own messages. See `docs/spec.md`, section 5, and `docs/client-integration.md`.
+//! keys (the buyer pays on the provider's page) and activates the first once paid, counts the time
+//! an application is open during its trial, and reports a typed outcome the application turns into its own messages. See `docs/spec.md`, section 5, and `docs/client-integration.md`.
 //!
 //! ```no_run
 //! # #[cfg(windows)] {
@@ -44,6 +45,7 @@ mod config;
 #[cfg(windows)]
 mod dpapi;
 mod due;
+mod machine;
 mod online;
 mod outcome;
 mod persist;
@@ -51,6 +53,7 @@ mod purchase_status;
 mod state;
 pub mod store;
 pub mod transport;
+mod trial;
 
 use clavren_protocol::encoding;
 use clavren_protocol::token::TrustedKeys;
@@ -64,7 +67,9 @@ pub use config::Config;
 #[cfg(windows)]
 pub use dpapi::Dpapi;
 pub use due::{PURCHASE_CHECK_INTERVAL, PURCHASE_FAST_CHECKS};
+pub use machine::is_virtual_machine;
 pub use outcome::{Applied, Bought, Outcome, Temporary};
+pub use trial::TRIAL_WARNING;
 
 /// The trusted token keys from `(kid, base64url public key)` pairs, as `clavren-admin
 /// show-public-key` prints them. `None` if a key is malformed.

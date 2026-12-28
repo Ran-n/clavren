@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:48.548363
-//+ Revised: 	2026/11/22 00:10:48.548363
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:48.548363
++ Revised: 	2026/12/28 14:23:35.803611
+*/
 
 //! Asking how a licence application went, and acting on the answer: activate the approved key,
 //! keep waiting, or keep the rejection with the administrator's reason.
@@ -93,22 +93,22 @@ impl Client {
     }
 
     fn rejected(&self, id: Uuid, reason: Option<String>) -> Result<Outcome, Temporary> {
-        let kept = reason.clone();
-        self.update_application(id, move |application| *application = Application::Rejected { reason: kept })?;
+        self.update_application(id, |application| *application = Application::Rejected { reason: reason.clone() })?;
         tracing::warn!("the licence application was rejected");
         Ok(Outcome::ApplicationRejected { reason })
     }
 
     /// Changes the waiting application `id` and saves it; `Err` when another took its place.
-    fn update_application(&self, id: Uuid, change: impl FnOnce(&mut Application)) -> Result<(), Temporary> {
+    fn update_application(&self, id: Uuid, change: impl Fn(&mut Application)) -> Result<(), Temporary> {
         let mut state = self.lock();
-        let mut updated = state.clone();
-        let current = matches!(&updated.application, Some(Application::Pending { id: pending, .. }) if *pending == id);
-        match updated.application.as_mut() {
-            Some(application) if current => change(application),
-            _ => return Err(Temporary::Server("the application changed while asking about it".into())),
+        if !matches!(&state.application, Some(Application::Pending { id: pending, .. }) if *pending == id) {
+            return Err(Temporary::Server("the application changed while asking about it".into()));
         }
-        self.commit(&mut state, updated)?;
+        self.commit_change(&mut state, |updated| {
+            if let Some(application) = updated.application.as_mut() {
+                change(application);
+            }
+        })?;
         Ok(())
     }
 }

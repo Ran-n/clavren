@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.627908
-+ Revised: 	2026/12/24 19:44:21.592400
++ Revised: 	2026/12/28 14:23:39.907668
 -->
 
 # Deployment
@@ -500,7 +500,12 @@ offline.
 - **The first signed release (0.8.0)** is installed by the updater of 0.7.0 and older, which only
   checks the BLAKE3 sum; every update after it checks the signature too.
 
-**Offline days per product (this release).** Each product now has its own offline limit, and
+**Trials (0.9.0).** No product has one until you set it in the **Trial** column of the Products page, and
+only applications built with `clavren-client` 0.9.0 or newer use it. To go back to 0.8.0, put the old
+programs back and then restore the backup made before the upgrade ([Going back](#going-back)):
+0.8.0 refuses the newer database.
+
+**Offline days per product (since 0.6.0).** Each product has its own offline limit, and
 products made before it get 30. If the server had another `CLAVREN_TOKEN_DAYS`, set each
 product's **Offline** days on the Products page after upgrading.
 
@@ -516,7 +521,9 @@ sudo ./deploy/install.sh
 ```
 
 It backs up first, keeps the old programs as `/usr/local/bin/clavren.previous` and
-`clavren-admin.previous`, installs the new ones and restarts.
+`clavren-admin.previous`, installs the new ones and restarts. Run again after a failed upgrade, it
+leaves the `.previous` programs alone. A first installation that stopped halfway goes on where it
+was, with the configuration it wrote.
 
 ### By hand
 
@@ -542,13 +549,16 @@ and the dashboard's Overview looks right.
 ### Going back
 
 ```sh
+sudo systemctl stop clavren
 sudo cp /usr/local/bin/clavren.previous /usr/local/bin/clavren
 sudo cp /usr/local/bin/clavren-admin.previous /usr/local/bin/clavren-admin
-sudo systemctl restart clavren
+sudo systemctl start clavren
 ```
 
-If the old version then refuses to start, the new one changed the database: restore the backup
-made at the start of the upgrade as well ([backup-and-recovery.md](backup-and-recovery.md#restoring)).
+If the old version then doesn't start, the new one had changed the database: also restore your last
+backup from before the upgrade, with `sudo /usr/local/lib/clavren/clavren-restore.sh ARCHIVE`
+([backup-and-recovery.md](backup-and-recovery.md#restoring)). Put the old programs back first: the
+new ones would change the restored database again as soon as they start.
 
 ---
 
@@ -562,7 +572,7 @@ All settings live in `/etc/clavren/clavren.env`. After changing it, run
 | `CLAVREN_DATABASE_URL` | (required) | `postgres://clavren:password@127.0.0.1:5432/clavren` |
 | `CLAVREN_PUBLIC_URL` | (required) | Your `https://` address |
 | `CLAVREN_LISTEN` | `127.0.0.1:8080` | Address and port Clavren listens on |
-| `CLAVREN_DATA_DIR` | `/var/lib/clavren` | Where `master.key` lives |
+| `CLAVREN_DATA_DIR` | `/var/lib/clavren` | Where `master.key` lives. Fixed on an installed server: the services and `install.sh` only use `/var/lib/clavren`, so leave it alone |
 | `CLAVREN_LOG` | `info` | How much to log, e.g. `debug` or `info,clavren=debug` |
 | `CLAVREN_TRUSTED_PROXIES` | `127.0.0.1,::1` | Proxies allowed to tell Clavren the visitor's address, or `none` |
 | `CLAVREN_CLIENT_IP_HEADER` | `cf-connecting-ip` | The header they use (`x-forwarded-for` for Caddy and most proxies) |
@@ -643,8 +653,8 @@ with the real account:
    **Sell online**: its key page then shows **Buy a key**.
 
 Refund in Stripe, not in Clavren: a full refund or a lost dispute revokes the purchase's keys by
-itself. A sandbox purchase issues real keys, so delete them afterwards. Prices in ISK and UGX can't
-be sold this way.
+itself. A sandbox purchase issues real keys, so delete them afterwards. Prices in ISK, MGA and
+UGX can't be sold this way.
 
 ### Where everything is
 

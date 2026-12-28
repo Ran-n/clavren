@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 17:30:06.144775
-+ Revised: 	2026/12/24 17:30:06.144775
++ Revised: 	2026/12/28 14:23:39.251040
 */
 
 //! Opening Stripe's checkout page, and what the buyer gets when Stripe can't or mustn't open one.
@@ -99,8 +99,10 @@ async fn a_stripe_that_cant_be_reached_opens_nothing(pool: PgPool) {
 async fn a_currency_stripe_counts_otherwise_isnt_sold(pool: PgPool) {
     let shop = Shop::new(pool).await;
     let path = format!("/api/admin/products/{}", shop.licensing.product_id);
-    let price = json!({ "price": { "amount": 3000, "currency": "ISK" } });
-    assert!(shop.licensing.admin.call(Method::PATCH, &path, Some(price)).await.status.is_success());
-    opens_nothing(&shop).await;
+    for currency in ["ISK", "MGA", "UGX"] {
+        let price = json!({ "price": { "amount": 3000, "currency": currency } });
+        assert!(shop.licensing.admin.call(Method::PATCH, &path, Some(price)).await.status.is_success());
+        opens_nothing(&shop).await;
+    }
     assert!(shop.stripe.asked.lock().unwrap().is_empty());
 }

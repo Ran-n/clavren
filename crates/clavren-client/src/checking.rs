@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:48.699618
-//+ Revised: 	2026/11/23 10:48:18.397432
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:48.699618
++ Revised: 	2026/12/28 14:23:36.038025
+*/
 
 //! The check that renews the token: ask for a challenge, sign it, send the check, keep the
 //! renewed token. The state lock is never held while waiting for the network.
@@ -14,7 +14,7 @@ use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::client::{Client, signing_key};
+use crate::client::{Client, signing_key, waiting_outcome};
 use crate::online::parsed;
 use crate::outcome::{Outcome, Temporary};
 use crate::state::Application;
@@ -43,12 +43,35 @@ impl Client {
     /// the application went instead ([`Self::check_application`]); with a purchase waiting, how
     /// the purchase went ([`Self::check_purchase`]). A purchase still waiting on an activated
     /// computer is asked about too, so its keys are never lost.
+    ///
+    /// Without a licence, an application with a trial also reports the time used and gets more.
+    /// While the trial runs, that is the answer, and [`Self::waiting`] says what else waits; only
+    /// how a purchase or an approved key ended still comes, once, and doesn't stop the trial:
+    /// [`Self::status`] says whether the application may run.
     pub fn check(&self) -> Result<Outcome, Temporary> {
+        let trial = if self.asks_about_trial() { self.check_trial() } else { Ok(()) };
+        let checked = self.check_subject();
+        match (trial, checked) {
+            // how a purchase or an approved key ended is told once: nothing may hide it
+            (_, Ok(outcome)) if outcome.is_told_once() || outcome.is_licensed() => Ok(outcome),
+            (Err(problem), Ok(_)) => Err(problem),
+            (_, Ok(_)) if self.trial_running() => Ok(self.status()),
+            (_, checked) => checked,
+        }
+    }
+
+    /// An application or purchase is asked about more often than the trial needs.
+    fn asks_about_trial(&self) -> bool {
+        let (now, state) = (self.clock.now(), self.lock());
+        waiting_outcome(&state).is_none() || self.trial_wait(&state, now).is_zero()
+    }
+
+    fn check_subject(&self) -> Result<Outcome, Temporary> {
         let (activation, key) = match self.subject() {
             Subject::Activation(activation, key) => (activation, key),
             Subject::Application => return self.check_application(),
             Subject::Purchase => return self.check_purchase(),
-            Subject::Nothing => return Ok(Outcome::NeedsActivation),
+            Subject::Nothing => return Ok(self.status()),
         };
         self.collect_waiting_purchase();
         let answer = self.post(&format!("/api/v1/activations/{activation}/challenges"), &json!({}))?;

@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:36.392152
-//+ Revised: 	2026/11/23 01:27:36.889835
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:36.392152
++ Revised: 	2026/12/28 14:23:37.837920
+*/
 
 //! The hourly housekeeping task: deletes sessions and challenges that can never be used again and
 //! old check counts, ends purchases still unpaid after 48 hours, and forgets old rate-limit
@@ -11,7 +11,6 @@
 
 use std::time::Duration;
 
-use chrono::TimeDelta;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -37,8 +36,7 @@ pub async fn run_once(state: &AppState) -> Result<Cleaned, sqlx::Error> {
     let sessions = sessions::delete_finished(&state.pool, now, &state.settings.admin).await?;
     let challenges = activations::check_repository::delete_finished_challenges(&state.pool, now).await?;
     let check_counts = activations::check_repository::delete_old_check_counts(&state.pool, now).await?;
-    let stale = now - TimeDelta::hours(purchases::PENDING_HOURS);
-    let purchases_ended = purchases::repository::end_stale(&state.pool, stale, now).await?;
+    let purchases_ended = purchases::end_abandoned(&state.pool, now).await?;
     state.login_failures.prune(now);
     state.public_limits.prune(now);
     Ok(Cleaned { sessions, challenges, check_counts, purchases_ended })

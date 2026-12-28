@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:36:31.986016
-+ Revised: 	2026/12/24 12:05:21.220120
++ Revised: 	2026/12/28 14:23:37.111525
 */
 
 use super::*;
@@ -21,6 +21,7 @@ fn codes_read_back_as_written() {
         ErrorCode::HumanCheckFailed,
         ErrorCode::PurchaseUnknown,
         ErrorCode::PaymentsUnavailable,
+        ErrorCode::TrialUnavailable,
         ErrorCode::RateLimited,
         ErrorCode::InvalidRequest,
         ErrorCode::InternalError,

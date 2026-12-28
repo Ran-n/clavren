@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:36:31.311806
-//+ Revised: 	2026/11/22 00:10:44.696445
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:36:31.311806
++ Revised: 	2026/12/28 14:23:38.500309
+*/
 
 use super::*;
 
@@ -139,4 +139,28 @@ fn a_release_that_isnt_installable_says_why() {
     check.reason = None;
     let older = view(&found(Some(check)), &settings, now());
     assert_eq!(older.available.and_then(|release| release.not_installable), Some(NotInstallable::NotUploaded));
+}
+
+/// Regression: a full disk left status.json empty, and then neither the page nor Update answered.
+#[tokio::test]
+async fn an_unreadable_status_or_request_counts_as_absent() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = UpdateSettings {
+        dir: dir.path().to_path_buf(),
+        status: dir.path().join("status.json"),
+        ..UpdateSettings::default()
+    };
+    std::fs::write(&settings.status, "").unwrap();
+    std::fs::write(dir.path().join(files::INSTALL_REQUEST), "{ not json").unwrap();
+    let found = find(&settings).await.unwrap();
+    assert!(found.status.is_none() && found.requested.is_none());
+}
+
+#[tokio::test]
+async fn an_unreadable_check_names_its_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = UpdateSettings { dir: dir.path().to_path_buf(), ..UpdateSettings::default() };
+    std::fs::write(dir.path().join(files::LATEST), "").unwrap();
+    let error = find(&settings).await.err().unwrap();
+    assert!(format!("{error:?}").contains(files::LATEST), "{error:?}");
 }

@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 10:00:56.258188
-//+ Revised: 	2026/11/23 10:48:19.523353
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 10:00:56.258188
++ Revised: 	2026/12/28 14:23:38.301767
+*/
 
 //! What a payment provider reports after a payment: money refunded, or a dispute (a chargeback)
 //! opened, won or lost. Refunds are made at the provider, never here. When all the money goes back
@@ -118,6 +118,12 @@ pub async fn disputed(state: &AppState, report: Disputed) -> Result<Reported, Ap
     let Some((disputed_at, lost_at)) = next_dispute(&purchase, report.outcome, report.at) else {
         return Ok(Reported::Unchanged);
     };
+    // Stripe may resend a report late: one from before a dispute was won doesn't open it again
+    if report.outcome != DisputeOutcome::Lost
+        && repository::dispute_won_at(&mut *transaction, purchase.id).await?.is_some_and(|won| report.at <= won)
+    {
+        return Ok(Reported::Unchanged);
+    }
     repository::set_dispute(&mut *transaction, purchase.id, disputed_at, lost_at).await?;
     let actor = Actor::system(state.clock.now());
     let revoked = if report.outcome == DisputeOutcome::Lost {
@@ -125,7 +131,7 @@ pub async fn disputed(state: &AppState, report: Disputed) -> Result<Reported, Ap
     } else {
         0
     };
-    let metadata = json!({ "outcome": report.outcome.as_str(), "licences": revoked });
+    let metadata = json!({ "outcome": report.outcome.as_str(), "licences": revoked, "reported_at": report.at });
     record(&mut transaction, &actor, AuditAction::PurchaseDisputed, purchase.id, metadata).await?;
     transaction.commit().await?;
     tracing::info!(purchase = %purchase.id, outcome = report.outcome.as_str(), revoked, "purchase disputed");
@@ -142,9 +148,10 @@ fn next_dispute(purchase: &Purchase, outcome: DisputeOutcome, at: DateTime<Utc>)
     }
     match (outcome, purchase.disputed_at) {
         (DisputeOutcome::Opened, None) => Some((Some(at), None)),
-        (DisputeOutcome::Won, Some(_)) => Some((None, None)),
+        // with none open too: its opening may still come, late, and mustn't count then
+        (DisputeOutcome::Won, _) => Some((None, None)),
         (DisputeOutcome::Lost, opened) => Some((Some(opened.unwrap_or(at)), Some(at))),
-        (DisputeOutcome::Opened, Some(_)) | (DisputeOutcome::Won, None) => None,
+        (DisputeOutcome::Opened, Some(_)) => None,
     }
 }
 

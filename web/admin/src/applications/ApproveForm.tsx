@@ -5,7 +5,7 @@
 
 import type { KeyboardEvent } from "react";
 import { Button } from "../shared/components/Button";
-import { ErrorNotice } from "../shared/components/Notice";
+import { ErrorNotice, Notice } from "../shared/components/Notice";
 import { PriceInput } from "../shared/components/PriceField";
 import { CustomerPicker } from "../licences/CustomerPicker";
 import type { Application } from "./applicationApi";
@@ -24,6 +24,9 @@ export function ApproveForm({ application, onApproved, onCancel }: Props) {
   return (
     <form className="approve-form" aria-label="Approve application" onSubmit={(event) => void form.submit(event)} onKeyDown={onKeyDown}>
       <CustomerPicker choice={form.customer} onChange={form.setCustomer} />
+      {form.lookupFailed && form.customer.kind === "new" && (
+        <Notice tone="warning">Couldn't check whether this applicant is already a customer. If they are, pick them from the list: a second customer with the same email is refused.</Notice>
+      )}
       <label className="field field--narrow">
         <span className="field__label">Expires (optional)</span>
         <input type="date" value={form.expiry} onChange={(event) => form.setExpiry(event.target.value)} />

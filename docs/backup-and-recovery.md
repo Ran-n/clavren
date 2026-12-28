@@ -1,8 +1,8 @@
-[//]: # ( ---------------------------------------------------------------------- )
-[//]: # (+ Authors: 	Ran# <ran.hash@proton.me> )
-[//]: # (+ Created: 	2026/11/03 04:54:17.375058 )
-[//]: # (+ Revised: 	2026/11/22 00:10:47.592532 )
-[//]: # ( ---------------------------------------------------------------------- )
+<!--
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:17.375058
++ Revised: 	2026/12/28 14:23:39.792528
+-->
 
 # Backup and recovery
 
@@ -33,6 +33,8 @@ The script:
 
 - refuses to run when the backup directory is on the system drive (the drive isn't mounted), so it
   never fills the SD card;
+- runs one at a time, and first deletes the work folder an interrupted backup left behind (it holds
+  `master.key`);
 - writes into a work folder on the backup drive and moves the finished archive into place, so a
   half-written archive never looks like a backup;
 - checks the checksum it wrote, records the run in the database (shown on the dashboard's
@@ -122,8 +124,9 @@ Onto a new Pi (after a dead SD card, say), or onto the same one after a mistake.
    ```
 
    It checks the checksum, decrypts if needed, stops `clavren`, replaces the database contents
-   (`pg_restore --clean`, in one transaction), installs `master.key` (clavren, 0600), and starts
-   `clavren` again.
+   (everything in it goes, tables of a newer version included, and the backup comes back, in one
+   transaction: a damaged backup changes nothing), installs `master.key` (clavren, 0600), and starts
+   `clavren` again. To go back to an older version, put its programs back first.
 
 3. Check:
 

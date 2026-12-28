@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:15.963172
-+ Revised: 	2026/12/24 18:33:20.141832
++ Revised: 	2026/12/28 14:23:38.011554
 */
 
 //! Products: the applications that use Clavren. A product's `code` is the audience of every token
@@ -30,6 +30,7 @@ use uuid::Uuid;
 use crate::audit::{self, Actor, AuditAction, AuditEntry};
 use crate::http::error::ApiError;
 use crate::licences::{self, Deleted};
+use crate::lock_order;
 use crate::money::PriceColumns;
 use checks::*;
 
@@ -42,6 +43,8 @@ pub const MIN_OFFLINE_DAYS: i32 = 2;
 /// The most: ten years, so the limit is always a real one. There is deliberately no "forever": an
 /// application that is never online would never learn its licence was revoked or reset.
 pub const MAX_OFFLINE_DAYS: i32 = 3650;
+/// The longest trial: 1,000 hours of running time. The shortest is a minute.
+pub const MAX_TRIAL_MINUTES: i32 = 60_000;
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct Product {
@@ -62,6 +65,9 @@ pub struct Product {
     /// How many days its applications keep working without reaching the server: every token of
     /// its licences lasts this long (capped at the licence's expiry).
     pub offline_days: i32,
+    /// How many minutes of running time it can be tried on each computer without a key; `null`:
+    /// it has no trial.
+    pub trial_minutes: Option<i32>,
     /// Its price per key, which issuing fills in for each new licence; `null`: none.
     #[sqlx(flatten)]
     pub price: PriceColumns,
@@ -86,6 +92,7 @@ pub async fn delete_with_licences(
     actor: &Actor,
     product: &Product,
 ) -> Result<Deleted, ApiError> {
+    lock_order::before_product_licences(&mut *connection, product.id).await?;
     let ids = licences::repository::ids_of_product(&mut *connection, product.id).await?;
     let deleted = licences::delete_locked(&mut *connection, actor, &ids, false).await?;
     repository::delete(&mut *connection, product.id).await?;

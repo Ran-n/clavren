@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/24 23:19:14.722970
++ Revised: 	2026/12/28 14:23:35.610247
 -->
 
 # Changelog
@@ -12,8 +12,57 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ## [Unreleased]
 
+### Added
+
+- Trials measured in running time: a product's **Trial** on the Products page (1 minute to 1,000 hours, none by default) is how long each computer may use it without a key. Only the time the application is open counts, it needs the internet only to start, and deleting the application's data or, on most computers, installing Windows again doesn't start another. Virtual machines get none. The key page says how long it is, in English, Galician and Spanish
+- `clavren-client`: `Config::with_trial` gives an application its product's trial, with the outcomes `Trial`, `TrialNotStarted` and `TrialEnded`, `Outcome::may_run`, `Client::waiting`, `TRIAL_WARNING` and `is_virtual_machine`. An application that doesn't call it behaves as before and sends nothing without a key
+- A **Third-party licences** link in About, which opens a text file with the licences of the dashboard's packages and the server's crates
+- Public API: `POST /api/v1/trials`, the error `trial_unavailable`, and `trial_minutes` on a product's key page. Admin API: the products' `trial_minutes`
+
+### Changed
+
+- The license is now PBL v2.1; earlier releases stay under v2.0
+- `clavren-client`: `Outcome` has three more variants, so an application that matches every one needs a branch for them when it updates
+- A product's code can no longer change once computers tried it, as when it has licences
+
 ### Fixed
 
+- `clavren-client`: a licence revoked right after a new key replaced a revoked one wasn't reported while the application stayed open
+- `clavren-client`: a purchase started with the background checker running could wait up to an hour before it was first asked about, instead of being asked about at once
+- `clavren-client`: an expired licence forgot when it expired at its second refused check
+- `clavren-client`: after a clock that was far ahead was put right, the next check could be due months later
+- Prices in Malagasy ariary (MGA) would have been charged at a hundred times their value through Stripe; they are refused, as ISK and UGX
+- A product's code is found whatever its case in the public addresses and by the applications
+- Behind a proxy that adds its own `X-Forwarded-For` line, a client could choose the address its rate limits counted
+- Other spellings of a username that the database folds into it got sign-in attempts of their own
+- Deleting a customer while approving their application could fail with a server error
+- The audit log named `clavren-admin` for failed sign-ins, applications, purchases and the licences and customers they made; it now names who acted
+- A buyer who chose a language with `?lang=` came back from paying to a page in the browser's language
+- The Purchases page's **Columns** menu was empty
+- `clavren-client`: starting two purchases at once kept only the second one's secret, so paying in the first checkout gave no keys
+- The Licences page kept filtering by a customer deleted since, and opened empty
+- Deleting a licence, a customer or a product at the same moment as a refund, or as each other, could fail with a server error
+- A dispute already won showed as open again when Stripe resent an older report
+- Exporting licences failed when one of them was revoked at the same moment
+- A failure at Cloudflare's human check told the applicant they had failed it
+- An application's status link with a slash before the `#` showed an empty application form
+- Listening on `[::]`, an IPv4 proxy wasn't recognised as trusted, so every visitor shared its rate limits and the audit log recorded its address
+- A date typed halfway in a licence's expiry, or in the bulk **Edit expiry**, made the licence permanent; it is refused
+- The application status page kept showing the previous application's result, key included, after changing to another link in the same tab
+- The public pages wrote dates in English to Galician readers in browsers without Galician data
+- **Pay with card** could stay busy after going back from the payment provider
+- An error from a refused **Reject** stayed in the **Delete** question of the same application
+- After a refused inline edit or confirmation the keyboard lost its place, so Escape didn't cancel
+- Approving an application said nothing when the applicant's existing customer couldn't be looked up; it now warns
+- Purchases ended by the housekeeping after 48 hours weren't in the audit log
+- A null character in a text was a server error instead of a refused request
+- Restoring a backup from an older version over a newer database stopped at the newer tables, so going back to a previous release failed
+- On a full disk an update could leave an empty status file, after which the dashboard's **Update** stopped working
+- `install.sh` run again after a failed upgrade replaced the `.previous` programs with the broken ones, and a first installation that stopped halfway couldn't be finished without a backup drive
+- An interrupted backup left its work folder, with `master.key` in it, on the backup drive; the next backup now deletes it, and only one runs at a time
+- `install.sh` stopped halfway when the backup share refused a change of owner
+- The advice for going back to a previous version now says to stop Clavren first and when the database needs its backup restored too
+- Docs: what the daily check sends, how often updates are looked for, and what Cloudflare can see behind a tunnel
 - `clavren-client` couldn't activate or check a licence on networks that inspect HTTPS (many schools and companies), because it trusted only its built-in certificates; it now trusts the ones the computer trusts
 - On Windows, the test that parses the deploy scripts uses Git's bash; it took WSL's, which fails while WSL is starting
 

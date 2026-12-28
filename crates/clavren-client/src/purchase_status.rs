@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 10:48:18.476461
-//+ Revised: 	2026/11/23 10:48:18.476461
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 10:48:18.476461
++ Revised: 	2026/12/28 14:23:36.525501
+*/
 
 //! Asking how a purchase went, and acting on the answer: activate the first key once paid and
 //! keep every key for the application to show, keep waiting, or forget a purchase that ended or
@@ -94,7 +94,7 @@ impl Client {
             return Err(Temporary::Server("the purchase changed while asking about it".into()));
         }
         if self.lock().activation.is_some() {
-            self.keep_purchased(id, keys)?;
+            self.keep_purchased(id, &keys)?;
             return Ok(self.status());
         }
         let outcome = match self.activate(&keys[0]) {
@@ -110,16 +110,16 @@ impl Client {
         if !outcome.is_licensed() {
             tracing::warn!(?outcome, "the purchased key couldn't be activated; its keys are kept");
         }
-        self.keep_purchased(id, keys)?;
+        self.keep_purchased(id, &keys)?;
         Ok(outcome)
     }
 
     /// Ends the purchase `id` and keeps its keys for [`Self::purchased_keys`].
-    fn keep_purchased(&self, id: Uuid, keys: Vec<String>) -> Result<(), Temporary> {
-        self.change_purchase(id, move |state| {
+    fn keep_purchased(&self, id: Uuid, keys: &[String]) -> Result<(), Temporary> {
+        self.change_purchase(id, |state| {
             state.purchase = None;
             // keys of an earlier purchase nobody read yet stay: they were paid for
-            let unread = std::mem::replace(&mut state.purchased_keys, keys);
+            let unread = std::mem::replace(&mut state.purchased_keys, keys.to_vec());
             state.purchased_keys.extend(unread);
         })
     }
@@ -147,14 +147,12 @@ impl Client {
 
     /// Changes the state while the purchase `id` is the one waiting, and saves it; `Err` when
     /// another took its place.
-    fn change_purchase(&self, id: Uuid, change: impl FnOnce(&mut crate::state::State)) -> Result<(), Temporary> {
+    fn change_purchase(&self, id: Uuid, change: impl Fn(&mut crate::state::State)) -> Result<(), Temporary> {
         let mut state = self.lock();
         if state.purchase.as_ref().map(|purchase| purchase.id) != Some(id) {
             return Err(Temporary::Server("the purchase changed while asking about it".into()));
         }
-        let mut changed = state.clone();
-        change(&mut changed);
-        self.commit(&mut state, changed)?;
+        self.commit_change(&mut state, change)?;
         Ok(())
     }
 }

@@ -30,6 +30,7 @@ export function useInlinePrice({ price, onSave, fallback }: Options) {
     finishing.current = false;
   }
   function cancel() {
+    if (saving) return;
     finishing.current = true;
     setDraft(null);
     setError(null);

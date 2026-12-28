@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:36.155294
-//+ Revised: 	2026/11/03 04:54:20.437716
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:36.155294
++ Revised: 	2026/12/28 14:23:37.522423
+*/
 
 //! Extractors whose rejections use the API's error format instead of axum's plain text: JSON
 //! bodies, query strings and path parameters.
@@ -43,6 +43,10 @@ where
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         let query = parts.uri.query().unwrap_or_default();
+        if query.contains("%00") {
+            // PostgreSQL's text can't hold it
+            return Err(ApiError::invalid_request("the query string must not contain a null character"));
+        }
         let without_expand: String = form_urlencoded::Serializer::new(String::new())
             .extend_pairs(form_urlencoded::parse(query.as_bytes()).filter(|(name, _)| name != "expand"))
             .finish();

@@ -131,8 +131,11 @@ textarea {
 }
 
 input:disabled,
+input[readonly],
 select:disabled,
-textarea:disabled {
+select[aria-disabled="true"],
+textarea:disabled,
+textarea[readonly] {
   opacity: 0.6;
 }
 

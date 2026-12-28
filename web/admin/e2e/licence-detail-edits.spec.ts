@@ -78,3 +78,49 @@ test("a revoked licence's reason is edited in place; a live one has none to edit
   await expect(admin.getByRole("button", { name: "Edit revocation reason" })).toHaveText("Duplicate order");
   expect((await licence(api, issued.id)).revocation_reason).toBe("Duplicate order");
 });
+
+test("a date typed halfway is refused, not saved as permanent", async ({ admin, api }) => {
+  const product = await createProduct(api);
+  const issued = (await issue(api, product.id, { expires_at: "2028-01-31T23:59:59Z" })).licences[0]!;
+  await admin.goto(`/admin/licences/${issued.id}`);
+  const edit = admin.getByRole("button", { name: "Edit expiry date" });
+  await edit.click();
+  const field = admin.getByLabel("expiry date", { exact: true });
+  await field.press("Delete"); // clears the day only
+  expect(await field.evaluate((input: HTMLInputElement) => [input.value, input.validity.badInput])).toEqual(["", true]);
+  await field.press("Enter");
+  await expect(admin.getByRole("alert")).toHaveText("Enter a whole date, or clear the field.");
+  await admin.getByRole("heading", { level: 1 }).click(); // leaving it saves nothing either
+  await expect(admin.getByRole("alert")).toHaveText("Enter a whole date, or clear the field.");
+  expect((await licence(api, issued.id)).expires_at).toBe("2028-01-31T23:59:59Z");
+  await field.press("Escape");
+  await expect(edit).toHaveText("31 Jan 2028");
+
+  // cleared whole, it is permanent
+  await edit.click();
+  await field.fill("");
+  await field.press("Enter");
+  await expect(edit).toHaveText("Permanent");
+  expect((await licence(api, issued.id)).expires_at).toBeNull();
+});
+
+test("a refused save leaves the keyboard in the field, so Escape cancels", async ({ admin, api }) => {
+  const product = await createProduct(api);
+  const issued = (await issue(api, product.id)).licences[0]!;
+  await admin.goto(`/admin/licences/${issued.id}`);
+  await admin.route(`**/api/admin/licences/${issued.id}*`, (route) =>
+    route.request().method() === "PATCH"
+      ? route.fulfill({ status: 500, json: { error: "internal_error", message: "", server_time: "2027-03-01T09:30:00Z" } })
+      : route.fallback(),
+  );
+  for (const [name, label, text] of [["Edit notes", "notes", "New note"], ["Edit price", "price", "5"]] as const) {
+    await admin.getByRole("button", { name }).click();
+    const field = admin.getByLabel(label, { exact: true });
+    await field.fill(text);
+    await field.press("Enter");
+    await expect(admin.getByRole("alert")).toBeVisible();
+    await expect(field).toBeFocused();
+    await admin.keyboard.press("Escape");
+    await expect(field).toHaveCount(0);
+  }
+});

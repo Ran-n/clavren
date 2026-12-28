@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:51.588756
-//+ Revised: 	2026/11/22 00:10:51.588756
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:51.588756
++ Revised: 	2026/12/28 14:23:39.333233
+*/
 
 //! `clavren-update.sh`, the root updater: a signed release installs, and a missing or wrong
 //! signature, a wrong hash and a tampered bundle each stop it, the first three before the bundle
@@ -114,6 +114,29 @@ fn a_tampered_bundle_is_downloaded_but_never_installed() {
     assert_eq!(message, "The download didn't match its checksum, so nothing was installed.");
     assert_eq!(world.forge.requests(&bundle_path(&bundle)), 1);
     assert_eq!(installed(&world), None);
+}
+
+/// Regression: on a full disk an empty file replaced the status, and the server couldn't read it.
+#[test]
+fn a_status_that_cannot_be_written_leaves_the_last_one() {
+    needs_tools!();
+    let world = World::new();
+    world.serve_everywhere(NEWER);
+    std::fs::write(world.path("status/status.json"), "the last status").unwrap();
+    // jq as on a full disk: it reads, but what it should write fails
+    let jq = world.path("full-disk/jq");
+    std::fs::create_dir_all(jq.parent().unwrap()).unwrap();
+    std::fs::write(&jq, "#!/bin/bash\n[[ $1 == -n ]] && exit 2\nPATH=${PATH#*:} exec jq \"$@\"\n").unwrap();
+    std::process::Command::new("chmod").arg("755").arg(&jq).status().unwrap();
+    let path = format!("{}:{}", jq.parent().unwrap().display(), std::env::var("PATH").unwrap());
+    request(&world, NEWER);
+    let output = world.run("clavren-update.sh", &[("PATH", &path)]);
+    assert!(!output.status.success());
+    assert!(text(&output).contains("the status file could not be written either"), "{}", text(&output));
+    assert_eq!(std::fs::read_to_string(world.path("status/status.json")).unwrap(), "the last status");
+    let left: Vec<_> =
+        std::fs::read_dir(world.path("status")).unwrap().flatten().map(|file| file.file_name()).collect();
+    assert!(!left.iter().any(|name| name.to_string_lossy().starts_with(".status.")), "{left:?}");
 }
 
 #[test]

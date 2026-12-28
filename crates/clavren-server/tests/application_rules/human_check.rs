@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:05:24.876072
-//+ Revised: 	2026/11/14 12:05:24.876072
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:05:24.876072
++ Revised: 	2026/12/28 14:23:38.632629
+*/
 
 //! The web form's human check (Cloudflare Turnstile).
 
@@ -73,4 +73,10 @@ async fn a_human_check_answering_with_something_else_takes_nothing(pool: PgPool)
 async fn without_turnstile_keys_the_web_form_has_no_human_check(pool: PgPool) {
     let applying = Applying::new(pool).await;
     assert_eq!(applying.apply(json!({ "source": "web" })).await.status, StatusCode::CREATED);
+}
+
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn cloudflare_failing_to_check_isnt_the_applicants_failure(pool: PgPool) {
+    let body = r#"{"success":false,"error-codes":["internal-error"]}"#;
+    a_broken_human_check_takes_nothing(pool, StatusCode::OK, body).await;
 }

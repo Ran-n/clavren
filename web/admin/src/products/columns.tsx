@@ -1,5 +1,5 @@
 // The products table's columns: each field edited in place, the price, the logo and
-// website its public pages show, offline days, state, how
+// website its public pages show, offline days, trial, state, how
 // buyers get a key (applications and selling online, with their links to copy), and the row's
 // actions (licences, activate, deactivate, delete).
 
@@ -13,6 +13,7 @@ import type { Price, Product } from "../shared/types";
 import { GettingAKey, type Selling } from "./GettingAKey";
 import { OfflineDays } from "./OfflineDays";
 import { ProductPicture } from "./ProductPicture";
+import { TrialTime } from "./TrialTime";
 
 export type Field = "code" | "name" | "description" | "message_template" | "key_instructions" | "website_url";
 
@@ -23,6 +24,7 @@ export type RowActions = {
   ask: (product: Product, action: "deactivate" | "delete") => void;
   setApplications: (product: Product, open: boolean) => void;
   setOfflineDays: (product: Product, days: number) => Promise<void>;
+  setTrial: (product: Product, minutes: number | null) => Promise<void>;
   setPrice: (product: Product, price: Price | null) => Promise<void>;
   /** Saves the logo's SVG; `null` removes it. */
   setLogo: (product: Product, svg: string | null) => Promise<void>;
@@ -31,7 +33,7 @@ export type RowActions = {
   counting: string | null;
 };
 
-export function columns({ save, setActive, ask, setApplications, setOfflineDays, setPrice, setLogo, selling, counting }: RowActions): Column<Product>[] {
+export function columns({ save, setActive, ask, setApplications, setOfflineDays, setTrial, setPrice, setLogo, selling, counting }: RowActions): Column<Product>[] {
   return [
     { key: "name", label: "Name", render: (product) => <InlineText label="name" value={product.name} maxLength={200} onSave={(value) => save(product, "name", value)} /> },
     { key: "code", label: "Code", render: (product) => <InlineText label="code" value={product.code} maxLength={63} display={<code>{product.code}</code>} onSave={(value) => save(product, "code", value)} /> },
@@ -62,6 +64,7 @@ export function columns({ save, setActive, ask, setApplications, setOfflineDays,
       ),
     },
     { key: "offline", label: "Offline", render: (product) => <OfflineDays days={product.offline_days} onSave={(days) => setOfflineDays(product, days)} /> },
+    { key: "trial", label: "Trial", render: (product) => <TrialTime minutes={product.trial_minutes} onSave={(minutes) => setTrial(product, minutes)} /> },
     { key: "state", label: "State", render: (product) => (product.is_active ? <Badge tone="good">Active</Badge> : <Badge tone="neutral">Inactive</Badge>) },
     { key: "getting_a_key", label: "Getting a key", render: (product) => <GettingAKey product={product} setApplications={setApplications} selling={selling} /> },
     {

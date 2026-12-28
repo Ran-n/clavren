@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:16.753452
-+ Revised: 	2026/12/24 23:16:15.477368
++ Revised: 	2026/12/28 14:23:38.724537
 */
 
 //! Backups: a `pg_dump` archive, as `deploy/clavren-backup.sh` makes it, restores into an empty
@@ -12,7 +12,7 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
@@ -21,7 +21,7 @@ use common::admin::PASSWORD;
 use common::api::{Call, client, sign_in};
 use common::device::Device;
 use common::licensing::{Licensing, PRODUCT};
-use common::postgres::{database_url, pg_tool, run};
+use common::postgres::{bash, database_url, pg_tool, run};
 use common::{test_app, test_state};
 use serde_json::json;
 // The database names are made here or by sqlx::test, never from input.
@@ -79,20 +79,6 @@ async fn a_backup_restores_into_an_empty_database(pool: PgPool) {
         .execute(&mut server)
         .await
         .unwrap();
-}
-
-/// Git's bash on Windows: plain `bash` there is WSL's, which fails while WSL is starting.
-fn bash() -> PathBuf {
-    if !cfg!(windows) {
-        return "bash".into();
-    }
-    let git = Command::new("git").arg("--exec-path").output().expect("git is installed");
-    let folder = PathBuf::from(String::from_utf8(git.stdout).unwrap().trim());
-    folder
-        .ancestors()
-        .map(|above| above.join("bin/bash.exe"))
-        .find(|bash| bash.is_file())
-        .expect("Git for Windows has bash")
 }
 
 #[test]

@@ -1,11 +1,11 @@
-// The question a product's row is asking (deactivate, delete, a lower offline limit, or stop
-// selling online): the deletes' licence count is looked up first, and only the latest question
-// about a product stands.
+// The question a product's row is asking (deactivate, delete, a lower offline limit, a shorter or
+// removed trial, or stop selling online): the deletes' licence count is looked up first, and only
+// the latest question about a product stands.
 
 import { useRef, useState } from "react";
 import { api, get } from "../shared/api";
 import type { Product } from "../shared/types";
-import { type Pending, type Usage } from "./productQuestions";
+import { trialQuestion, type Pending, type Usage } from "./productQuestions";
 import type { useProductSaves } from "./useProductSaves";
 
 type Deps = {
@@ -14,6 +14,29 @@ type Deps = {
   setError: (error: unknown) => void;
 };
 
+/** The changes that save at once or put a question up first. */
+function changes({ save, setError, show }: Pick<Deps, "save" | "setError"> & { show: (question: Pending) => void }) {
+  return {
+    /** More days only give users more time, so they save at once; fewer ask first. */
+    async setOfflineDays(product: Product, days: number) {
+      setError(null);
+      if (days >= product.offline_days) return save(product, "offline_days", days);
+      show({ id: product.id, action: "offline", days });
+    },
+    /** A longer trial, or a new one, saves at once; a shorter one or none asks first. */
+    async setTrial(product: Product, minutes: number | null) {
+      setError(null);
+      const question = trialQuestion(product, minutes);
+      if (!question) return save(product, "trial_minutes", minutes);
+      show(question);
+    },
+    askStopSelling(product: Product) {
+      setError(null);
+      show({ id: product.id, action: "stop_selling" });
+    },
+  };
+}
+
 export function useProductQuestion({ save, reload, setError }: Deps) {
   const [pending, setPending] = useState<Pending>(null);
   // which question about a product is the latest, so a slow answer about another one is dropped
@@ -21,19 +44,12 @@ export function useProductQuestion({ save, reload, setError }: Deps) {
   /** The product whose licences the server is counting, before its delete warning shows. */
   const [counting, setCounting] = useState<string | null>(null);
 
-  /** More days only give users more time, so they save at once; fewer ask first. */
-  async function setOfflineDays(product: Product, days: number) {
-    setError(null);
-    if (days >= product.offline_days) return save(product, "offline_days", days);
+  /** Puts a question up: it is now the latest one. */
+  function show(question: Pending) {
     asked.current += 1;
-    setPending({ id: product.id, action: "offline", days });
+    setPending(question);
   }
-
-  function askStopSelling(product: Product) {
-    setError(null);
-    asked.current += 1;
-    setPending({ id: product.id, action: "stop_selling" });
-  }
+  const { setOfflineDays, setTrial, askStopSelling } = changes({ save, setError, show });
 
   /** A delete is counted by the server first; without the count there is no warning to show. */
   async function ask(product: Product, action: "deactivate" | "delete") {
@@ -57,6 +73,8 @@ export function useProductQuestion({ save, reload, setError }: Deps) {
   async function confirm(product: Product, question: NonNullable<Pending>) {
     if (question.action === "deactivate") await save(product, "is_active", false);
     else if (question.action === "offline") await save(product, "offline_days", question.days);
+    else if (question.action === "shorten_trial") await save(product, "trial_minutes", question.minutes);
+    else if (question.action === "stop_trial") await save(product, "trial_minutes", null);
     else if (question.action === "stop_selling") await save(product, "sells_online", false);
     else {
       await api("DELETE", `/products/${product.id}`);
@@ -65,7 +83,7 @@ export function useProductQuestion({ save, reload, setError }: Deps) {
     setPending(null);
   }
 
-  return { pending, counting, ask, askStopSelling, setOfflineDays, confirm, cancel: () => setPending(null) };
+  return { pending, counting, ask, askStopSelling, setOfflineDays, setTrial, confirm, cancel: () => setPending(null) };
 }
 
 export type ProductQuestionView = ReturnType<typeof useProductQuestion>;

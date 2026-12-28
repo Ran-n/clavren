@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/23 01:27:34.587925
-+ Revised: 	2026/12/24 17:30:04.483281
++ Revised: 	2026/12/28 14:23:38.341038
 */
 
 //! Database access for purchases.
@@ -64,6 +64,18 @@ pub async fn find(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Purc
 /// The purchase, locked until the transaction ends, so two reports of one payment issue once.
 pub async fn find_for_update(connection: &mut PgConnection, id: Uuid) -> Result<Option<Purchase>, sqlx::Error> {
     sqlx::query_as(select_purchases!("WHERE id = $1 FOR UPDATE")).bind(id).fetch_optional(connection).await
+}
+
+/// When the provider says the purchase's last won dispute was won, as the audit log recorded it: a
+/// won dispute leaves nothing on the purchase.
+pub async fn dispute_won_at(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT max((metadata->>'reported_at')::timestamptz) FROM audit_logs
+         WHERE entity_id = $1 AND action = 'purchase.disputed' AND metadata->>'outcome' = 'won'",
+    )
+    .bind(id)
+    .fetch_one(executor)
+    .await
 }
 
 /// The purchase whose secret hashes to `secret_hash`.
@@ -159,20 +171,22 @@ pub async fn end_pending(executor: impl PgExecutor<'_>, id: Uuid, at: DateTime<U
     Ok(ended.rows_affected() == 1)
 }
 
-/// Ends every purchase still pending that started before `started_before`; returns how many.
+/// Ends every purchase still pending that started before `started_before`; returns their IDs.
 pub async fn end_stale(
     executor: impl PgExecutor<'_>,
     started_before: DateTime<Utc>,
     at: DateTime<Utc>,
-) -> Result<u64, sqlx::Error> {
-    let ended = sqlx::query(
-        "UPDATE purchases SET ended_at = $2 WHERE paid_at IS NULL AND ended_at IS NULL AND created_at < $1",
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "UPDATE purchases SET ended_at = $2
+         WHERE id IN (SELECT id FROM purchases WHERE paid_at IS NULL AND ended_at IS NULL AND created_at < $1
+                      ORDER BY id FOR UPDATE)
+         RETURNING id",
     )
     .bind(started_before)
     .bind(at)
-    .execute(executor)
-    .await?;
-    Ok(ended.rows_affected())
+    .fetch_all(executor)
+    .await
 }
 
 /// Marks the keys collected, the first time; `true` when this was the first time.

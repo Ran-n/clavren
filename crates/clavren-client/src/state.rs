@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:11.617928
-+ Revised: 	2026/12/24 12:05:07.526157
++ Revised: 	2026/12/28 14:23:36.567113
 */
 
 //! What the client keeps between runs: the device key, the activation, the cached token, the
@@ -10,12 +10,14 @@
 //! from the server's at the last answer, when it last checked, a definitive refusal it was
 //! given, a licence application it sent (its secret while it waits, the reason once rejected),
 //! and a purchase it started (its secret while it waits, then its keys until the application
-//! reads them). All of it is stored protected (see [`crate::store`]).
+//! reads them), and the time used of its trial. All of it is stored protected (see [`crate::store`]).
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroize;
+
+pub use crate::trial::saved::Trial;
 
 #[derive(Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct State {
@@ -51,6 +53,12 @@ pub struct State {
     /// The keys of paid purchases, until the application reads them.
     #[serde(default)]
     pub purchased_keys: Vec<String>,
+    /// The trial, once the server was asked about it.
+    #[serde(default)]
+    pub trial: Option<Trial>,
+    /// Whether this computer ever had a licence: then it has no trial, whatever became of it.
+    #[serde(default)]
+    pub had_licence: bool,
 }
 
 /// A purchase this computer started, waiting for the payment.
@@ -147,6 +155,8 @@ impl std::fmt::Debug for State {
             .field("application", &self.application)
             .field("purchase", &self.purchase)
             .field("purchased_keys", &self.purchased_keys.len())
+            .field("trial", &self.trial)
+            .field("had_licence", &self.had_licence)
             .finish()
     }
 }

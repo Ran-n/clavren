@@ -26,6 +26,8 @@ export type Product = {
   has_logo: boolean;
   /** How many days its applications keep working without reaching the server (2 to 3,650). */
   offline_days: number;
+  /** How many minutes a computer may use it without a key, counted while it is open; `null` for no trial. */
+  trial_minutes: number | null;
   /** Its price per key, filled in for each new licence. */
   price: Price | null;
   /** Whether buyers can buy its keys online, through a payment provider. */

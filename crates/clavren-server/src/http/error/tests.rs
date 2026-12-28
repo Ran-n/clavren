@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:36:30.548240
-//+ Revised: 	2026/11/23 01:27:37.562430
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:36:30.548240
++ Revised: 	2026/12/28 14:23:37.483116
+*/
 
 use axum::body::to_bytes;
 
@@ -47,6 +47,7 @@ async fn public_refusals_carry_their_status_and_the_server_time() {
         (ErrorCode::HumanCheckFailed, StatusCode::FORBIDDEN),
         (ErrorCode::PurchaseUnknown, StatusCode::NOT_FOUND),
         (ErrorCode::PaymentsUnavailable, StatusCode::SERVICE_UNAVAILABLE),
+        (ErrorCode::TrialUnavailable, StatusCode::FORBIDDEN),
         (ErrorCode::ChallengeInvalid, StatusCode::UNAUTHORIZED),
         (ErrorCode::LicenceExpired, StatusCode::FORBIDDEN),
         (ErrorCode::RateLimited, StatusCode::TOO_MANY_REQUESTS),

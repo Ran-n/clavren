@@ -39,6 +39,12 @@ export const en = {
   "key.askSeller": "Ask the seller of {product} for a licence key.",
   "key.buy": "Buy a key — {price}",
   "key.website": "More about {product}",
+  "key.trial": "You can try {name} for {time} without a key. The time counts only while it's open.",
+  "time.hourOne": "{count} hour",
+  "time.hourMany": "{count} hours",
+  "time.minuteOne": "{count} minute",
+  "time.minuteMany": "{count} minutes",
+  "time.hoursAndMinutes": "{hours} {minutes}",
 
   "status.looking": "Looking up your application…",
   "status.sent": "Your application was sent. Keep this page's link: it is the only way to see how it went and to collect your key.",

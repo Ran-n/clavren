@@ -39,6 +39,12 @@ export const gl: Messages = {
   "key.askSeller": "Pídelle unha clave de licenza a quen vende {product}.",
   "key.buy": "Mercar unha clave — {price}",
   "key.website": "Máis sobre {product}",
+  "key.trial": "Podes probar {name} durante {time} sen clave. O tempo só conta mentres está aberto.",
+  "time.hourOne": "{count} hora",
+  "time.hourMany": "{count} horas",
+  "time.minuteOne": "{count} minuto",
+  "time.minuteMany": "{count} minutos",
+  "time.hoursAndMinutes": "{hours} e {minutes}",
 
   "status.looking": "Buscando a túa solicitude…",
   "status.sent": "Enviouse a túa solicitude. Garda a ligazón desta páxina: é o único xeito de ver como foi e de recoller a túa clave.",

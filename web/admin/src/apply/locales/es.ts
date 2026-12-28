@@ -39,6 +39,12 @@ export const es: Messages = {
   "key.askSeller": "Pide una clave de licencia a quien vende {product}.",
   "key.buy": "Comprar una clave — {price}",
   "key.website": "Más sobre {product}",
+  "key.trial": "Puedes probar {name} durante {time} sin clave. El tiempo solo cuenta mientras está abierto.",
+  "time.hourOne": "{count} hora",
+  "time.hourMany": "{count} horas",
+  "time.minuteOne": "{count} minuto",
+  "time.minuteMany": "{count} minutos",
+  "time.hoursAndMinutes": "{hours} y {minutes}",
 
   "status.looking": "Buscando tu solicitud…",
   "status.sent": "Se ha enviado tu solicitud. Guarda el enlace de esta página: es la única forma de ver cómo fue y de recoger tu clave.",

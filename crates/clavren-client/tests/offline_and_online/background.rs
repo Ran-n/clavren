@@ -1,10 +1,12 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:22.846989
-+ Revised: 	2026/12/24 12:05:17.240792
++ Revised: 	2026/12/28 14:23:36.828051
 */
 
 //! The background checker.
+
+use serde_json::json;
 
 use super::*;
 
@@ -104,6 +106,27 @@ fn a_panicking_callback_doesnt_end_the_checks() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(computer.server.calls.load(Ordering::SeqCst) > calls);
+    checks.stop();
+}
+
+/// Regression: the second revocation looked like the first, already told, so an application that
+/// was open all along stayed unlocked.
+#[test]
+fn a_new_key_revoked_as_the_old_one_was_is_told_again() {
+    let computer = Computer::new();
+    let client = Arc::new(computer.activated());
+    computer.advance(days(1));
+    computer.server.set_mode(Mode::Refuse("licence_revoked", 403));
+    let (tell, told) = mpsc::channel();
+    let checks = Background::spawn(client.clone(), move |outcome| tell.send(outcome).unwrap()).unwrap();
+    assert_eq!(told.recv_timeout(Duration::from_secs(10)).unwrap(), Outcome::Revoked);
+
+    // a token it can't use has it check at once, and by then the new key is revoked too
+    let revoked = json!({ "error": "licence_revoked", "message": "no", "server_time": computer.clock.now() });
+    computer.server.script("/challenges", Scripted::Answer(403, revoked));
+    computer.server.set_mode(Mode::UntrustedToken);
+    assert_eq!(client.activate(KEY).unwrap(), Outcome::NeedsCheck);
+    assert_eq!(told.recv_timeout(Duration::from_secs(10)).unwrap(), Outcome::Revoked);
     checks.stop();
 }
 

@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:05:25.320607
-//+ Revised: 	2026/11/23 10:48:17.571454
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:05:25.320607
++ Revised: 	2026/12/28 14:23:38.679962
+*/
 
 //! A product's key page.
 
@@ -59,4 +59,13 @@ async fn an_inactive_or_unknown_product_has_no_key_page(pool: PgPool) {
     assert_eq!(bodies[0], bodies[1], "inactive and unknown read the same");
     assert_eq!(bodies[0]["error"], "product_unavailable");
     assert!(logs.text().contains("key page refused"), "{}", logs.text());
+}
+
+/// Regression: a code is stored in lower case, but was looked up as it was typed.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn a_product_is_found_whatever_the_case_of_its_code(pool: PgPool) {
+    let applying = Applying::new(pool).await;
+    let page = key_page(&applying, &PRODUCT.to_uppercase()).await;
+    assert_eq!((page.status, &page.body["code"]), (StatusCode::OK, &json!(PRODUCT)));
+    assert_eq!(key_page(&applying, "avalio%00lite").await.status, StatusCode::NOT_FOUND);
 }

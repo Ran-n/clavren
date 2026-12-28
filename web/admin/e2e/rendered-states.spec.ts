@@ -1,8 +1,8 @@
 // Reviewed baseline screenshots of the states that open in place, light and dark, at desktop and phone
 // width: the issue panel with the list of every customer, and with its keys just issued; a licence's
 // customer being changed; a licence and a product being deleted; a product's offline days being
-// lowered; a test licence being reset; a new product with its test licence; an application being
-// approved; the theme button hovered; an update confirmed without a backup drive, and running; and a
+// lowered, and its trial shortened; a test licence being reset; a new product with its test licence;
+// an application being approved; the theme button hovered; an update confirmed without a backup drive, and running; and a
 // release whose signature doesn't verify. The
 // same fixed data and keys rules as rendered.spec.ts apply.
 
@@ -19,6 +19,7 @@ const CREATED_PRODUCT = {
   description: null,
   key_instructions: null,
   offline_days: 30,
+  trial_minutes: null,
   price: null,
   message_template: "",
   is_active: true,
@@ -104,6 +105,14 @@ test.describe("every page, light and dark, desktop and phone", () => {
       await row.getByLabel("days offline").fill("7");
       await row.getByLabel("days offline").press("Enter");
       await expect(page.getByRole("group", { name: "Limit" })).toBeVisible();
+    }));
+  test("a product's trial being shortened", async ({ admin }) =>
+    capture(admin, "product-trial", "/admin/products", undefined, async (page) => {
+      const row = page.getByRole("row").filter({ hasText: "Avalio Lite" });
+      await row.getByRole("button", { name: "Edit trial" }).click();
+      await row.getByLabel("trial time").fill("30 min");
+      await row.getByLabel("trial time").press("Enter");
+      await expect(page.getByRole("group", { name: "Shorten" })).toBeVisible();
     }));
   test("deleting a product with licences", async ({ admin }) =>
     capture(admin, "product-delete", "/admin/products", undefined, async (page) => {

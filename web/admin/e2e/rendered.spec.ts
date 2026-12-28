@@ -52,7 +52,7 @@ test.describe("every page, light and dark, desktop and phone", () => {
   });
   test("the application form", async ({ page }) => capture(page, "apply", "/apply"));
   test("a product's key page, taking applications", async ({ page }) => {
-    await answerKeyPage(page, 200, keyPage());
+    await answerKeyPage(page, 200, keyPage({ trial_minutes: 90 }));
     await capture(page, "apply-key-open", "/apply?product=avalio-lite");
   });
   test("a product's key page, closed, with instructions", async ({ page }) => {

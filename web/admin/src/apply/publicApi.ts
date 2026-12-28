@@ -18,6 +18,8 @@ export type KeyPage = {
   logo_url: string | null;
   /** The application's own page on the seller's website. */
   website_url: string | null;
+  /** How long it can be used without a key, in minutes; `null` when it has no trial. */
+  trial_minutes: number | null;
 };
 /** A product on the front page. */
 export type ListedProduct = Pick<KeyPage, "code" | "name" | "description" | "price" | "logo_url">;

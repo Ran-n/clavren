@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:42:03.889848
-+ Revised: 	2026/12/24 18:33:20.043973
++ Revised: 	2026/12/28 14:23:37.972846
 */
 
 //! What a request may say about a product, new or changed, and the checks every field goes
@@ -43,6 +43,9 @@ pub struct NewProduct {
     /// Missing: the server's `CLAVREN_TOKEN_DAYS`.
     #[serde(default, deserialize_with = "whole_days")]
     pub offline_days: Option<i32>,
+    /// Missing or `null`: no trial.
+    #[serde(default)]
+    pub trial_minutes: Option<i32>,
     #[serde(default)]
     pub price: Option<Price>,
     /// Issue one test licence with the product; on unless `false`.
@@ -67,6 +70,7 @@ pub struct ProductChanges {
     pub website_url: Patch<String>,
     #[serde(deserialize_with = "whole_days")]
     pub offline_days: Option<i32>,
+    pub trial_minutes: Patch<i32>,
     pub price: Patch<Price>,
     pub sells_online: Option<bool>,
 }
@@ -104,6 +108,7 @@ impl NewProduct {
             website_url: website_url(self.website_url.as_deref())?,
             has_logo: false,
             offline_days: offline_days(self.offline_days.unwrap_or(default_offline_days))?,
+            trial_minutes: self.trial_minutes.map(trial_minutes).transpose()?,
             price: PriceColumns::from(self.price),
             sells_online: false,
             created_at: now,
@@ -118,13 +123,20 @@ impl ProductChanges {
         let changed = Product {
             code: self.code.as_deref().map(code).transpose()?.unwrap_or_else(|| product.code.clone()),
             name: patched_name(self.name.as_deref(), &product.name)?,
-            description: patched_description(self.description, product.description.clone())?,
+            description: patched(self.description, product.description.clone(), |text| {
+                fields::optional("description", Some(&text), MAX_DESCRIPTION)
+            })?,
             message_template: patched_template(self.message_template.as_deref(), &product.message_template)?,
             is_active: self.is_active.unwrap_or(product.is_active),
             accepts_applications: self.accepts_applications.unwrap_or(product.accepts_applications),
-            key_instructions: patched_instructions(self.key_instructions, product.key_instructions.clone())?,
-            website_url: patched_website(self.website_url, product.website_url.clone())?,
+            key_instructions: patched(self.key_instructions, product.key_instructions.clone(), |text| {
+                key_instructions(Some(&text))
+            })?,
+            website_url: patched(self.website_url, product.website_url.clone(), |address| website_url(Some(&address)))?,
             offline_days: self.offline_days.map(offline_days).transpose()?.unwrap_or(product.offline_days),
+            trial_minutes: patched(self.trial_minutes, product.trial_minutes, |minutes| {
+                trial_minutes(minutes).map(Some)
+            })?,
             price: PriceColumns::from(self.price.apply(product.price.price())),
             sells_online: self.sells_online.unwrap_or(product.sells_online),
             updated_at: now,
@@ -162,26 +174,15 @@ fn patched_template(template: Option<&str>, current: &str) -> Result<String, Api
     }
 }
 
-/// The description after a patch: a new text is checked, a clear or a keep applies as it is.
-fn patched_description(patch: Patch<String>, current: Option<String>) -> Result<Option<String>, ApiError> {
+/// An optional field after a patch: a new value goes through `check`, a clear or a keep applies as
+/// it is.
+fn patched<T>(
+    patch: Patch<T>,
+    current: Option<T>,
+    check: impl FnOnce(T) -> Result<Option<T>, ApiError>,
+) -> Result<Option<T>, ApiError> {
     match patch {
-        Patch::Set(text) => fields::optional("description", Some(&text), MAX_DESCRIPTION),
-        other => Ok(other.apply(current)),
-    }
-}
-
-/// The key instructions after a patch: a new text is checked, a clear or a keep applies as it is.
-fn patched_instructions(patch: Patch<String>, current: Option<String>) -> Result<Option<String>, ApiError> {
-    match patch {
-        Patch::Set(text) => key_instructions(Some(&text)),
-        other => Ok(other.apply(current)),
-    }
-}
-
-/// The website after a patch: a new address is checked, a clear or a keep applies as it is.
-fn patched_website(patch: Patch<String>, current: Option<String>) -> Result<Option<String>, ApiError> {
-    match patch {
-        Patch::Set(address) => website_url(Some(&address)),
+        Patch::Set(value) => check(value),
         other => Ok(other.apply(current)),
     }
 }
@@ -197,6 +198,7 @@ pub(super) fn changed_fields(before: &Product, after: &Product) -> Vec<&'static 
         ("key_instructions", before.key_instructions != after.key_instructions),
         ("website_url", before.website_url != after.website_url),
         ("offline_days", before.offline_days != after.offline_days),
+        ("trial_minutes", before.trial_minutes != after.trial_minutes),
         ("price", before.price != after.price),
         ("sells_online", before.sells_online != after.sells_online),
     ]

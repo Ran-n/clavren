@@ -1,13 +1,17 @@
-// A purchase's secret, kept in this browser between paying and coming back. The payment provider
-// sends the buyer back to `/buy/status?purchase=<id>`, an address without the secret, so the
-// secret never reaches the provider; the page finds it here by the purchase's ID.
+// A purchase's secret, kept in this browser between paying and coming back, with the language the
+// buyer's address chose. The payment provider sends the buyer back to
+// `/buy/status?purchase=<id>`, an address with neither, so the secret never reaches the provider;
+// the page finds both here by the purchase's ID.
 
 const PREFIX = "clavren.purchase.";
 
-/** Keeps `secret` for `purchase`; `false` when the browser refuses to store it (private modes). */
-export function keepSecret(purchase: string, secret: string): boolean {
+/** `lang` is `null` when the browser's own language was used. */
+export type Kept = { secret: string; lang: string | null };
+
+/** Keeps `purchase`'s secret; `false` when the browser refuses to store it (private modes). */
+export function keepSecret(purchase: string, value: Kept): boolean {
   try {
-    window.localStorage.setItem(`${PREFIX}${purchase}`, secret);
+    window.localStorage.setItem(`${PREFIX}${purchase}`, JSON.stringify(value));
     return true;
   } catch (failure) {
     console.warn("the purchase's secret couldn't be kept in this browser", failure);
@@ -15,12 +19,20 @@ export function keepSecret(purchase: string, secret: string): boolean {
   }
 }
 
-/** The secret kept for `purchase`, or `null`. */
-export function keptSecret(purchase: string): string | null {
+/** Up to 0.8.0 the secret was stored alone. It is base64url, so it never starts with a brace. */
+function parse(stored: string): Kept {
+  if (!stored.startsWith("{")) return { secret: stored, lang: null };
+  const { secret, lang } = JSON.parse(stored) as Partial<Kept>;
+  return { secret: secret ?? "", lang: lang ?? null };
+}
+
+/** What was kept for `purchase`, or `null`. */
+export function kept(purchase: string): Kept | null {
   try {
-    return window.localStorage.getItem(`${PREFIX}${purchase}`);
+    const stored = window.localStorage.getItem(`${PREFIX}${purchase}`);
+    return stored === null ? null : parse(stored);
   } catch (failure) {
-    console.warn("this browser's storage couldn't be read", failure);
+    console.warn("the purchase kept in this browser couldn't be read", failure);
     return null;
   }
 }

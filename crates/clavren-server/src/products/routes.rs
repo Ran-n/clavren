@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:16.129982
-+ Revised: 	2026/12/24 18:33:20.312478
++ Revised: 	2026/12/28 14:23:38.102448
 */
 
 //! `/api/admin/products`: list, create, read, edit, and delete products (with their licences), and
@@ -101,17 +101,22 @@ fn ensure_payments_for(state: &AppState, current: &Product, product: &Product) -
     Ok(())
 }
 
-/// The code can't change once the product has licences: every activated copy carries it.
+/// The code can't change once the product has licences or trials: every copy in use carries it, and
+/// under another code every trial would start anew.
 async fn ensure_code_may_change(
     transaction: &mut Transaction<'_, Postgres>,
     id: Uuid,
     current: &Product,
     product: &Product,
 ) -> Result<(), ApiError> {
-    if product.code != current.code && repository::usage(&mut **transaction, id).await?.licences > 0 {
+    if product.code == current.code {
+        return Ok(());
+    }
+    let licensed = repository::usage(&mut **transaction, id).await?.licences > 0;
+    if licensed || repository::has_trials(&mut **transaction, id).await? {
         return Err(ApiError::conflict(
             "product_code_locked",
-            "the code can't change once the product has licences: every activated copy carries it",
+            "the code can't change once the product has licences or trials: every copy in use carries it",
         ));
     }
     Ok(())

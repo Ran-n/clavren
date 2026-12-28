@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/11/03 05:07:51.858253
-#+ Revised: 	2026/11/03 15:25:05.902934
+#+ Revised: 	2026/12/28 14:23:39.422607
 # ------------------------------------------------------------------------------
 
 # One Clavren backup: a pg_dump (custom format) and master.key in one tar archive, optionally
@@ -11,7 +11,7 @@
 # on the same drive as the system, so a missing USB drive never fills the SD card. Keeps the last
 # CLAVREN_BACKUP_KEEP archives and records each success in backup_runs (shown on the Overview).
 # Any failure exits non-zero: `systemctl --failed` and the journal show it.
-# Needs: pg_dump, psql (postgresql-client), b3sum, tar; age when CLAVREN_BACKUP_AGE_RECIPIENT is set.
+# Needs: pg_dump, psql (postgresql-client), b3sum, tar, flock; age when CLAVREN_BACKUP_AGE_RECIPIENT is set.
 set -euo pipefail
 umask 077
 # Run by hand from a home folder the clavren user can't read, find would warn on the way out.
@@ -34,6 +34,13 @@ if [[ $(stat -c %d "$backup_dir") == "$(stat -c %d /)" ]]; then
     fail "$backup_dir is on the system drive; is the backup drive mounted?"
 fi
 [[ -r $data_dir/master.key ]] || fail "cannot read $data_dir/master.key"
+
+# One backup at a time, so a work folder found here is one a power cut or a kill left behind, with
+# master.key and the whole dump in it. The lock is on the data folder: a network drive may have none.
+exec 9<"$data_dir"
+flock -w 600 9 || fail "another backup has been running for 10 minutes"
+find "$backup_dir" -maxdepth 1 -type d -name '.work.*' -exec rm -rf -- {} + ||
+    printf 'clavren-backup: WARNING: an interrupted backup left %s/.work.*, which holds master.key; delete it as root\n' "$backup_dir" >&2
 
 name="clavren-$(date -u +%Y%m%dT%H%M%SZ).tar"
 # Work on the backup drive: nothing is written to the SD card, and the final move is atomic.

@@ -6,7 +6,8 @@
 // provider is set up and the product has a price above 0; stopping asks first). Each product's key
 // page (how to get a key, in its How to get a key text, and the form when open) has a link to
 // copy, open or closed, and so does its buy page while it sells. Each product's offline limit is
-// edited in place; fewer days asks first, as it locks computers sooner.
+// edited in place; fewer days asks first, as it locks computers sooner. So is its trial without a
+// key; a shorter one or none asks first.
 
 import { Button } from "../shared/components/Button";
 import { FilterSelect, Pager, Toolbar } from "../shared/components/ListControls";

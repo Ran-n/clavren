@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:50.622103
-//+ Revised: 	2026/11/22 00:10:50.622103
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:50.622103
++ Revised: 	2026/12/28 14:23:38.764788
+*/
 
 //! The PostgreSQL client programs the backup tests run, as `deploy/clavren-backup.sh` and
 //! `deploy/clavren-restore.sh` do, and the test cluster's database URLs.
@@ -39,4 +39,16 @@ pub fn database_url(name: &str) -> String {
     let server = std::env::var("DATABASE_URL").unwrap();
     let (server, _) = server.rsplit_once('/').unwrap();
     format!("{server}/{name}")
+}
+
+/// Git's bash on Windows: plain `bash` there is WSL's, which has no PostgreSQL programs and fails
+/// while it is starting.
+pub fn bash() -> PathBuf {
+    if !cfg!(windows) {
+        return "bash".into();
+    }
+    let git = Command::new("git").arg("--exec-path").output().expect("git is installed");
+    let folder = PathBuf::from(String::from_utf8(git.stdout).unwrap().trim());
+    let mut candidates = folder.ancestors().map(|above| above.join("bin/bash.exe"));
+    candidates.find(|bash| bash.is_file()).expect("Git for Windows has bash")
 }

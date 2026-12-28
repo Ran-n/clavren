@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 14:53:30.082810
-//+ Revised: 	2026/11/23 01:27:37.724777
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 14:53:30.082810
++ Revised: 	2026/12/28 14:23:38.902275
+*/
 
 //! The migrations apply to an empty database, undo completely, apply again, and keep existing
 //! data when run on a database that is already up to date.
@@ -15,7 +15,7 @@ mod undoing;
 use clavren::database::MIGRATOR;
 use sqlx::PgPool;
 
-const TABLES: [&str; 16] = [
+const TABLES: [&str; 17] = [
     "_sqlx_migrations",
     "activations",
     "admin_preferences",
@@ -31,6 +31,7 @@ const TABLES: [&str; 16] = [
     "licenses",
     "products",
     "purchases",
+    "trials",
     "verification_challenges",
 ];
 

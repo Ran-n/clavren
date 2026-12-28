@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:48:57.374613
-+ Revised: 	2026/12/24 12:05:06.788958
++ Revised: 	2026/12/28 14:23:36.465840
 */
 
 //! Saving the state: what the store held when this program last read or wrote it, so two
@@ -17,6 +17,23 @@ use zeroize::Zeroize;
 /// [`Client::save_time_seen`] saves the time seen once it moved this far: a few minutes are
 /// nothing next to [`ROLLBACK_TOLERANCE`].
 const SEEN_SAVE_STEP: SignedDuration = SignedDuration::from_mins(10);
+
+/// How often [`Client::commit_change`] tries when other copies keep saving in between.
+const MOST_CLASHES: u32 = 5;
+
+/// Whether the two differ at most in the trial's count and the times seen.
+fn same_licence(one: &State, other: &State) -> bool {
+    let trial = |state: &State| state.trial.as_ref().map(|trial| trial.installation.clone());
+    one.device_key == other.device_key
+        && one.activation == other.activation
+        && one.token == other.token
+        && one.refusal == other.refusal
+        && one.application == other.application
+        && one.purchase == other.purchase
+        && one.purchased_keys == other.purchased_keys
+        && one.had_licence == other.had_licence
+        && trial(one) == trial(other)
+}
 
 /// What the store holds, as far as this program knows: a save only goes through while that still
 /// holds, so two copies of the application never save over each other's licence.
@@ -75,6 +92,22 @@ impl Client {
         }
         let seen = state.clone();
         self.commit(&mut state, seen)
+    }
+
+    /// Makes `change` to the state and saves it, as [`Self::commit`]. Another copy of the
+    /// application saves its trial's count every minute: when that is all it saved since this copy
+    /// read the store, the change is made again on what it saved instead of being lost.
+    pub(crate) fn commit_change(&self, state: &mut State, change: impl Fn(&mut State)) -> Result<(), StoreError> {
+        for _ in 0..MOST_CLASHES {
+            let before = state.clone();
+            let mut changed = before.clone();
+            change(&mut changed);
+            match self.commit(state, changed) {
+                Err(StoreError::ChangedElsewhere) if same_licence(&before, state) => {}
+                saved => return saved,
+            }
+        }
+        Err(StoreError::ChangedElsewhere)
     }
 
     /// Saves `new` and makes it the state; `state` (the locked state) stays as it was when the

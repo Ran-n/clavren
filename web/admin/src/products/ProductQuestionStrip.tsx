@@ -1,5 +1,5 @@
-// The confirmation that opens below a product's row for its question (deactivate, delete, limit, stop
-// selling).
+// The confirmation that opens below a product's row for its question (deactivate, delete, limit, trial,
+// stop selling).
 
 import { ConfirmStrip } from "../shared/components/ConfirmStrip";
 import type { Product } from "../shared/types";

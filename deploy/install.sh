@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/11/03 14:36:22.589520
-#+ Revised: 	2026/12/24 18:33:20.945208
+#+ Revised: 	2026/12/28 14:23:39.704068
 # ------------------------------------------------------------------------------
 
 # Installs or upgrades Clavren on a Debian-based server with systemd (Raspberry Pi OS Bookworm or
@@ -14,7 +14,8 @@
 # First run: installs PostgreSQL, creates the database role with a random password, the clavren
 # user and folders, /etc/clavren/clavren.env, the services, starts everything, makes the first
 # backup and creates the first admin. Later runs upgrade: back up, keep the old binaries as
-# *.previous, install the new ones and restart. Every step can be repeated safely; any failure
+# *.previous, install the new ones and restart. A first installation that stopped halfway goes on
+# where it was, with the configuration it wrote. Every step can be repeated safely; any failure
 # stops the script with a message. docs/deployment.md describes the same steps by hand.
 set -euo pipefail
 umask 022
@@ -86,6 +87,48 @@ env_value() {
     (. "$ENV_FILE"; printf '%s' "${!1:-$2}")
 }
 
+# Whether the configured server has no admin yet. Then it holds nothing (products and licences need
+# one): it is a first installation that stopped halfway, not an upgrade. A database that doesn't
+# answer counts as having one, so that nothing is ever upgraded without its backup by mistake.
+no_admin_yet() {
+    local url table count
+    url=$(env_value CLAVREN_DATABASE_URL '')
+    table=$(psql --dbname="$url" -XtAc "SELECT to_regclass('public.admin_users')") || return 1
+    [[ -n $table ]] || return 0
+    count=$(psql --dbname="$url" -XtAc 'SELECT count(*) FROM admin_users') || return 1
+    [[ $count == 0 ]]
+}
+
+# Puts file $1 at $2 in one step, so that a full disk never leaves half a program there.
+put_program() {
+    install -m 0755 "$1" "$2.new" && mv -f "$2.new" "$2"
+}
+
+# Keeps the installed programs as *.previous. Not those that are the bundle's already (this script
+# run again after a failed upgrade): *.previous still holds the version to go back to.
+keep_previous() {
+    local binary kept=()
+    for binary in clavren clavren-admin; do
+        [[ -f $BIN_DIR/$binary ]] || continue
+        cmp -s "$BIN_DIR/$binary" "$source_bin/$binary" && continue
+        put_program "$BIN_DIR/$binary" "$BIN_DIR/$binary.previous"
+        kept+=("$BIN_DIR/$binary.previous")
+    done
+    ((${#kept[@]} == 0)) || say "kept the old programs as ${kept[*]}"
+}
+
+# Gives the mounted backup drive to clavren. Some network shares refuse chown and chmod: that is no
+# reason to stop halfway, as long as clavren can write there.
+prepare_backup_dir() {
+    if [[ $(stat -c %U:%G "$1") != clavren:clavren ]]; then
+        chown clavren:clavren "$1" || warn "the owner of $1 can't be changed to clavren"
+    fi
+    if [[ $(stat -c %a "$1") != 700 ]]; then
+        chmod 0700 "$1" || warn "$1 can't be made private; its backups hold master.key, so check who can read them"
+    fi
+    runuser -u clavren -- test -w "$1"
+}
+
 # --- Checks -------------------------------------------------------------------
 
 ((EUID == 0)) || fail "run it as root: sudo $0"
@@ -113,11 +156,13 @@ done
 # psql and friends complain when they start in a folder the postgres user cannot read.
 cd /
 
-if [[ -f $ENV_FILE ]]; then upgrading=true; else upgrading=false; fi
+if [[ -f $ENV_FILE ]]; then configured=true; else configured=false; fi
+upgrading=false
+if $configured && ! no_admin_yet; then upgrading=true; fi
 
 # --- First installation: packages, database, user, configuration ---------------
 
-if ! $upgrading; then
+if ! $configured; then
     say "first installation"
 
     [[ -n $public_url ]] || public_url=$(ask "Public address (https://…)")
@@ -158,7 +203,11 @@ SQL
         "$root/deploy/clavren.env.example" >"$ENV_FILE.new"
     mv "$ENV_FILE.new" "$ENV_FILE"
 else
-    say "upgrading the installation configured in $ENV_FILE"
+    if $upgrading; then
+        say "upgrading the installation configured in $ENV_FILE"
+    else
+        say "finishing the first installation configured in $ENV_FILE"
+    fi
     id clavren >/dev/null 2>&1 || fail "$ENV_FILE exists but the clavren user doesn't; fix the installation by hand"
     [[ -z $public_url && -z $backup_dir ]] || warn "--public-url and --backup-dir only apply to a first installation; edit $ENV_FILE instead"
     backup_dir=$(env_value CLAVREN_BACKUP_DIR "$DEFAULT_BACKUP_DIR")
@@ -173,7 +222,9 @@ else
         DEBIAN_FRONTEND=noninteractive apt-get install -y -q "${missing[@]}"
     fi
 
-    if $skip_backup; then
+    if ! $upgrading; then
+        : # nothing to back up yet
+    elif $skip_backup; then
         warn "upgrading without a backup (--skip-backup)"
     elif backup_drive_mounted "$backup_dir"; then
         say "backing up before the upgrade"
@@ -182,12 +233,7 @@ else
         fail "$backup_dir is not on a mounted backup drive, so nothing can be backed up first; mount it or pass --skip-backup"
     fi
 
-    for binary in clavren clavren-admin; do
-        if [[ -f $BIN_DIR/$binary ]]; then
-            cp -p "$BIN_DIR/$binary" "$BIN_DIR/$binary.previous"
-        fi
-    done
-    say "kept the old binaries as $BIN_DIR/clavren{,-admin}.previous"
+    keep_previous
 fi
 
 # --- Files ----------------------------------------------------------------------
@@ -197,7 +243,8 @@ install -d -o clavren -g clavren -m 0700 "$DATA_DIR"
 # Shared with the update scripts: the server writes requests here, the check its findings.
 install -d -o clavren -g clavren -m 0700 "$DATA_DIR/updates"
 install -d -o root -g clavren -m 0750 "$LIB_DIR"
-install -m 0755 "$source_bin/clavren" "$source_bin/clavren-admin" "$BIN_DIR/"
+put_program "$source_bin/clavren" "$BIN_DIR/clavren"
+put_program "$source_bin/clavren-admin" "$BIN_DIR/clavren-admin"
 install -m 0755 "$root/deploy/clavren-new-admin.sh" "$BIN_DIR/clavren-new-admin"
 # Both update scripts source the release checks, so only root may change them. Installed before
 # the scripts: a check starting meanwhile reads the new checks with the old script at worst, and
@@ -219,9 +266,11 @@ fi
 
 backup_ready=false
 if backup_drive_mounted "$backup_dir"; then
-    chown clavren:clavren "$backup_dir"
-    chmod 0700 "$backup_dir"
-    backup_ready=true
+    if prepare_backup_dir "$backup_dir"; then
+        backup_ready=true
+    else
+        warn "clavren can't write to $backup_dir, so backups will fail: change its owner or its mount options"
+    fi
 else
     mkdir -p "$backup_dir"
     warn "$backup_dir is not on its own drive yet: mount one there (nofail in /etc/fstab), then run
@@ -276,7 +325,11 @@ else
 fi
 
 if $upgrading; then
-    say "upgrade done. The dashboard is at $(env_value CLAVREN_PUBLIC_URL '')/admin. To roll back: put $BIN_DIR/clavren{,-admin}.previous back and restart clavren"
+    say "upgrade done. The dashboard is at $(env_value CLAVREN_PUBLIC_URL '')/admin"
+    [[ ! -f $BIN_DIR/clavren.previous ]] ||
+        say "to go back: stop clavren, put $BIN_DIR/clavren{,-admin}.previous back and start it. If it doesn't start,
+    this version changed the database: restore your last backup from before the upgrade too, with
+    sudo $LIB_DIR/clavren-restore.sh ARCHIVE (see $DOC_DIR/deployment.md, Going back)"
 else
     say "installation done. Next: put HTTPS in front of $listen (Cloudflare Tunnel or a reverse proxy,
     see $DOC_DIR/deployment.md) so that $(env_value CLAVREN_PUBLIC_URL '') reaches it,

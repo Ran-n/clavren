@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 11:48:57.873927
-//+ Revised: 	2026/11/22 00:10:39.944516
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 11:48:57.873927
++ Revised: 	2026/12/28 14:23:35.757706
+*/
 
 //! Activating a key on this computer, with the device key made and saved first.
 
@@ -42,7 +42,7 @@ impl Client {
             tracing::error!(status = answer.status, "activation got an answer without an activation and a token");
             return Ok(Outcome::Unreachable);
         };
-        self.persist_activation(activation, token)?;
+        self.persist_activation(activation, &token)?;
         tracing::info!("licence activated");
         Ok(self.status())
     }
@@ -59,21 +59,24 @@ impl Client {
     }
 
     /// Keeps the accepted activation; a token that can't be used still leaves it activated.
-    fn persist_activation(&self, activation: Uuid, token: String) -> Result<(), StoreError> {
+    fn persist_activation(&self, activation: Uuid, token: &str) -> Result<(), StoreError> {
         let now = self.clock.now();
         let mut state = self.lock();
-        let mut activated = state.clone();
-        activated.activation = Some(activation);
-        activated.refusal = None;
-        activated.token = None;
-        // a key in use ends any licence application sent from here
-        activated.application = None;
-        if let Err(problem) = self.accept_token(&mut activated, token, now) {
-            // kept as activated: the next check asks again, with backoff
-            tracing::error!(%problem, "the activation's token can't be used");
-            activated.last_check = Some(now);
-        }
-        self.commit(&mut state, activated)
+        self.commit_change(&mut state, |activated| {
+            activated.activation = Some(activation);
+            activated.had_licence = true;
+            activated.refusal = None;
+            activated.token = None;
+            // a key in use ends any licence application sent from here
+            activated.application = None;
+            if let Err(problem) = self.accept_token(activated, token.to_string(), now) {
+                // kept as activated: the next check asks again, with backoff
+                tracing::error!(%problem, "the activation's token can't be used");
+                activated.last_check = Some(now);
+            }
+        })?;
+        self.wake_checker();
+        Ok(())
     }
 
     /// The device key's public half, creating and saving the key first if there is none.
@@ -87,10 +90,9 @@ impl Client {
         let key = ed25519_dalek::SigningKey::from_bytes(&seed);
         // kept only once saved: an unsaved key must never reach the server, where the licence
         // would be bound to a device this computer can't prove it is after a restart
-        let mut with_key = state.clone();
-        with_key.device_key = Some(encoding::encode(&seed));
+        let saved = self.commit_change(&mut state, |with_key| with_key.device_key = Some(encoding::encode(&seed)));
         seed.zeroize();
-        self.commit(&mut state, with_key)?;
+        saved?;
         Ok(key.verifying_key().to_bytes())
     }
 }

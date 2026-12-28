@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 17:30:05.822591
-+ Revised: 	2026/12/24 17:30:05.822591
++ Revised: 	2026/12/28 14:23:37.886869
 */
 
 //! Opening Stripe's checkout page: one Checkout Session per purchase, sold by Stripe itself
@@ -17,9 +17,10 @@ use crate::config::{STRIPE_SECRET_KEY_VAR, StripeSettings};
 /// Stripe's tax code for downloadable software; it must be one Managed Payments takes.
 const TAX_CODE: &str = "txcd_10202000";
 
-/// Currencies whose amounts Stripe counts in hundredths although they have no minor unit: an
-/// amount sent as it is would charge a hundredth of the price.
-const COUNTED_OTHERWISE: [&str; 2] = ["ISK", "UGX"];
+/// Currencies Stripe counts otherwise than ISO 4217: ISK and UGX in hundredths although they have
+/// no minor unit, MGA in whole units although it has one. An amount sent as it is would charge a
+/// hundredth of the price, or a hundred times it.
+const COUNTED_OTHERWISE: [&str; 3] = ["ISK", "MGA", "UGX"];
 
 #[derive(Deserialize)]
 struct Session {

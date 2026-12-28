@@ -3,6 +3,7 @@
 // payment provider's page.
 
 import { useEffect, useState } from "react";
+import { addressLocale } from "./i18n";
 import { keepSecret } from "./purchaseSecrets";
 import { loadKeyPage, startPurchase, type KeyPage } from "./publicApi";
 
@@ -29,6 +30,13 @@ export function useBuyForm(code: string) {
     loadKeyPage(code).then(setProduct, setLoadError);
   }, [code]);
 
+  // Back from the payment provider may show this page as it was left, still paying
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => event.persisted && setPaying(false);
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, []);
+
   const count = keysFrom(quantity);
 
   function step(by: number) {
@@ -42,7 +50,7 @@ export function useBuyForm(code: string) {
     setPayError(null);
     try {
       const started = await startPurchase(product.code, count);
-      if (!keepSecret(started.purchase, started.secret)) throw new StorageRefused();
+      if (!keepSecret(started.purchase, { secret: started.secret, lang: addressLocale() })) throw new StorageRefused();
       window.location.assign(started.checkout_url);
     } catch (failure) {
       setPayError(failure);

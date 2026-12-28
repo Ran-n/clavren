@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:15.495003
-//+ Revised: 	2026/11/23 10:48:17.002958
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:15.495003
++ Revised: 	2026/12/28 14:23:37.796979
+*/
 
 //! Changing licences after issuing: editing every field but the product (customer, expiry, notes,
 //! price, and a revoked licence's reason), revoking (also a refunded purchase's keys), resetting (freeing a licence for another computer),
@@ -23,6 +23,7 @@ use crate::audit::{self, Actor, AuditAction};
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::fields;
+use crate::lock_order;
 
 /// Revokes for good: the keys are deleted, and the computers using them lock at their next check.
 pub async fn revoke(state: &AppState, actor: &Actor, ids: &[Uuid], reason: Option<&str>) -> Result<(), ApiError> {
@@ -90,6 +91,7 @@ pub struct Deleted {
 pub async fn delete(state: &AppState, actor: &Actor, ids: &[Uuid], dry_run: bool) -> Result<Deleted, ApiError> {
     check_batch(ids)?;
     let mut transaction = state.pool.begin().await?;
+    lock_order::before_licences(&mut transaction, ids).await?;
     lock_existing(&mut transaction, ids).await?;
     let deleted = delete_locked(&mut transaction, actor, ids, dry_run).await?;
     if !dry_run {

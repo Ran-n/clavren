@@ -13,6 +13,7 @@ export function ApplicationPanel({ application, action, actions }: { application
   if (action === "reject") {
     return (
       <ConfirmStrip
+        key="reject"
         message={`Reject ${application.name}'s application? They are shown the reason, if you give one.`}
         confirmLabel="Reject"
         withReason
@@ -23,6 +24,7 @@ export function ApplicationPanel({ application, action, actions }: { application
   }
   return (
     <ConfirmStrip
+      key="delete"
       message={`Delete ${application.name}'s application? Their name, email and message are deleted${application.state === "approved" ? "; the licence issued for it stays" : ""}.`}
       confirmLabel="Delete"
       onConfirm={() => actions.remove(application.id)}

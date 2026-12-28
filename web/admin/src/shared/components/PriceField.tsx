@@ -23,6 +23,8 @@ type InputProps = {
   currency: string;
   onAmount: (amount: string) => void;
   onCurrency: (currency: string) => void;
+  /** Being saved: nothing can be changed, and the keyboard stays where it is. */
+  saving?: boolean;
   disabled?: boolean;
   /** Why it is disabled, shown on hover. */
   title?: string;
@@ -30,7 +32,7 @@ type InputProps = {
 };
 
 /** The amount and currency fields, controlled by the form that holds them. */
-export function PriceInput({ label, amount, currency, onAmount, onCurrency, disabled, title, placeholder = "No price" }: InputProps) {
+export function PriceInput({ label, amount, currency, onAmount, onCurrency, saving, disabled, title, placeholder = "No price" }: InputProps) {
   return (
     <span className="price-input" title={title}>
       <input
@@ -40,9 +42,10 @@ export function PriceInput({ label, amount, currency, onAmount, onCurrency, disa
         value={amount}
         placeholder={placeholder}
         disabled={disabled}
+        readOnly={saving}
         onChange={(event) => onAmount(event.target.value)}
       />
-      <select aria-label={`${label} currency`} className="price-input__currency" value={currency} disabled={disabled} onChange={(event) => onCurrency(event.target.value)}>
+      <select aria-label={`${label} currency`} className="price-input__currency" value={currency} disabled={disabled} aria-disabled={saving || undefined} onChange={(event) => !saving && onCurrency(event.target.value)}>
         {currencies(currency).map((code) => (
           <option key={code} value={code}>
             {code}
@@ -93,7 +96,7 @@ export function InlinePrice({ price, onSave, label = "price", readOnly }: Inline
   }
   return (
     <span className="inline-editor" onKeyDown={onKeyDown} onBlur={onBlur}>
-      <PriceInputFocused label={label} draft={draft} disabled={saving} onChange={setDraft} />
+      <PriceInputFocused label={label} draft={draft} saving={saving} onChange={setDraft} />
       {saving && <span className="inline-editor__status">Saving…</span>}
       {error && (
         <span className="inline-editor__error" role="alert">
@@ -105,14 +108,14 @@ export function InlinePrice({ price, onSave, label = "price", readOnly }: Inline
 }
 
 /** [`PriceInput`] with the amount focused as the editor opens. */
-function PriceInputFocused({ label, draft, disabled, onChange }: { label: string; draft: PriceDraft; disabled: boolean; onChange: (draft: PriceDraft) => void }) {
+function PriceInputFocused({ label, draft, saving, onChange }: { label: string; draft: PriceDraft; saving: boolean; onChange: (draft: PriceDraft) => void }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     ref.current?.querySelector("input")?.focus();
   }, []);
   return (
     <span ref={ref}>
-      <PriceInput label={label} amount={draft.amount} currency={draft.currency} disabled={disabled} onAmount={(amount) => onChange({ ...draft, amount })} onCurrency={(currency) => onChange({ ...draft, currency })} />
+      <PriceInput label={label} amount={draft.amount} currency={draft.currency} saving={saving} onAmount={(amount) => onChange({ ...draft, amount })} onCurrency={(currency) => onChange({ ...draft, currency })} />
     </span>
   );
 }

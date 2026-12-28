@@ -39,6 +39,11 @@ export function useConfirmStrip({ confirmLabel, confirmWord, acknowledge, onConf
   const [error, setError] = useState<string | null>(null);
   const strip = useRef<HTMLDivElement>(null);
   useFocusHomeOnClose(strip, confirmLabel);
+  // Confirm is disabled while it works, which takes the keyboard away: a failure gives it to
+  // Cancel, so Escape still cancels
+  useEffect(() => {
+    if (error) focusIfLost(strip.current?.querySelector<HTMLElement>(".confirm-strip__actions > button:last-child") ?? null);
+  }, [error]);
 
   async function confirm(reasonText: string) {
     setBusy(true);

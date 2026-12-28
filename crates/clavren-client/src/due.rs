@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:48:57.550384
-+ Revised: 	2026/12/24 12:05:03.877822
++ Revised: 	2026/12/28 14:23:36.228830
 */
 
 //! When the next online check is due.
@@ -13,8 +13,8 @@ use std::time::Duration;
 
 impl Client {
     /// Whether an online check is due: the last successful one is older than the interval, or
-    /// there is nothing valid to run on, or a waiting licence application or purchase is due to be
-    /// asked about. A revoked licence is never checked again.
+    /// there is nothing valid to run on, or the trial's time is to be reported, or a waiting licence
+    /// application or purchase is due to be asked about. A revoked licence is never checked again.
     pub fn needs_check(&self) -> bool {
         self.time_until_due().is_zero()
     }
@@ -24,15 +24,22 @@ impl Client {
         let now = self.clock.now();
         let state = self.lock();
         if state.activation.is_none() {
-            return match &state.application {
+            let waiting = match &state.application {
                 Some(Application::Pending { last_check: Some(last), .. }) => {
                     until(*last, self.config.application_check_interval, now)
                 }
                 Some(Application::Pending { last_check: None, .. }) => Duration::ZERO,
                 _ => self.waiting_purchase_due(&state, now),
             };
+            return waiting.min(self.trial_wait(&state, now));
         }
         self.licence_due(&state, now).min(self.waiting_purchase_due(&state, now))
+    }
+
+    pub(crate) fn trial_wait(&self, state: &State, now: Timestamp) -> Duration {
+        self.trial_due(state, |trial| {
+            trial.last_check.map_or(Duration::ZERO, |last| until(last, self.config.check_interval, now))
+        })
     }
 
     fn licence_due(&self, state: &State, now: Timestamp) -> Duration {
@@ -66,9 +73,10 @@ pub const PURCHASE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
 /// How long after starting a purchase it is asked about every [`PURCHASE_CHECK_INTERVAL`].
 pub const PURCHASE_FAST_CHECKS: SignedDuration = SignedDuration::from_mins(30);
 
-/// How long from `now` until `interval` has passed since `last` (zero when it has).
+/// How long from `now` until `interval` has passed since `last` (zero when it has). Never longer
+/// than `interval`: `last` may be from when the clock was ahead.
 fn until(last: Timestamp, interval: Duration, now: Timestamp) -> Duration {
     // an interval too long for the calendar means "not again"
     let Ok(due) = last.checked_add(interval) else { return Duration::MAX };
-    Duration::try_from(due.duration_since(now)).unwrap_or(Duration::ZERO)
+    Duration::try_from(due.duration_since(now)).unwrap_or(Duration::ZERO).min(interval)
 }

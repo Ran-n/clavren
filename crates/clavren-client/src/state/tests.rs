@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/23 10:48:05.852392
-+ Revised: 	2026/12/24 12:05:08.243070
++ Revised: 	2026/12/28 14:23:36.607736
 */
 
 //! The state: the time seen, states saved by older versions, and secrets kept out of `Debug`.
@@ -67,6 +67,7 @@ fn debug_output_hides_secrets() {
         application: Some(application),
         purchase: Some(purchase),
         purchased_keys: vec!["BRN-SECRET-KEY".into()],
+        trial: None,
         ..State::default()
     };
     let printed = format!("{state:?}");

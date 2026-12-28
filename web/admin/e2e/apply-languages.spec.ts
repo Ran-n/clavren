@@ -9,6 +9,7 @@ import { gl } from "../src/apply/locales/gl";
 import { unique } from "./data";
 import { expect, test } from "./fixtures";
 import { openProduct, ownAddress } from "./applications-helpers";
+import { applicationStatus } from "./rendered-apply-helpers";
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((found) => found[1]).sort();
 
@@ -75,4 +76,18 @@ test("a French browser gets English", async ({ api, browser }) => {
   await expect(page.getByLabel("Your name")).toBeVisible();
   await expect(page.getByRole("button", { name: "Send application" })).toBeVisible();
   await context.close();
+});
+
+test("a new status link shows nothing of the one before it", async ({ page }) => {
+  let hold = false;
+  await page.route("**/api/v1/applications/status", (route) =>
+    hold ? undefined : route.fulfill({ json: applicationStatus("approved", { key: "BRN-7KPX-4M9D-QW2R-8NFC", licence_expires_at: "2027-12-31T23:59:59Z" }) }),
+  );
+  await page.goto("/apply/status/?lang=gl#first") /* a slash at the end is the same page */;
+  await expect(page.locator("code.key")).toHaveText("BRN-7KPX-4M9D-QW2R-8NFC");
+  // Galician either way: in words where the browser can, else in numbers, never in English
+  await expect(page.getByText(/31\/12\/2027|31 de dec/)).toBeVisible();
+  hold = true;
+  await page.evaluate(() => (window.location.hash = "second"));
+  await expect(page.locator("code.key")).toHaveCount(0);
 });

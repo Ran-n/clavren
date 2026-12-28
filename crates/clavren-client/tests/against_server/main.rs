@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:12.005194
-+ Revised: 	2026/12/24 17:30:03.871897
++ Revised: 	2026/12/28 14:23:36.649257
 */
 
 //! The client against the real server over HTTP, the way avalio-lite will use it: activate, check,
@@ -13,6 +13,7 @@
 
 mod deleted;
 mod offline_days;
+mod trial;
 
 use std::sync::Arc;
 use std::time::Duration;

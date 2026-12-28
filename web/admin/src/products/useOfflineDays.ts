@@ -37,6 +37,7 @@ export function useOfflineDays({ days, onSave }: Options) {
   }
 
   function cancel() {
+    if (saving) return;
     finishing.current = true;
     setDraft(null);
     setError(null);

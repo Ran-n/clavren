@@ -1,40 +1,57 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:50.734997
-//+ Revised: 	2026/11/22 00:10:50.734997
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:50.734997
++ Revised: 	2026/12/28 14:23:38.860543
+*/
 
 //! The database dump inside a backup. `backup-v1.dump` was made by `pg_dump` with the flags
 //! `deploy/clavren-backup.sh` uses, from the fixed rows; every kept `backup-v*.dump` must restore
-//! with the flags `deploy/clavren-restore.sh` uses, migrate to the current schema and give the
+//! over the current schema with `deploy/clavren-restore.sh`'s own function, migrate and give the
 //! fixed rows back. A fresh dump must list the same objects as the newest golden one, so a schema
 //! or format change can't slip by: it needs a new golden file, with the old one kept.
 
 use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 
 use clavren::crypto::key_ring::KeyRing;
 use clavren::crypto::master_key::MasterKey;
 use clavren::database::MIGRATOR;
 use clavren::licences::secrets;
-use sqlx::{AssertSqlSafe, Connection, PgConnection, PgPool};
-use uuid::Uuid;
+use sqlx::PgPool;
 
 use crate::common::TEST_MASTER_KEY;
-use crate::common::postgres::{database_url, pg_tool, run};
+use crate::common::postgres::{bash, database_url, pg_tool, run};
 use crate::{fixed_rows, golden_dir, insert, updating};
 
-/// The flags the backup and restore scripts pass, read from the scripts themselves.
-fn script_flags(script: &str, program: &str) -> Vec<String> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy").join(script);
-    let text = std::fs::read_to_string(path).unwrap();
-    let line = text
-        .lines()
-        .find(|line| line.trim_start().starts_with(program) || line.contains(&format!("! {program} ")))
-        .unwrap();
+fn script(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy").join(name);
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// The flags the backup script passes to `pg_dump`, read from the script itself.
+fn dump_flags() -> Vec<String> {
+    let text = script("clavren-backup.sh");
+    let line = text.lines().find(|line| line.starts_with("pg_dump ")).unwrap();
     line.split_whitespace()
         .filter(|word| (word.starts_with("--") && !word.contains('=')) || word.starts_with("--format="))
         .map(str::to_string)
         .collect()
+}
+
+/// Restores `dump` over the database at `url` with the restore script's own `restore_database`.
+fn restore_with_the_script(dump: &Path, url: &str) -> Output {
+    let text = script("clavren-restore.sh");
+    let start = text.find("restore_database() {").unwrap();
+    let end = start + text[start..].find("\n}\n").unwrap() + 3;
+    let folder = tempfile::tempdir().unwrap();
+    let runner = folder.path().join("restore.sh");
+    std::fs::write(&runner, format!("set -euo pipefail\n{}restore_database \"$1\" \"$2\"\n", &text[start..end]))
+        .unwrap();
+    // psql and pg_restore may be found outside PATH (pg_tool)
+    let programs = pg_tool("psql").parent().filter(|folder| folder.is_absolute()).map(Path::to_path_buf).into_iter();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(programs.chain(std::env::split_paths(&path))).unwrap();
+    Command::new(bash()).arg(&runner).arg(dump).arg(url).env("PATH", path).output().unwrap()
 }
 
 fn kept_dumps() -> Vec<PathBuf> {
@@ -70,7 +87,7 @@ async fn current_database(pool: &PgPool) -> String {
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
 async fn a_fresh_dump_has_the_same_objects_as_the_newest_golden_one(pool: PgPool) {
-    assert_eq!(script_flags("clavren-backup.sh", "pg_dump"), ["--format=custom"], "the backup's dump flags changed");
+    assert_eq!(dump_flags(), ["--format=custom"], "the backup's dump flags changed");
     let keys = KeyRing::new(MasterKey::from_bytes(TEST_MASTER_KEY));
     insert(&pool, &keys, &fixed_rows()).await;
     let folder = tempfile::tempdir().unwrap();
@@ -90,30 +107,38 @@ async fn a_fresh_dump_has_the_same_objects_as_the_newest_golden_one(pool: PgPool
     );
 }
 
-#[tokio::test]
-async fn every_kept_backup_restores_and_migrates() {
-    let restore_flags = script_flags("clavren-restore.sh", "pg_restore");
-    assert!(restore_flags.contains(&"--single-transaction".to_string()), "{restore_flags:?}");
+/// Regression: `pg_restore --clean` only drops what the dump knows, so a table added since (its
+/// foreign keys need the older ones) stopped every restore of an older backup.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn every_kept_backup_restores_and_migrates(pool: PgPool) {
+    let url = database_url(&current_database(&pool).await);
     let dumps = kept_dumps();
     assert!(!dumps.is_empty(), "no golden backup in {}", golden_dir().display());
     for dump in dumps {
-        restore_and_check(&dump, &restore_flags).await;
+        // the round before left the current schema, with the fixed rows
+        let restored = restore_with_the_script(&dump, &url);
+        assert!(restored.status.success(), "{}: {}", dump.display(), String::from_utf8_lossy(&restored.stderr));
+        let migrated = PgPool::connect(&url).await.unwrap();
+        MIGRATOR.run(&migrated).await.unwrap();
+        check_rows(&migrated, &dump).await;
+        migrated.close().await;
     }
 }
 
-async fn restore_and_check(dump: &Path, flags: &[String]) {
-    let name = format!("clavren_golden_{}", Uuid::new_v4().simple());
-    let mut server = PgConnection::connect(&database_url("postgres")).await.unwrap();
-    sqlx::query(AssertSqlSafe(format!("CREATE DATABASE \"{name}\""))).execute(&mut server).await.unwrap();
-    let url = database_url(&name);
-    let mut args: Vec<&str> = flags.iter().map(String::as_str).collect();
-    args.extend(["--dbname", &url, dump.to_str().unwrap()]);
-    run(&pg_tool("pg_restore"), &args);
-    let pool = PgPool::connect(&url).await.unwrap();
-    MIGRATOR.run(&pool).await.unwrap();
-    check_rows(&pool, dump).await;
-    pool.close().await;
-    sqlx::query(AssertSqlSafe(format!("DROP DATABASE \"{name}\" WITH (FORCE)"))).execute(&mut server).await.unwrap();
+/// psql commits what it got when a `--single-transaction` input ends early; the script must not.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn a_damaged_backup_changes_nothing(pool: PgPool) {
+    let keys = KeyRing::new(MasterKey::from_bytes(TEST_MASTER_KEY));
+    insert(&pool, &keys, &fixed_rows()).await;
+    let url = database_url(&current_database(&pool).await);
+    let whole = std::fs::read(kept_dumps().pop().unwrap()).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let cut = folder.path().join("cut.dump");
+    // enough for pg_restore to write part of the tables before it notices
+    std::fs::write(&cut, &whole[..whole.len() * 9 / 10]).unwrap();
+    let restored = restore_with_the_script(&cut, &url);
+    assert!(!restored.status.success(), "a damaged backup must not count as restored");
+    check_rows(&pool, &cut).await;
 }
 
 async fn check_rows(pool: &PgPool, dump: &Path) {

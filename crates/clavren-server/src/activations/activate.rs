@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/03 04:54:12.593310
-//+ Revised: 	2026/11/22 00:10:40.908609
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/03 04:54:12.593310
++ Revised: 	2026/12/28 14:23:37.154190
+*/
 
 //! Activating a key on a computer: in one transaction, with the licence row locked, so two
 //! computers activating the same key at once get one success and one `already_activated`. The
@@ -95,7 +95,7 @@ async fn load_usable_licence(
 ) -> Result<KeyedLicence, ApiError> {
     let licence = repository::licence_by_key(&mut *transaction, &lookup_hash(&state.keys, &valid.key))
         .await?
-        .filter(|licence| licence.product_code == valid.product)
+        .filter(|licence| licence.product_code.eq_ignore_ascii_case(valid.product))
         .ok_or_else(|| ApiError::refused(ErrorCode::InvalidKey, "no licence has this key for this product"))?;
     refuse_unusable(&licence, now)?;
     Ok(licence)

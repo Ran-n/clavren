@@ -1,19 +1,19 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 01:27:34.662455
-//+ Revised: 	2026/11/23 10:48:19.265275
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 01:27:34.662455
++ Revised: 	2026/12/28 14:23:38.207341
+*/
 
 //! What a payment provider reports: a purchase paid, which issues its keys, or a checkout ended
 //! unpaid. Providers resend their reports, so each is safe to receive twice.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::json;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use super::Purchase;
 use super::repository::{self, Payment};
+use super::{PENDING_HOURS, Purchase};
 use crate::audit::{self, Actor, AuditAction, AuditEntry};
 use crate::customers::{self, Buyer};
 use crate::http::AppState;
@@ -112,11 +112,26 @@ pub async fn end(state: &AppState, purchase: Uuid) -> Result<bool, ApiError> {
     }
     let ended = repository::end_pending(&mut *transaction, purchase, now).await?;
     if ended {
-        let entry = AuditEntry::by_without_id(&Actor::system(now), AuditAction::PurchaseEnded);
-        audit::record(&mut *transaction, AuditEntry { entity_id: Some(purchase), ..entry }).await?;
+        audit::record(&mut *transaction, ended_entry(purchase, now)).await?;
     }
     transaction.commit().await?;
     Ok(ended)
+}
+
+/// Ends every purchase nobody paid within [`PENDING_HOURS`]; returns how many.
+pub async fn end_abandoned(pool: &PgPool, now: DateTime<Utc>) -> Result<u64, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    let ended = repository::end_stale(&mut *transaction, now - TimeDelta::hours(PENDING_HOURS), now).await?;
+    for purchase in &ended {
+        audit::record(&mut *transaction, ended_entry(*purchase, now)).await?;
+    }
+    transaction.commit().await?;
+    Ok(ended.len() as u64)
+}
+
+fn ended_entry(purchase: Uuid, now: DateTime<Utc>) -> AuditEntry {
+    let entry = AuditEntry::by_without_id(&Actor::system(now), AuditAction::PurchaseEnded);
+    AuditEntry { entity_id: Some(purchase), ..entry }
 }
 
 /// Only the provider a purchase started with may report on it.

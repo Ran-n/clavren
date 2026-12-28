@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:35.077667
-//+ Revised: 	2026/11/22 00:10:41.309594
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:35.077667
++ Revised: 	2026/12/28 14:23:37.198343
+*/
 
 //! Admin login: password and second factor in one request, rate limited per client address and
 //! per username, with one answer for every kind of failure.
@@ -15,6 +15,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::factors::second_factor_matches;
+use super::is_valid_username;
 use super::passwords;
 use super::repository::{self, AdminRecord};
 use super::sessions::{self, NewSession};
@@ -50,15 +51,15 @@ enum Failure {
 pub async fn login(state: &AppState, request: LoginRequest, ip: IpAddr) -> Result<SignedInAdmin, ApiError> {
     validate(&request)?;
     let now = state.clock.now();
-    // one spelling of the username for the lookup and the limit: `alice ` is `alice`
-    let username = request.username.trim();
-    let limit_keys = [limit_key(ip), username_key(username)];
+    // one spelling of the username for the lookup and the limit: `Alice ` is `alice`
+    let username = request.username.trim().to_lowercase();
+    let limit_keys = [limit_key(ip), username_key(&username)];
     // counted before the password is checked, so parallel guesses can't all slip under the limit
     state.login_failures.attempt(&limit_keys, now).map_err(|wait| {
         tracing::warn!(%ip, "login refused: too many failed attempts");
         ApiError::rate_limited(wait)
     })?;
-    let outcome = authenticate(state, &request, username, now).await;
+    let outcome = authenticate(state, &request, &username, now).await;
     if !matches!(outcome, Ok(Err(_))) {
         // signed in, or the server failed: neither is a wrong guess
         state.login_failures.forgive(&limit_keys[0], now);
@@ -94,7 +95,11 @@ async fn authenticate(
     username: &str,
     now: DateTime<Utc>,
 ) -> Result<Result<AdminRecord, Failure>, ApiError> {
-    let Some(admin) = repository::find_by_username(&state.pool, username).await? else {
+    // a name no account can have isn't looked up: the database may fold it into one that exists,
+    // which the limit counts apart
+    let found =
+        if is_valid_username(username) { repository::find_by_username(&state.pool, username).await? } else { None };
+    let Some(admin) = found else {
         passwords::verify_against_nothing(request.password.clone()).await;
         return Ok(Err(Failure::UnknownUser));
     };

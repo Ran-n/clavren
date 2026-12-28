@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:36.214266
-//+ Revised: 	2026/11/23 10:48:16.932818
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:36.214266
++ Revised: 	2026/12/28 14:23:37.637910
+*/
 
 //! Counting failures per key (a client address, a username) over a sliding window, in memory.
 //! Clavren runs as a single instance, so a restart clearing the counts is acceptable.
@@ -112,7 +112,8 @@ impl FailureLimiter {
 /// The public API's limits, per hour: activations per client address, challenges and checks per
 /// client address, checks per activation, licence applications sent per client address,
 /// questions about how an application went per client address, purchases started per client
-/// address, and questions about how a purchase went per client address.
+/// address, questions about how a purchase went per client address, and trials asked for and new
+/// trials started per client address.
 pub struct PublicLimits {
     pub activations: FailureLimiter,
     pub checks_per_ip: FailureLimiter,
@@ -121,6 +122,8 @@ pub struct PublicLimits {
     pub application_status: FailureLimiter,
     pub purchases: FailureLimiter,
     pub purchase_status: FailureLimiter,
+    pub trials: FailureLimiter,
+    pub new_trials: FailureLimiter,
 }
 
 impl Default for PublicLimits {
@@ -135,6 +138,9 @@ impl Default for PublicLimits {
             // higher than applications: a buyer giving up on a checkout and starting again is normal
             purchases: FailureLimiter::new(10, hour),
             purchase_status: FailureLimiter::new(120, hour),
+            // a computer asks 4 times an hour: room for a classroom behind one address
+            trials: FailureLimiter::new(240, hour),
+            new_trials: FailureLimiter::new(40, hour),
         }
     }
 }
@@ -148,6 +154,8 @@ impl PublicLimits {
         self.application_status.prune(now);
         self.purchases.prune(now);
         self.purchase_status.prune(now);
+        self.trials.prune(now);
+        self.new_trials.prune(now);
     }
 }
 

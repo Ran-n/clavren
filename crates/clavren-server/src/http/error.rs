@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:36.097530
-//+ Revised: 	2026/11/23 01:27:37.464622
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:36.097530
++ Revised: 	2026/12/28 14:23:37.444462
+*/
 
 //! Every error the API returns: `{ "error": "<code>", "message": "<English, for logs>" }` with the
 //! matching status, plus `Retry-After` when rate limited. Applications and the dashboard decide
@@ -78,6 +78,7 @@ impl ApiError {
             ErrorCode::LicenceRevoked
             | ErrorCode::LicenceExpired
             | ErrorCode::ProductUnavailable
+            | ErrorCode::TrialUnavailable
             | ErrorCode::ActivationRevoked => StatusCode::FORBIDDEN,
         };
         Self::new(status, code.as_str(), message)

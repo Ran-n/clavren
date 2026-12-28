@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/23 01:27:34.512468
-//+ Revised: 	2026/11/23 10:48:19.391100
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/23 01:27:34.512468
++ Revised: 	2026/12/28 14:23:38.264459
+*/
 
 //! Purchases: keys sold online. A buyer starts a checkout with a payment provider ([`start`], at
 //! `POST /api/v1/purchases`), the provider takes the money and reports the purchase paid, and Clavren then
@@ -33,7 +33,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 pub use admin_routes::routes;
-pub use fulfil::{Fulfilled, Paid, end, fulfil};
+pub use fulfil::{Fulfilled, Paid, end, end_abandoned, fulfil};
 pub use public_routes::routes as public_routes;
 pub use refunds::{DisputeOutcome, Disputed, Refunded, Reported, disputed, refunded};
 

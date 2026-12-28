@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:11.926414
-+ Revised: 	2026/12/24 12:05:15.576212
++ Revised: 	2026/12/28 14:23:36.734570
 */
 
 //! A licence server in memory: answers the public API as Clavren does, with tokens signed by a
@@ -11,6 +11,7 @@
 mod applications;
 mod purchases;
 mod scripted;
+mod trials;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -83,6 +84,10 @@ pub struct FakeServer {
     pub applications: Mutex<Vec<Value>>,
     /// The purchases started: their bodies.
     pub purchases: Mutex<Vec<Value>>,
+    /// What happens while the next purchase is being answered.
+    meanwhile: Mutex<Option<purchases::Meanwhile>>,
+    /// The product's trial and who used it.
+    pub trials: Mutex<trials::Trials>,
     /// The keys activated, in order.
     pub activated_keys: Mutex<Vec<String>>,
     signing: SigningKey,
@@ -104,6 +109,8 @@ impl FakeServer {
             scripted: Mutex::new(Vec::new()),
             applications: Mutex::new(Vec::new()),
             purchases: Mutex::new(Vec::new()),
+            meanwhile: Mutex::default(),
+            trials: Mutex::default(),
             activated_keys: Mutex::new(Vec::new()),
             signing: SigningKey::from_bytes(&[42; 32]),
             device: Mutex::new(None),
@@ -199,6 +206,9 @@ impl Transport for FakeServer {
         }
         if let Some(answer) = self.purchase_answer(path, body, now) {
             return Ok(answer);
+        }
+        if path == "/api/v1/trials" {
+            return self.trial_answer(body, now);
         }
         if path == "/api/v1/activations" {
             assert_eq!(body["product"], PRODUCT);

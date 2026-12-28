@@ -44,7 +44,7 @@ test("a product sells online once it has a price, and stops after asking", async
   await expect(strip).toHaveCount(0);
   expect((await api.get<Selling>(`/products/${product.id}`)).sells_online).toBe(true);
   await row.getByRole("button", { name: "Stop selling" }).click();
-  await admin.getByRole("button", { name: "Stop selling" }).last().click();
+  await admin.getByRole("group", { name: "Stop selling" }).getByRole("button", { name: "Stop selling" }).click();
   await expect(row.getByText("Not selling")).toBeVisible();
   await expect(row.getByRole("button", { name: "Copy buy link" })).toHaveCount(0);
   expect((await api.get<Selling>(`/products/${product.id}`)).sells_online).toBe(false);

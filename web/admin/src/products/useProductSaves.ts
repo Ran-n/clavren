@@ -8,7 +8,7 @@ import type { Price, Product } from "../shared/types";
 import type { Field } from "./columns";
 import type { PagedList } from "../shared/paging";
 
-export type ProductField = Field | "is_active" | "accepts_applications" | "sells_online" | "offline_days" | "price";
+export type ProductField = Field | "is_active" | "accepts_applications" | "sells_online" | "offline_days" | "trial_minutes" | "price";
 
 export function useProductSaves(paged: PagedList<Product>) {
   const [error, setError] = useState<unknown>(null);

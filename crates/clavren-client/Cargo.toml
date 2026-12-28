@@ -26,7 +26,8 @@ zeroize = "1.9.1"
 
 # the device key is protected with DPAPI (CurrentUser scope)
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+windows = { version = "0.101.0", default-features = false, features = ["std", "System_Profile", "Storage_Streams"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Registry"] }
 
 [lints]
 workspace = true

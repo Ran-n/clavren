@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.881392
-+ Revised: 	2026/12/24 18:33:21.031353
++ Revised: 	2026/12/28 14:23:39.748501
 -->
 
 # HTTP API
@@ -165,14 +165,15 @@ unknown product.
   "key_instructions": "Write to licences@example.com…", "accepts_applications": true,
   "price": { "amount": 1999, "currency": "EUR" }, "sells_online": true,
   "logo_url": "/api/v1/applications/products/avalio-lite/logo?v=1798113600000000",
-  "website_url": "https://example.com/avalio-lite/", "server_time": "…" }
+  "website_url": "https://example.com/avalio-lite/", "trial_minutes": 120, "server_time": "…" }
 ```
 
 What a product's key page at `/apply?product=<code>` shows: how to get a key, in the
 administrator's words (`null` when none were written), whether it takes applications, its price per
 key (`null` without one), and whether it can be bought online now (`sells_online`: it sells and a
 payment provider takes cards; the page then offers **Buy a key**, leading to `/buy?product=<code>`), its logo and its page on the
-website (`logo_url` and `website_url`, `null` without one). Only for
+website (`logo_url` and `website_url`, `null` without one), and how many minutes of running time it can be
+tried without a key (`trial_minutes`, `null` without a trial). Only for
 an active product: an inactive one and an unknown code are both `404` `product_unavailable`, with
 the same body apart from `server_time`. Refusals are logged with the client address. No rate limit. The pages take `?lang=en|gl|es` to force their language (otherwise the browser's, English
 by default).
@@ -216,6 +217,40 @@ reached or refuses the server's secret, the answer is `internal_error` and the l
 
 Error: `application_unknown` (404): no application has this secret (a wrong one, or it was
 deleted by the administrator).
+
+#### `POST /api/v1/trials`
+
+```json
+{ "product": "avalio-lite", "computer": "cRXnV955Po6BSJLpWVebdCF_zKYaR_rm8s1CPzCHQyc",
+  "installation": "kLx…base64url…", "used_seconds": 900 }
+```
+
+For an application without a key whose product has a trial: it starts the trial, or reports the
+running time it counted. `computer` is the [computer code](#test-vectors) (32 bytes);
+`installation` is 32 random bytes the application makes and saves before it first asks;
+`used_seconds` is 0 the first time. The first installation to ask on a computer is given the whole
+trial, and only its count is believed. For any other, all of it counts as used, so an application
+whose data was deleted gets no time back.
+
+```json
+{ "grant": "eyJhbGciOi…", "used_seconds": 900, "limit_seconds": 7200, "server_time": "…" }
+```
+
+The application may run, online or not, until it has used `limit_seconds`; report every 15 minutes
+of use when online. Take the figures from the signed `grant`, never
+from the answer. It is a token like the ones [below](#tokens), with the header's `typ`
+`clavren-trial+jwt` (refuse any other) and these claims:
+
+| Claim | Meaning |
+|-------|---------|
+| `iss`, `aud`, `iat`, `jti` | As in a licence's token |
+| `cmp` | The computer code: refuse a grant for another one |
+| `used` | The time used, in seconds, as the server counts it: carry on from here |
+| `limit` | The trial's length, in seconds: the time used at which it is over |
+
+It has no `exp`: it bounds the time used, not the date. Errors: `trial_unavailable` (403: the
+product has no trial), `product_unavailable` (403: unknown or inactive), `invalid_request` (400),
+`rate_limited`.
 
 #### `POST /api/v1/purchases`
 
@@ -302,6 +337,7 @@ them (see below).
 | `human_check_failed` | 403 | The web form's Turnstile answer was missing or refused | Check again |
 | `purchase_unknown` | 404 | No purchase has this secret | Yes |
 | `payments_unavailable` | 503 | The payment provider couldn't open a checkout | No: try again later |
+| `trial_unavailable` | 403 | The product has no trial (now) | A key is needed; ask again daily |
 | `rate_limited` | 429 | See `Retry-After` | No |
 | `invalid_request` | 400 | Malformed request | No |
 | `internal_error` | 500 | Server failure | No |
@@ -310,7 +346,8 @@ them (see below).
 client address; 30 checks per hour per activation; 5 applications sent per hour per client address
 (refused ones count too); 120 application status questions per hour per client address; 10
 purchases started per hour per client address (refused ones count too); 120 purchase status
-questions per hour per client address. An IPv6 client address counts by its /64
+questions per hour per client address; 240 trial questions and 40 new trials per hour per client
+address. An IPv6 client address counts by its /64
 network.
 
 ### Test vectors
@@ -337,6 +374,11 @@ AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8
 
 **Device hash.** The `dev` claim for a device public key of 32 zero bytes is
 `KtqDwYGaU3La4SOPwd7RI8gQT9qhWGKq7mlCihgg_No`.
+
+**Computer code**, for a trial. BLAKE3 in key derivation mode, with the context
+`clavren 2026-12-28 trial computer v1`, over the product code, a line feed and the computer's ID
+([which one](client-integration.md#a-trial)) trimmed and in lower case. Product `avalio-lite` on machine `6F9619FF-8B86-D011-B42D-00C04FC964FF`
+gives `cRXnV955Po6BSJLpWVebdCF_zKYaR_rm8s1CPzCHQyc`.
 
 ---
 
@@ -480,6 +522,7 @@ field of an expanded record. Each list says which fields it expands; any other i
   "website_url": "https://example.com/avalio-lite/",
   "has_logo": true,
   "offline_days": 30,
+  "trial_minutes": 120,
   "price": { "amount": 1999, "currency": "EUR" },
   "sells_online": false,
   "created_at": "2026-11-02T12:00:00Z",
@@ -520,13 +563,16 @@ field of an expanded record. Each list says which fields it expands; any other i
   default; on update, absent leaves it as it is, and `null` is refused) is how long its
   applications work without a check: every token of its licences lasts that long, capped at the
   licence's expiry. A change applies at each computer's next activation or check.
+- `trial_minutes` (a whole number from 1 to 60,000, or `null`, the default: no trial) is how long
+  each computer may run it without a key, in running time. A change applies the next time each
+  computer connects: after at most 15 minutes of use, or a day once its trial ended.
 
 | Endpoint | Answer |
 |----------|--------|
 | `GET /api/admin/products?active=true\|false` | A page of products, A to Z by name |
-| `POST /api/admin/products` | `201` with the product and `test_licence` (`{"id", "key"}`, or `null`), sent with `Cache-Control: no-store`. Body: `name`, optional `code`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `website_url`, `offline_days`, `price`, `test_licence` (`false` for none) |
+| `POST /api/admin/products` | `201` with the product and `test_licence` (`{"id", "key"}`, or `null`), sent with `Cache-Control: no-store`. Body: `name`, optional `code`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `website_url`, `offline_days`, `trial_minutes`, `price`, `test_licence` (`false` for none) |
 | `GET /api/admin/products/{id}` | The product |
-| `PATCH /api/admin/products/{id}` | The product after the change. Any of `code`, `name`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `website_url`, `offline_days`, `price` (`null` clears it), `sells_online` |
+| `PATCH /api/admin/products/{id}` | The product after the change. Any of `code`, `name`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `website_url`, `offline_days`, `trial_minutes` and `price` (`null` clears either), `sells_online` |
 | `GET /api/admin/products/{id}/logo` | The logo, `image/svg+xml`, of any product, active or not; `404` without one. For an `<img>` only |
 | `PUT /api/admin/products/{id}/logo` | The product, with its logo set or replaced. Body: `{"svg": "<svg xmlns=…"}`, an SVG up to 64 KiB; anything else is `invalid_request` |
 | `DELETE /api/admin/products/{id}/logo` | The product, without a logo |
@@ -534,7 +580,7 @@ field of an expanded record. Each list says which fields it expands; any other i
 | `DELETE /api/admin/products/{id}` | `204`. The product, every licence of it (no 1,000 limit), their keys and activations; one `licence.deleted` audit entry per licence and a `product.deleted` with the counts |
 
 Conflict codes: `product_code_taken` (another product has the code), `product_code_locked` (the
-product has licences).
+product has licences, or computers that tried it).
 
 A new product comes with one **test licence** (no customer, permanent), issued in the same
 transaction and audited as `licence.issued` with `"test": true`, even when the product starts
@@ -871,8 +917,8 @@ current or last update. The check and the update are done by scripts on the serv
 - `updater_installed`: the root updater exists (an installation from a release bundle).
 - `can_install`: an installable newer release, the updater, and no update running.
 
-Errors: `update_file_unreadable` (500) when a file the scripts wrote can't be read (the log names
-it).
+Errors: `update_file_unreadable` (500) when the last check's file can't be read (the message and the
+log name it). An unreadable update status or request is logged and counts as absent.
 
 `POST /api/admin/updates/check`: check now. Answers `202 {"requested": true}`; the result shows in
 `last_check` a few seconds later. Errors: `updates_off` (409).
@@ -892,12 +938,13 @@ and `skip_backup` is `false`).
 |-----------|---------|
 | `action` | An action (`licence.revoked`) or a prefix ending in a dot (`licence.`) |
 | `admin`, `entity` | IDs |
-| `entity_type` | `licence`, `product`, `customer`, `application`, `activation`, `admin_user` or `server`: the entries whose action is about that kind of record; any other value lists nothing |
+| `entity_type` | `licence`, `product`, `customer`, `application`, `purchase`, `activation`, `admin_user` or `server`: the entries whose action is about that kind of record; any other value lists nothing |
 | `from`, `to` | RFC 3339 times; `from` included, `to` not |
 | `limit`, `after` | As everywhere |
 | `expand` | `admin_user` (`{id, username}`) |
 
-Each entry has `id`, `admin_user` (`null` for the application API), `action`, `entity_type`,
+Each entry has `id`, `admin_user` (`null` when no admin did it: an application, a buyer, a payment
+provider, Clavren itself, a failed sign-in or `clavren-admin`), `action`, `entity_type`,
 `entity_id`, `metadata`, `ip_address` and `created_at`. `entity_type` follows from the action
 (`check.refused` is about an `activation`); an action this version doesn't know (written by a
 newer one) reads as `unknown`. Entries are never changed or deleted.
@@ -929,8 +976,8 @@ returns what was saved.
 ```
 
 `issue` (the licences table only) is the Issue panel as the admin left it: whether it is open,
-and the product, quantity (1 to 1,000) and expiry date chosen in it. Its customer and notes are
-personal data or free text and are never stored.
+and the product, customer (by ID), quantity (1 to 1,000), expiry date and notes in it. They are kept
+until the keys are issued; notes that hold a licence key are not.
 
 `theme` is `system` (the default), `light` or `dark`. Tables are `licences`, `customers`,
 `products`, `activations`, `applications`, `purchases`, `audit` and `backups`. `page_size` is 10–100; texts are up to 200

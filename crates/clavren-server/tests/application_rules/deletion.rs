@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:05:24.975966
-//+ Revised: 	2026/11/14 12:05:24.975966
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:05:24.975966
++ Revised: 	2026/12/28 14:23:38.581214
+*/
 
 //! What deleting applications, customers and products leaves behind.
 
@@ -104,4 +104,56 @@ async fn deleting_a_product_deletes_its_applications(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(left, 0);
+}
+
+/// Regression: approving locks the application and then its customer; deleting the customer took
+/// them the other way round, so doing both at once ended in a deadlock and a server error.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn deleting_a_customer_waits_for_their_application_before_locking_them(pool: PgPool) {
+    let applying = Applying::new(pool.clone()).await;
+    let (application, _) = applying.applied(json!({})).await;
+    let application: uuid::Uuid = application.parse().unwrap();
+    let body = json!({ "name": "Ana", "email": "ana@example.com" });
+    let customer = applying.admin().create("/api/admin/customers", body).await["id"].as_str().unwrap().to_string();
+    let mut approving = pool.begin().await.unwrap();
+    clavren::applications::repository::lock(&mut approving, &[application]).await.unwrap();
+
+    let path = format!("/api/admin/customers/{customer}");
+    let approve = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await; // the deletion waits by now
+        sqlx::query("SET LOCAL lock_timeout = '2s'").execute(&mut *approving).await.unwrap();
+        let id = customer.parse().unwrap();
+        clavren::customers::repository::find_for_share(&mut approving, id).await.unwrap();
+        approving.commit().await.unwrap();
+    };
+    let (deleted, ()) = tokio::join!(applying.admin().call(Method::DELETE, &path, None), approve);
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+}
+
+/// Regression: deleting a licence, or its product, locked the licence and then its application;
+/// deleting its customer took them the other way round, which ended in a deadlock.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn deleting_a_licence_or_its_product_waits_for_its_application_first(pool: PgPool) {
+    let applying = Applying::new(pool.clone()).await;
+    let (application, _) = applying.applied(json!({})).await;
+    applying.approve(&application, json!({})).await;
+    let licence: uuid::Uuid =
+        sqlx::query_scalar("SELECT id FROM licenses WHERE NOT is_test").fetch_one(&pool).await.unwrap();
+    let bulk = json!({ "ids": [licence], "dry_run": true });
+    let product = format!("/api/admin/products/{}", applying.licensing.product_id);
+    for (method, path, body) in
+        [(Method::POST, "/api/admin/licences/bulk/delete", Some(bulk)), (Method::DELETE, product.as_str(), None)]
+    {
+        let mut other = pool.begin().await.unwrap();
+        clavren::applications::repository::lock(&mut other, &[application.parse().unwrap()]).await.unwrap();
+        let take_the_licence = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await; // the deletion waits by now
+            sqlx::query("SET LOCAL lock_timeout = '2s'").execute(&mut *other).await.unwrap();
+            let lock = "SELECT 1 FROM licenses WHERE id = $1 FOR UPDATE";
+            sqlx::query(lock).bind(licence).execute(&mut *other).await.unwrap();
+            other.commit().await.unwrap();
+        };
+        let (deleted, ()) = tokio::join!(applying.admin().call(method, path, body), take_the_licence);
+        assert!(deleted.status.is_success(), "{path}: {}", deleted.status);
+    }
 }

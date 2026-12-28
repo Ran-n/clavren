@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { thirdPartyLicences } from "./build/thirdPartyLicences.ts";
 
 /** A path inside web/admin, whatever folder Vite runs from. */
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -32,7 +33,7 @@ export default defineConfig({
   root: here("./pages"),
   publicDir: here("./public"),
   envDir: here("."),
-  plugins: [react(), servedPages()],
+  plugins: [react(), servedPages(), thirdPartyLicences(here("."))],
   resolve: { alias: [{ find: /^\/src\//, replacement: `${here("./src")}/` }] },
   build: {
     outDir: here("./dist"),
