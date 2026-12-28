@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:34.824500
-+ Revised: 	2026/12/28 22:23:00.517972
++ Revised: 	2026/12/28 22:41:22.058923
 */
 
 //! What a signed-in admin can change about their own account: password, recovery codes and
@@ -13,6 +13,7 @@ use std::net::IpAddr;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::json;
+use sqlx::{Postgres, Transaction};
 
 use super::factors::second_factor_matches;
 use super::guard::SignedIn;
@@ -59,7 +60,7 @@ pub async fn change_password(
     passwords::validate_new(&request.new_password).map_err(|error| ApiError::weak_password(error.to_string()))?;
     let hash = passwords::hash(request.new_password).await.map_err(ApiError::internal)?;
     let now = state.clock.now();
-    let mut transaction = state.pool.begin().await?;
+    let mut transaction = begin_unchanged(state, &admin).await?;
     repository::set_password(&mut *transaction, admin.id, &hash).await?;
     let others = sessions::revoke_all(&mut *transaction, admin.id, Some(signed_in.session.session_id), now).await?;
     let entry =
@@ -81,7 +82,7 @@ pub async fn regenerate_recovery_codes(
     let admin = confirm_identity(state, signed_in, request, ip).await?;
     let now = state.clock.now();
     let (codes, hashes) = new_recovery_codes()?;
-    let mut transaction = state.pool.begin().await?;
+    let mut transaction = begin_unchanged(state, &admin).await?;
     repository::replace_recovery_codes(&mut transaction, admin.id, &hashes).await?;
     let entry = AuditEntry::admin_account(
         AuditAction::AdminRecoveryCodesRegenerated,
@@ -107,6 +108,20 @@ pub async fn confirm_identity(
     let admin = confirm_password(state, signed_in, request.password, ip).await?;
     check_second_factor(state, &admin, &request.code, state.clock.now()).await?;
     Ok(admin)
+}
+
+/// A transaction that holds the row of `admin`, whose password was just checked. Refused when they were
+/// disabled or reset since the check: what follows would outlive that.
+pub async fn begin_unchanged(
+    state: &AppState,
+    admin: &AdminRecord,
+) -> Result<Transaction<'static, Postgres>, ApiError> {
+    let mut transaction = state.pool.begin().await?;
+    if repository::lock_unchanged(&mut *transaction, admin).await? {
+        Ok(transaction)
+    } else {
+        Err(ApiError::invalid_credentials())
+    }
 }
 
 /// The authenticator (or a recovery) code must match; a wrong one counts towards the login limit.
@@ -154,7 +169,7 @@ pub async fn replace_authenticator(
     let step = totp::matching_step(&secret, &admin.username, request.code.trim(), now)
         .ok_or_else(|| ApiError::invalid_request("the code doesn't match the new secret; check the app's clock"))?;
     let sealed = totp::seal(&state.keys, admin.id, &secret).map_err(ApiError::internal)?;
-    let mut transaction = state.pool.begin().await?;
+    let mut transaction = begin_unchanged(state, &admin).await?;
     repository::set_totp(&mut *transaction, admin.id, &sealed.ciphertext, &sealed.nonce, step).await?;
     let entry = AuditEntry::admin_account(AuditAction::AdminTotpChanged, Some(admin.id), Some(admin.id), Some(ip), now);
     audit::record(&mut *transaction, entry).await?;

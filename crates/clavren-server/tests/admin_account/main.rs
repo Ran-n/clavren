@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:36.580530
-//+ Revised: 	2026/11/14 12:05:23.807371
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:36.580530
++ Revised: 	2026/12/28 22:41:22.382870
+*/
 
 //! A signed-in admin changing their own password, recovery codes and authenticator app.
 
@@ -101,4 +101,28 @@ async fn account_changes_need_the_csrf_token(pool: PgPool) {
     let reply =
         Call::new(Method::POST, "/api/admin/account/totp/secret").signed_in(&browser).csrf("").send(&fixture.app).await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN);
+}
+
+/// Regression: a reset or disable that ended while the password was being checked was outlived.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn an_admin_disabled_meanwhile_gets_nothing(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    let browser = fixture.sign_in().await;
+    fixture.clock.advance(Duration::from_secs(30));
+    let code = fixture.code();
+    let mut disabling = fixture.pool().begin().await.unwrap();
+    sqlx::query("UPDATE admin_users SET disabled_at = now()").execute(&mut *disabling).await.unwrap();
+    let disable = async {
+        tokio::time::sleep(Duration::from_secs(1)).await; // both wait for the row by now
+        disabling.commit().await.unwrap();
+    };
+    let (changed, signed_in, ()) = tokio::join!(
+        change_password(&fixture, &browser, PASSWORD, NEW_PASSWORD),
+        login(&fixture.app, "ada", PASSWORD, &code),
+        disable
+    );
+    assert_eq!((changed.status, signed_in.status), (StatusCode::UNAUTHORIZED, StatusCode::UNAUTHORIZED));
+    let sessions = "SELECT count(*) FROM admin_sessions";
+    assert_eq!(sqlx::query_scalar::<_, i64>(sessions).fetch_one(fixture.pool()).await.unwrap(), 1);
+    assert_eq!(audited(&fixture, "admin.password_changed").await, 0);
 }

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:35.077667
-+ Revised: 	2026/12/28 14:23:37.198343
++ Revised: 	2026/12/28 22:41:22.233254
 */
 
 //! Admin login: password and second factor in one request, rate limited per client address and
@@ -14,6 +14,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use super::account::begin_unchanged;
 use super::factors::second_factor_matches;
 use super::is_valid_username;
 use super::passwords;
@@ -122,8 +123,8 @@ async fn succeed(
     now: DateTime<Utc>,
     username_key: &str,
 ) -> Result<SignedInAdmin, ApiError> {
+    let mut transaction = begin_unchanged(state, &admin).await?;
     state.login_failures.clear(username_key);
-    let mut transaction = state.pool.begin().await?;
     let session =
         sessions::create(&mut *transaction, admin.id, now, &state.settings.admin).await.map_err(ApiError::internal)?;
     repository::record_login(&mut *transaction, admin.id, now).await?;

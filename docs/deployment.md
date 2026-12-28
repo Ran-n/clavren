@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.627908
-+ Revised: 	2026/12/28 15:58:34.238453
++ Revised: 	2026/12/28 22:54:42.267025
 -->
 
 # Deployment
@@ -500,6 +500,11 @@ offline.
 - **Details**: `journalctl -u clavren-update`.
 - **The first signed release (0.8.0)** is installed by the updater of 0.7.0 and older, which only
   checks the BLAKE3 sum; every update after it checks the signature too.
+
+**Paired devices (0.10.0).** Nothing changes until you pair a phone or a computer in the **Devices** section
+of the Account page, with the [Clavren Admin](https://github.com/Ran-n/clavren-admin-app) app. To go back to
+0.9.0, put the old programs back and then restore the backup made before the upgrade
+([Going back](#going-back)): 0.9.0 refuses the newer database.
 
 **Trials (0.9.0).** No product has one until you set it in the **Trial** column of the Products page, and
 only applications built with `clavren-client` 0.9.0 or newer use it. To go back to 0.8.0, put the old

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:10.550090
-+ Revised: 	2026/12/28 22:23:00.590687
++ Revised: 	2026/12/28 22:41:22.318911
 */
 
 //! The invite that pairs one device: a code of 128 random bits, for ten minutes, of which only the
@@ -16,7 +16,6 @@ use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use super::repository;
-use crate::admin_auth;
 use crate::admin_auth::account::{self, ConfirmIdentity};
 use crate::admin_auth::guard::SignedIn;
 use crate::admin_auth::recovery_codes;
@@ -56,11 +55,7 @@ pub async fn create(
 ) -> Result<Invite, ApiError> {
     let admin = account::confirm_identity(state, signed_in, request, ip).await?;
     let now = state.clock.now();
-    let mut transaction = state.pool.begin().await?;
-    // a reset or a disable in between took the invites it saw: this one must not outlive it
-    if !admin_auth::repository::lock_unchanged(&mut *transaction, &admin).await? {
-        return Err(ApiError::invalid_credentials());
-    }
+    let mut transaction = account::begin_unchanged(state, &admin).await?;
     let invite = issue(&mut *transaction, admin.id, now).await?;
     let entry = AuditEntry::by_without_id(&Actor::admin(admin.id, ip, now), AuditAction::DeviceInvited);
     audit::record(&mut *transaction, entry).await?;

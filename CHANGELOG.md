@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/28 22:23:09.898963
++ Revised: 	2026/12/28 22:41:20.574804
 -->
 
 # Changelog
@@ -21,6 +21,10 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 - The audit log records `device.invited`, `device.paired`, `device.renamed`, `device.removed` and `device.refused`, and a device's sign-in names the device
 - `clavren-admin reset-password` and `disable-admin` also remove the admin's paired devices
 - The end-to-end tests' server gives invites for the admin app's tests (`--device-invite`), and `CLAVREN_E2E_PORT` moves the ports of the end-to-end tests
+
+### Fixed
+
+- A sign-in, a password change, new recovery codes or a new authenticator no longer goes through for an admin whom `clavren-admin` disabled or reset at the same moment
 
 ## [0.9.0] — 2026-12-28
 

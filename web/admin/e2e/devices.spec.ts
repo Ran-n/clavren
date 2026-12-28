@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:11.127373
-+ Revised: 	2026/12/28 18:08:22.376806
++ Revised: 	2026/12/28 22:41:22.443370
 */
 
 // The Devices section of the Account page, with a device that pairs and signs in as the admin app
@@ -114,6 +114,41 @@ test("a device pairs, signs in, is renamed and is removed", async ({ page: admin
     await expect(admin.getByRole("cell", { name: words, exact: true }).first()).toBeVisible();
   }
   await dashboard.dispose();
+});
+
+test("a device paired elsewhere since isn't taken for the new one", async ({ admin }) => {
+  const device = { id: "01900000-0000-7000-8000-000000000001", name: "Old phone", platform: "android", created_at: "2027-01-01T00:00:00Z", last_used_at: null, current: false };
+  let answer: object[] | null = [];
+  let invites = 0;
+  let lists = 0;
+  await admin.route("**/api/admin/devices", (route) => {
+    lists += 1;
+    return answer ? route.fulfill({ json: { data: answer } }) : route.fulfill({ status: 500, json: { error: "internal_error", message: "" } });
+  });
+  await admin.route("**/api/admin/devices/invites", (route) => {
+    invites += 1;
+    return route.fulfill({
+      status: 201,
+      json: { code: "4MZ8K-T1QWE-9RVX2-HJ6CN-P3BDG-7", expires_at: "2099-01-01T00:00:00Z", address: "https://licences.example.com", qr_svg: "<svg xmlns='http://www.w3.org/2000/svg'/>" },
+    });
+  });
+  await admin.goto("/admin/account");
+  const devices = section(admin);
+  await expect(devices.getByText("No device is paired.")).toBeVisible();
+  await devices.getByRole("button", { name: "Pair a device" }).click();
+
+  answer = null;
+  await confirm(admin, "any", "123456");
+  await expect(devices.getByRole("alert")).toBeVisible();
+  expect(invites, "without the list, no invite is made").toBe(0);
+
+  answer = [device];
+  await confirm(admin, "any", "123456");
+  await expect(devices.getByText("4MZ8K")).toBeVisible();
+  const shown = lists;
+  await expect.poll(() => lists, { timeout: 10_000 }).toBeGreaterThan(shown + 1);
+  await expect(devices.getByText("4MZ8K")).toBeVisible();
+  await expect(devices.getByText("Old phone is paired.")).toHaveCount(0);
 });
 
 test("a pairing code nobody used says it expired, and closing one forgets it", async ({ admin }) => {
