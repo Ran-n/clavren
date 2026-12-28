@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/23 10:48:21.512928
-+ Revised: 	2026/12/28 20:26:33.573255
++ Revised: 	2026/12/28 22:23:00.882861
 */
 
 //! The provider reporting money back: a full refund or a lost dispute revokes the purchase's keys
@@ -232,14 +232,20 @@ async fn open_disputes_and_money_owed_back_wait_for_the_seller(pool: PgPool) {
     assert!(waiting(&selling).await.is_empty(), "nothing is left to answer");
 
     let unpaid = selling.start(1).await;
-    let keyless = selling.start(1).await;
+    let keyless = selling.start(2).await;
+    let lost = selling.start(1).await;
     let path = format!("/api/admin/products/{}", selling.product());
     assert!(selling.licensing.admin.call(axum::http::Method::DELETE, &path, None).await.status.is_success());
     selling.pay(keyless, "ana@example.com").await.unwrap();
     assert!(waiting(&selling).await.contains(&keyless.to_string()));
     assert!(!waiting(&selling).await.contains(&unpaid.to_string()));
     selling.refund(keyless, PRICE_CENTS).await.unwrap();
+    assert!(waiting(&selling).await.contains(&keyless.to_string()), "half of it is still owed");
+    selling.refund(keyless, 2 * PRICE_CENTS).await.unwrap();
     assert!(!waiting(&selling).await.contains(&keyless.to_string()), "the money went back");
+    selling.pay(lost, "ana@example.com").await.unwrap();
+    selling.dispute(lost, Lost).await.unwrap();
+    assert!(!waiting(&selling).await.contains(&lost.to_string()), "the bank gave the money back");
 }
 
 /// Regression: a refund locks the purchase and then its licences; deleting the product or the

@@ -1,12 +1,12 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:34.824500
-+ Revised: 	2026/12/28 15:17:11.954605
++ Revised: 	2026/12/28 22:23:00.517972
 */
 
 //! What a signed-in admin can change about their own account: password, recovery codes and
-//! authenticator app. Each asks for the password again; failed attempts count towards the login
-//! rate limit, so a stolen session can't be used to guess the password.
+//! authenticator app. Each needs a session from a password sign-in and asks for the password again;
+//! failed attempts count towards the login rate limit, so a stolen session can't be used to guess it.
 
 use std::net::IpAddr;
 
@@ -96,7 +96,8 @@ pub async fn regenerate_recovery_codes(
     Ok(codes)
 }
 
-/// The signed-in admin, once the password and the authenticator (or a recovery) code are right.
+/// The signed-in admin, once the password and the authenticator (or a recovery) code are right; a
+/// paired device's session is refused.
 pub async fn confirm_identity(
     state: &AppState,
     signed_in: &SignedIn,
@@ -133,6 +134,7 @@ fn new_recovery_codes() -> Result<(Vec<String>, Vec<[u8; 32]>), ApiError> {
 /// A fresh secret to set up in the authenticator app. Nothing is stored until
 /// [`replace_authenticator`] confirms a code made with it.
 pub fn new_authenticator_secret(signed_in: &SignedIn) -> Result<NewAuthenticatorSecret, ApiError> {
+    signed_in.require_password_session()?;
     let secret = totp::new_secret().map_err(ApiError::internal)?;
     let uri = totp::setup_uri(&secret, &signed_in.session.username).map_err(ApiError::internal)?;
     Ok(NewAuthenticatorSecret { secret: totp::secret_text(&secret), uri })
@@ -161,12 +163,14 @@ pub async fn replace_authenticator(
     Ok(())
 }
 
+/// The signed-in admin, once the password is right; a paired device's session is refused first.
 async fn confirm_password(
     state: &AppState,
     signed_in: &SignedIn,
     password: String,
     ip: IpAddr,
 ) -> Result<AdminRecord, ApiError> {
+    signed_in.require_password_session()?;
     let admin = find_signed_in(state, signed_in).await?;
     let key = username_key(&admin);
     let now = state.clock.now();

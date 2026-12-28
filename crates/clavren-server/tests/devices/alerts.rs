@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:10.910091
-+ Revised: 	2026/12/28 15:17:10.910091
++ Revised: 	2026/12/28 22:23:00.919867
 */
 
 //! The alerts: what they count, and that their token and an admin's session never stand in for each
@@ -14,7 +14,7 @@ use serde_json::json;
 
 use super::*;
 use crate::common::capture_logs;
-use crate::common::pairing::{PairedDevice, PrivateKey, paired};
+use crate::common::pairing::{HOST, PairedDevice, PrivateKey, invite_code, open, paired, paired_with};
 use crate::common::paying::{PROVIDER, Selling};
 
 const PATH: &str = "/api/admin/devices/alerts";
@@ -155,13 +155,18 @@ async fn no_secret_is_logged(pool: PgPool) {
     let (logs, _guard) = capture_logs();
     let fixture = Fixture::new(pool).await;
     let browser = fixture.sign_in().await;
-    let device = paired(&fixture, &browser, PrivateKey::es256()).await;
-    let session = device.sign_in(&fixture.app).await;
+    let code = invite_code(&fixture, &browser).await;
+    let device = paired_with(&fixture.app, &code, PrivateKey::es256()).await;
+    let challenge = device.challenge(&fixture.app).await;
+    let signature = device.key.sign(&device.text(HOST, &challenge));
+    let reply = open(&fixture.app, &device.id, &challenge, &signature).await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    let (cookie, csrf) = (reply.session_cookie().unwrap(), reply.body["csrf_token"].as_str().unwrap());
     read(&fixture, &device).await;
     let text = logs.text();
     assert!(text.contains("device paired") && text.contains("signed in with a device"), "{text}");
     // sqlx's own trace lines name statements, never their values
-    for secret in [&device.alert_token, &session.cookie, &session.csrf] {
-        assert!(!text.contains(secret.as_str()));
+    for secret in [&device.alert_token, &cookie, csrf, &code, &challenge, &signature] {
+        assert!(!text.contains(secret));
     }
 }

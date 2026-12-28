@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:11.480090
-+ Revised: 	2026/12/28 15:17:11.480090
++ Revised: 	2026/12/28 22:23:00.736105
 */
 
 // Pairing a device: the password and an authenticator code give an invite, and while its code is on
@@ -12,9 +12,7 @@ import { inviteDevice, type Device, type Invite } from "./deviceApi";
 
 const CHECK_EVERY_MS = 3000;
 
-type Options = { devices: Device[] | null; reload: () => Promise<Device[] | null> };
-
-export function usePairing({ devices, reload }: Options) {
+export function usePairing(reload: () => Promise<Device[] | null>) {
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -43,7 +41,10 @@ export function usePairing({ devices, reload }: Options) {
     setBusy(true);
     setError(null);
     try {
-      before.current = new Set((devices ?? []).map((device) => device.id));
+      // read again, or a device paired elsewhere since would be taken for the new one
+      const now = await reload();
+      if (!now) return; // the section says why
+      before.current = new Set(now.map((device) => device.id));
       setInvite(await inviteDevice(password, code));
       setPassword("");
       setCode("");

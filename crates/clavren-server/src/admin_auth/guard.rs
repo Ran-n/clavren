@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:35.016678
-//+ Revised: 	2026/11/23 01:27:35.626950
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:35.016678
++ Revised: 	2026/12/28 22:23:00.482386
+*/
 
 //! The signed-in admin, for every admin endpoint except login: a valid session cookie, and for
 //! anything that changes state, the matching `X-CSRF-Token` header.
@@ -25,6 +25,15 @@ pub struct SignedIn {
     pub session: ActiveSession,
     /// The raw session token, to derive the CSRF token from.
     pub token: String,
+}
+
+impl SignedIn {
+    /// Refuses a paired device's session: how the admin signs in, and with which devices, only
+    /// changes from a password sign-in, so an unlocked device in the wrong hands can't take the
+    /// account over even with the password.
+    pub fn require_password_session(&self) -> Result<(), ApiError> {
+        if self.session.device_id.is_some() { Err(ApiError::password_session_required()) } else { Ok(()) }
+    }
 }
 
 impl FromRequestParts<AppState> for SignedIn {

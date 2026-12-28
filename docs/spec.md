@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.098038
-+ Revised: 	2026/12/28 15:58:34.631205
++ Revised: 	2026/12/28 22:23:01.026404
 -->
 
 # Clavren — Specification
@@ -456,7 +456,7 @@ Under `/api/admin`, authenticated by session cookie plus CSRF header; same-origi
 - No registration. Admins are created with `clavren-admin create-admin`.
 - **Password + TOTP** at every login from a browser: Argon2id password; TOTP per RFC 6238 (SHA-1, 6 digits, 30 s, ±1 step); a code can't be reused (`totp_last_used_step`). `create-admin` shows the TOTP QR code in the terminal and 10 one-time recovery codes, and needs a valid code before saving the account. The login failure message never says which factor was wrong.
 - **Sessions**: 256-bit random token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie; only its BLAKE3 hash is stored; expires after 12 hours idle or 7 days; revocable. CSRF token required on every state-changing request.
-- **Paired devices**: the native admin app signs in with a key its device keeps in secure hardware and uses only after a fingerprint, face or PIN. Pairing needs a one-time code (10 minutes), which the dashboard gives for the password and a second factor; a device can't invite another. Signing in is signing a one-time challenge (2 minutes) together with the server's own public host, so another server can't pass a challenge on; an unknown device gets a challenge too. A device's session ends after 15 minutes idle or 12 hours. Its alert token, kept as a hash, reads counts of what waits (never a name, an email or a key) and opens nothing else. Removing the device ends its sessions, key and token at once; resetting or disabling the admin removes all of theirs. All of it is audited.
+- **Paired devices**: the native admin app signs in with a key its device keeps in secure hardware and uses only after a fingerprint, face or PIN. Pairing needs a one-time code (10 minutes), which the dashboard gives for the password and a second factor; a device can't invite another, nor change the password, recovery codes or authenticator app. Signing in is signing a one-time challenge (2 minutes) together with the server's own public host, so another server can't pass a challenge on; an unknown device gets a challenge too. A device's session ends after 15 minutes idle or 12 hours. Its alert token, kept as a hash, reads counts of what waits (never a name, an email or a key) and opens nothing else. Removing the device ends its sessions, key and token at once; resetting or disabling the admin removes all of theirs. All of it is audited.
 - **Login rate limit**: 5 failures per 15 minutes per IP and per username; a device's refused pairings and sign-ins count towards the IP's.
 - **Account changes** (password, recovery codes, authenticator app) ask for the password again; new recovery codes also need the second factor, and a new authenticator needs a code from it. Wrong passwords there count towards the login rate limit, so a stolen session can't be used to guess the password. Changing the password signs out every other session.
 - **CLI** (`clavren-admin`, run on the Pi as the `clavren` user): `create-admin`, `reset-password <user>` (also re-enrols TOTP, revokes sessions and removes paired devices), `disable-admin` / `enable-admin`, `list-admins`, `show-public-key` (the token-signing key in use and the next one). Changing the signing key is the `CLAVREN_SIGNING_KEY_VERSION` setting, switched once every application in use trusts the next key.

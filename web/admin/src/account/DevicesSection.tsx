@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:11.337788
-+ Revised: 	2026/12/28 15:17:11.337788
++ Revised: 	2026/12/28 22:23:00.807447
 */
 
 // The admin's paired devices: rename one in place, remove one, pair another.
@@ -66,7 +66,7 @@ export function DevicesSection() {
           ))}
         </ul>
       )}
-      <PairDevice devices={devices} reload={reload} />
+      <PairDevice reload={reload} />
     </section>
   );
 }

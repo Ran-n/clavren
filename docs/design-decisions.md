@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.155237
-+ Revised: 	2026/12/28 15:58:34.327093
++ Revised: 	2026/12/28 22:23:01.062237
 -->
 
 # Design decisions
@@ -559,8 +559,9 @@ in with a key that never leaves the device's secure hardware ([api.md](api.md#pa
   own `CLAVREN_PUBLIC_URL`, never the request's `Host`. A fake server that passes the real one's
   challenge on gets a signature the real one refuses. Changing the public address therefore means
   pairing again.
-- **A device can't pair another.** An invite needs a password sign-in, the password and a second
-  factor, so an unlocked phone in the wrong hands can't leave a second device behind.
+- **A device can't change how the admin signs in.** Inviting a device and changing the password, the
+  recovery codes or the authenticator app need a session from a password sign-in, so an unlocked phone
+  in the wrong hands can't take the account over, not even with the password.
 - **An unknown device gets a challenge too**, stored in the same way, which is why
   `admin_device_challenges.device_id` has no foreign key: the answer and its timing say nothing about
   which devices exist. For the same reason the limit on challenges counts every one, not only those

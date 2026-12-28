@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:10.882234
-+ Revised: 	2026/12/28 15:17:10.882234
++ Revised: 	2026/12/28 22:23:00.955308
 */
 
 //! A device as the admin app is one: it holds a key, pairs with an invite and signs challenges.
@@ -155,8 +155,12 @@ pub async fn pair(app: &Router, body: Value) -> Reply {
 
 /// A device with `key`, paired by the admin signed in as `browser`.
 pub async fn paired(fixture: &Fixture, browser: &Browser, key: PrivateKey) -> PairedDevice {
-    let code = invite_code(fixture, browser).await;
-    let reply = pair(&fixture.app, pair_body(&code, &key)).await;
+    paired_with(&fixture.app, &invite_code(fixture, browser).await, key).await
+}
+
+/// A device with `key`, paired with an invite's `code`.
+pub async fn paired_with(app: &Router, code: &str, key: PrivateKey) -> PairedDevice {
+    let reply = pair(app, pair_body(code, &key)).await;
     assert_eq!(reply.status, StatusCode::CREATED, "{:?}", reply.body);
     let text = |field: &str| reply.body[field].as_str().unwrap().to_string();
     PairedDevice { key, id: text("device"), alert_token: text("alert_token") }

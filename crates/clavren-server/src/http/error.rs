@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.097530
-+ Revised: 	2026/12/28 15:58:33.146922
++ Revised: 	2026/12/28 22:23:00.629868
 */
 
 //! Every error the API returns: `{ "error": "<code>", "message": "<English, for logs>" }` with the
@@ -71,7 +71,7 @@ impl ApiError {
 
     /// A session opened by a paired device asked for what only a password sign-in may do.
     pub fn password_session_required() -> Self {
-        Self::new(StatusCode::FORBIDDEN, "password_session_required", "sign in with your password to pair a device")
+        Self::new(StatusCode::FORBIDDEN, "password_session_required", "this needs a sign-in with your password")
     }
 
     pub fn csrf_failed() -> Self {

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:11.366339
-+ Revised: 	2026/12/28 15:17:11.366339
++ Revised: 	2026/12/28 22:23:00.771887
 */
 
 // "Pair a device": a button that turns into the form asking for the password and a code, and then
@@ -40,8 +40,8 @@ function InviteShown({ invite, onClose }: { invite: Invite; onClose: () => void 
   );
 }
 
-export function PairDevice(props: { devices: Device[] | null; reload: () => Promise<Device[] | null> }) {
-  const view = usePairing(props);
+export function PairDevice({ reload }: { reload: () => Promise<Device[] | null> }) {
+  const view = usePairing(reload);
   const { outcome, invite, close } = view;
   const home = useFocusOnClose<HTMLDivElement>(view.open);
 

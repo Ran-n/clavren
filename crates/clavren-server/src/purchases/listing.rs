@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/23 10:48:19.328998
-+ Revised: 	2026/12/28 20:26:33.233879
++ Revised: 	2026/12/28 22:23:00.667368
 */
 
 //! The administrator's list of purchases: narrowed by state, product and customer, newest first,
@@ -43,7 +43,9 @@ pub async fn page(
            AND ($4::uuid IS NULL OR id < $4)
            AND (NOT $6
                 OR (disputed_at IS NOT NULL AND dispute_lost_at IS NULL)
-                OR (paid_at IS NOT NULL AND product_id IS NULL AND refunded_amount = 0 AND keys_collected_at IS NULL
+                OR (paid_at IS NOT NULL AND product_id IS NULL AND keys_collected_at IS NULL
+                    AND dispute_lost_at IS NULL
+                    AND (refunded_amount = 0 OR refunded_amount < quantity * unit_amount)
                     AND NOT EXISTS (SELECT 1 FROM licenses WHERE purchase_id = purchases.id)))
          ORDER BY id DESC LIMIT $5"
     ))

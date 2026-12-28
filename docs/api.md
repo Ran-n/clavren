@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.881392
-+ Revised: 	2026/12/28 20:26:33.950661
++ Revised: 	2026/12/28 22:23:00.990905
 -->
 
 # HTTP API
@@ -34,7 +34,7 @@ where it names the field and what is wrong with it.
 | `unauthorized` | 401 | No session, or the session expired, was revoked, or its admin was disabled |
 | `invite_invalid` | 401 | A device's pairing code is wrong, used or expired |
 | `device_refused` | 401 | A paired device's sign-in or alert token isn't accepted, whatever the reason |
-| `password_session_required` | 403 | A session opened by a paired device asked for an invite |
+| `password_session_required` | 403 | A session opened by a paired device asked for an invite, or to change the password, recovery codes or authenticator app |
 | `csrf_failed` | 403 | A state-changing request without this session's `X-CSRF-Token` |
 | `not_found` | 404 | Nothing has this ID (a malformed ID too) |
 | `method_not_allowed` | 405 | The address exists, but not for this method |
@@ -448,6 +448,10 @@ Errors: `invalid_credentials`, `rate_limited`, `invalid_request`.
 
 `200 {"revoked": 2}`. The number is how many other sessions were ended; this one stays signed in.
 
+The account endpoints below, and [inviting a device](#post-apiadmindevicesinvites-invite-a-device),
+need a session from a password sign-in; one opened by a paired device gets
+`password_session_required`.
+
 ### `POST /api/admin/account/password`: change password
 
 ```json
@@ -558,7 +562,8 @@ AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8
 ```
 
 `200` with the cookie and body of a [password sign-in](#post-apiadminsession-sign-in). The session
-has the same rights, except making an invite. Any try spends the challenge. Errors: `device_refused`
+has the same rights, except inviting devices and changing the password, the recovery codes or the
+authenticator app. Any try spends the challenge. Errors: `device_refused`
 (every refusal), `rate_limited`, `invalid_request` (the body isn't the JSON above).
 
 #### Managing devices
@@ -954,7 +959,7 @@ never makes them. Expandable: `product`, `customer`. The secret and its hash are
 
 | Endpoint | Answer |
 |----------|--------|
-| `GET /api/admin/purchases?state=&product=&q=&waiting=` | A page, newest first. `q` matches part of the customer's name or email; `waiting=true` keeps only what waits for you: open disputes, and paid purchases without licences whose money hasn't gone back |
+| `GET /api/admin/purchases?state=&product=&q=&waiting=` | A page, newest first. `q` matches part of the customer's name or email; `waiting=true` keeps only what waits for you: open disputes, and paid purchases without licences whose money hasn't all gone back |
 | `GET /api/admin/purchases/{id}` | The purchase; `purchase_unknown` (404) when there is none |
 
 Each licence also names its `purchase` (an ID, or `null` when it wasn't bought online).

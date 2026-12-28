@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:35.314774
-//+ Revised: 	2026/11/22 00:10:41.390082
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:35.314774
++ Revised: 	2026/12/28 22:23:00.553253
+*/
 
 //! Database access for admin accounts: finding, creating, enabling and disabling them. Their
 //! passwords, authenticator secrets and recovery codes are in [`credentials`].
@@ -59,6 +59,20 @@ pub async fn find_by_username(
 
 pub async fn find_by_id(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<AdminRecord>, sqlx::Error> {
     sqlx::query_as(select_admins!("WHERE id = $1")).bind(id).fetch_optional(executor).await
+}
+
+/// Locks the row of `admin`, as read before, until the transaction ends; `false` when they were
+/// disabled or got another password since.
+pub async fn lock_unchanged(executor: impl PgExecutor<'_>, admin: &AdminRecord) -> Result<bool, sqlx::Error> {
+    let locked = sqlx::query(
+        "SELECT 1 FROM admin_users
+         WHERE id = $1 AND password_hash = $2 AND disabled_at IS NULL FOR NO KEY UPDATE",
+    )
+    .bind(admin.id)
+    .bind(&admin.password_hash)
+    .fetch_optional(executor)
+    .await?;
+    Ok(locked.is_some())
 }
 
 pub async fn list(executor: impl PgExecutor<'_>) -> Result<Vec<AdminRecord>, sqlx::Error> {

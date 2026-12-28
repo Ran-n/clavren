@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:10.996234
-+ Revised: 	2026/12/28 15:17:10.996234
++ Revised: 	2026/12/28 22:40:18.468009
 */
 
 //! Invites and pairing: what making an invite asks for, that a code pairs one device once, and
@@ -179,13 +179,43 @@ async fn a_code_sent_twice_at_once_pairs_one_device(pool: PgPool) {
 
 /// A device can't bring in others: that takes the password, at a password sign-in.
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
-async fn a_devices_session_makes_no_invite(pool: PgPool) {
+async fn a_devices_session_changes_no_way_to_sign_in(pool: PgPool) {
     let fixture = Fixture::new(pool).await;
     let browser = fixture.sign_in().await;
     let device = paired(&fixture, &browser, PrivateKey::es256()).await;
     let session = device.sign_in(&fixture.app).await;
-    let reply = invite(&fixture, &session, PASSWORD, &fixture.code()).await;
-    assert_eq!((reply.status, reply.error()), (StatusCode::FORBIDDEN, "password_session_required"));
+    let code = fixture.code();
+    let both = json!({ "password": PASSWORD, "code": code });
+    let new_password = json!({ "current_password": PASSWORD, "new_password": "another long password" });
+    let authenticator = json!({ "password": PASSWORD, "secret": "A".repeat(32), "code": code });
+    for (method, path, body) in [
+        (Method::POST, "devices/invites", both.clone()),
+        (Method::POST, "account/recovery-codes", both),
+        (Method::POST, "account/password", new_password),
+        (Method::POST, "account/totp/secret", json!({})),
+        (Method::PUT, "account/totp", authenticator),
+    ] {
+        let path = format!("/api/admin/{path}");
+        let reply = Call::new(method, &path).signed_in(&session).json(body).send(&fixture.app).await;
+        assert_eq!((reply.status, reply.error()), (StatusCode::FORBIDDEN, "password_session_required"), "{path}");
+    }
+}
+
+/// Regression: a reset that ended while the password was being checked left the invite behind.
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn an_admin_disabled_meanwhile_gets_no_invite(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    let browser = fixture.sign_in().await;
+    let mut disabling = fixture.pool().begin().await.unwrap();
+    sqlx::query("UPDATE admin_users SET disabled_at = now()").execute(&mut *disabling).await.unwrap();
+    let code = fixture.code();
+    let disable = async {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await; // the invite waits for the row by now
+        disabling.commit().await.unwrap();
+    };
+    let (reply, ()) = tokio::join!(invite(&fixture, &browser, PASSWORD, &code), disable);
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{:?}", reply.body);
+    assert_eq!(count(fixture.pool(), "SELECT count(*) FROM admin_device_invites").await, 0);
 }
 
 /// Disabling or resetting an admin takes their open invite too, so nothing pairs afterwards.
