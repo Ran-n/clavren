@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/29 05:27:23.413007
++ Revised: 	2026/12/29 08:57:13.802809
 -->
 
 # Changelog
@@ -15,6 +15,7 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 ### Changed
 
 - The tests call their admin `ada`
+- The commit hashes changed on 2026-12-29, from 0.1.0 on: the sample admin name was replaced throughout. A clone made before needs a fresh one. An application that pins a tag needs `cargo update -p clavren-client`; one that pins a commit needs the new hash in its `Cargo.toml` too
 
 ## [0.11.0] — 2026-12-29
 
