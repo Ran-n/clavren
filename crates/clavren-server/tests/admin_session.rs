@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:36.761243
-//+ Revised: 	2026/11/03 04:54:23.366647
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:36.761243
++ Revised: 	2026/12/29 05:26:34.577139
+*/
 
 //! Admin sessions over HTTP: the cookie and CSRF checks, idle and absolute expiry, signing out, and
 //! signing out everywhere else.

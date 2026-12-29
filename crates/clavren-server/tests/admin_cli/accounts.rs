@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/14 12:05:23.902141
-//+ Revised: 	2026/11/14 12:05:23.902141
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/14 12:05:23.902141
++ Revised: 	2026/12/29 05:26:34.423559
+*/
 
 //! Commands on existing admins: reset, disable, enable, list, and the public key.
 

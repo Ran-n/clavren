@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:36.638641
-//+ Revised: 	2026/11/14 12:05:23.998886
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:36.638641
++ Revised: 	2026/12/29 05:26:34.457687
+*/
 
 //! `clavren-admin` against a real database, driven through a scripted terminal: creating admins,
 //! resetting, disabling and listing them, and every way the conversation can go wrong.

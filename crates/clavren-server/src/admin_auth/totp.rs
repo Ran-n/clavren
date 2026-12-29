@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:35.493531
-//+ Revised: 	2026/11/14 17:13:09.143652
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:35.493531
++ Revised: 	2026/12/29 05:26:34.329587
+*/
 
 //! Authenticator-app codes (TOTP, RFC 6238): SHA-1, 6 digits, 30-second steps, one step of
 //! tolerance either side, which is what every authenticator app supports. The secret is stored

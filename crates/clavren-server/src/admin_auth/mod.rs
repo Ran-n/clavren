@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:35.139245
-+ Revised: 	2026/12/28 15:17:12.022041
++ Revised: 	2026/12/29 05:26:34.295704
 */
 
 //! Administrator access: accounts (password + authenticator app + recovery codes), login,

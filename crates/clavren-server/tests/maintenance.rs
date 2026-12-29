@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.821456
-+ Revised: 	2026/12/28 15:17:13.298258
++ Revised: 	2026/12/29 05:26:34.778222
 */
 
 //! The hourly housekeeping task: which sessions it deletes, and that it stops when told to.

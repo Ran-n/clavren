@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:10.996234
-+ Revised: 	2026/12/28 22:40:18.468009
++ Revised: 	2026/12/29 05:26:34.692382
 */
 
 //! Invites and pairing: what making an invite asks for, that a code pairs one device once, and

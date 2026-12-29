@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:11.052656
-+ Revised: 	2026/12/28 15:17:11.052656
++ Revised: 	2026/12/29 05:26:34.750742
 */
 
 //! Signing in with a device's key: what is accepted, and that every refusal is one answer.

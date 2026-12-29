@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.787235
-+ Revised: 	2026/12/29 00:30:10.053079
++ Revised: 	2026/12/29 05:26:34.605623
 */
 
 //! Making, listing and revoking tokens, and what ends them.

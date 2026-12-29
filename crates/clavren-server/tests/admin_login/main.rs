@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/02 19:43:36.698814
-//+ Revised: 	2026/11/14 12:05:24.483220
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/02 19:43:36.698814
++ Revised: 	2026/12/29 05:26:34.548350
+*/
 
 //! `POST /api/admin/session`: signing in with password and second factor, the single answer for
 //! every failure, one-time codes, rate limits and client addresses behind the tunnel.

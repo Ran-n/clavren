@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:11.024132
-+ Revised: 	2026/12/28 15:17:11.024132
++ Revised: 	2026/12/29 05:26:34.721396
 */
 
 //! A device's sessions: how long they last beside a password's, and that they end with the device.
