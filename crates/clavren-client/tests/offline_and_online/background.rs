@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:22.846989
-+ Revised: 	2026/12/28 14:23:36.828051
++ Revised: 	2026/12/29 09:53:51.635844
 */
 
 //! The background checker.
@@ -125,7 +125,9 @@ fn a_new_key_revoked_as_the_old_one_was_is_told_again() {
     let revoked = json!({ "error": "licence_revoked", "message": "no", "server_time": computer.clock.now() });
     computer.server.script("/challenges", Scripted::Answer(403, revoked));
     computer.server.set_mode(Mode::UntrustedToken);
-    assert_eq!(client.activate(KEY).unwrap(), Outcome::NeedsCheck);
+    // that check may finish before `activate` returns, which then already gives its answer
+    let outcome = client.activate(KEY).unwrap();
+    assert!(matches!(outcome, Outcome::NeedsCheck | Outcome::Revoked), "{outcome:?}");
     assert_eq!(told.recv_timeout(Duration::from_secs(10)).unwrap(), Outcome::Revoked);
     checks.stop();
 }
