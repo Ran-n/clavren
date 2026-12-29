@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.266887
-+ Revised: 	2026/12/29 00:48:08.729370
++ Revised: 	2026/12/29 12:42:58.191718
 */
 
 //! What a person runs: `login`, `status` and `logout`.
@@ -64,6 +64,7 @@ fn check(connection: Connection) -> Result<TokenInUse, String> {
 }
 
 fn described(token: &TokenInUse) -> String {
+    let does = if token.makes_changes { "may make changes" } else { "only reads" };
     let sees = if token.reads_personal_data { "may" } else { "may not" };
-    format!("The token \"{}\" only reads, and {sees} see personal data.", token.name)
+    format!("The token \"{}\" {does}, and {sees} see personal data.", token.name)
 }

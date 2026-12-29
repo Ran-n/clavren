@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.627908
-+ Revised: 	2026/12/29 00:48:09.631914
++ Revised: 	2026/12/29 12:43:05.406460
 -->
 
 # Deployment
@@ -501,6 +501,11 @@ offline.
 - **Details**: `journalctl -u clavren-update`.
 - **The first signed release (0.8.0)** is installed by the updater of 0.7.0 and older, which only
   checks the BLAKE3 sum; every update after it checks the signature too.
+
+**API tokens that make changes (0.12.0).** Nothing changes until you make one, to [let Claude change
+things](mcp.md#making-changes) with your yes. The tokens you have still only read. To go back to 0.11.0, put
+the old programs back and then restore the backup made before the upgrade ([Going back](#going-back)):
+0.11.0 refuses the newer database.
 
 **API tokens (0.11.0).** Nothing changes until you make one in the **API tokens** section of the Account
 page, to [let Claude read the server](mcp.md). To go back to 0.10.0, put the old programs back and then

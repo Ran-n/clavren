@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:17:10.492570
-+ Revised: 	2026/12/28 15:17:10.492570
++ Revised: 	2026/12/29 12:43:02.934482
 */
 
 //! What pairing and signing in with a device share: each try counts towards the sign-in limit of
@@ -67,6 +67,7 @@ async fn record(state: &AppState, refusal: &Refusal, ip: IpAddr, now: DateTime<U
     tracing::warn!(%ip, device = ?refusal.device, reason = refusal.reason, "device refused");
     let entry = AuditEntry {
         admin_user_id: None,
+        api_token: None,
         action: AuditAction::DeviceRefused,
         entity_id: refusal.device,
         metadata: json!({ "reason": refusal.reason }),

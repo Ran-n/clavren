@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.696978
-+ Revised: 	2026/12/29 00:30:09.803292
++ Revised: 	2026/12/29 12:43:00.722010
 */
 
 //! Database access for API tokens.
@@ -20,9 +20,20 @@ pub struct ApiToken {
     pub name: String,
     /// Whether it may see names, emails, notes and computers' names.
     pub reads_personal_data: bool,
+    /// Whether it may change things; such a token always sees personal data.
+    pub makes_changes: bool,
     pub created_at: DateTime<Utc>,
     /// Its last request, to the minute; `None` until the first.
     pub last_used_at: Option<DateTime<Utc>>,
+}
+
+/// A token a request came with, and whose it is.
+#[derive(FromRow)]
+pub struct FoundToken {
+    #[sqlx(flatten)]
+    pub token: ApiToken,
+    pub admin_user_id: Uuid,
+    pub username: String,
 }
 
 pub(super) async fn insert(
@@ -32,14 +43,15 @@ pub(super) async fn insert(
     hash: &[u8; 32],
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO admin_api_tokens (id, admin_user_id, name, token_hash, reads_personal_data, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO admin_api_tokens (id, admin_user_id, name, token_hash, reads_personal_data, makes_changes, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(token.id)
     .bind(admin_id)
     .bind(&token.name)
     .bind(hash.as_slice())
     .bind(token.reads_personal_data)
+    .bind(token.makes_changes)
     .bind(token.created_at)
     .execute(executor)
     .await?;
@@ -50,9 +62,9 @@ pub(super) async fn insert(
 pub(super) async fn find_by_hash(
     executor: impl PgExecutor<'_>,
     hash: &[u8; 32],
-) -> Result<Option<ApiToken>, sqlx::Error> {
+) -> Result<Option<FoundToken>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT t.id, t.name, t.reads_personal_data, t.created_at, t.last_used_at
+        "SELECT t.id, t.name, t.reads_personal_data, t.makes_changes, t.created_at, t.last_used_at, t.admin_user_id, a.username
          FROM admin_api_tokens t JOIN admin_users a ON a.id = t.admin_user_id
          WHERE t.token_hash = $1 AND a.disabled_at IS NULL",
     )
@@ -73,7 +85,7 @@ pub(super) async fn record_use(executor: impl PgExecutor<'_>, id: Uuid, now: Dat
 /// The admin's tokens, the oldest first.
 pub(super) async fn list(executor: impl PgExecutor<'_>, admin_id: Uuid) -> Result<Vec<ApiToken>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, name, reads_personal_data, created_at, last_used_at
+        "SELECT id, name, reads_personal_data, makes_changes, created_at, last_used_at
          FROM admin_api_tokens WHERE admin_user_id = $1 ORDER BY created_at, id",
     )
     .bind(admin_id)

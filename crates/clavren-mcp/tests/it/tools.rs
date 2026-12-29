@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.558018
-+ Revised: 	2026/12/29 00:48:09.125047
++ Revised: 	2026/12/29 12:42:59.654599
 */
 
 //! What each tool answers, and that only the `personal_` ones hold personal data.
@@ -30,10 +30,10 @@ async fn the_everyday_tools_name_nobody_even_with_a_token_that_could(pool: PgPoo
     let mut serving = running.serving(true).await;
     let blocking = tokio::task::spawn_blocking(move || {
         let offered = serving.tools();
-        let everyday = |tool: &&Value| !tool["name"].as_str().unwrap().starts_with("personal_");
+        let reads = |tool: &&Value| tool["annotations"]["readOnlyHint"] == true;
+        let everyday = |tool: &&Value| reads(tool) && !tool["name"].as_str().unwrap().starts_with("personal_");
         assert_eq!(offered.iter().filter(everyday).count(), 8);
         for tool in &offered {
-            assert_eq!(tool["annotations"]["readOnlyHint"], true, "{tool}");
             assert!(tool["outputSchema"]["type"] == "object", "{tool}");
         }
         for tool in offered.iter().filter(everyday) {

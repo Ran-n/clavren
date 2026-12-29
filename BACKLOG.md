@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/13 19:46:08.759494
-+ Revised: 	2026/12/29 00:48:08.333801
++ Revised: 	2026/12/29 12:42:52.638523
 -->
 
 # Backlog
@@ -15,13 +15,13 @@ against the code as it is then.
 |:-----:|:-------:|
 | **1** | **3** |
 
-Next backlog number: 9
+Next backlog number: 10
 
 ## Index
 
 - [B5. Take Bitcoin into a watch-only wallet checked through public explorers](#b5-take-bitcoin-into-a-watch-only-wallet-checked-through-public-explorers)
 - [B6. Take Monero into a view-only wallet on a public node](#b6-take-monero-into-a-view-only-wallet-on-a-public-node)
-- [B8. Let Claude change things on the server, each time with the administrator's yes](#b8-let-claude-change-things-on-the-server-each-time-with-the-administrators-yes)
+- [B9. Move from chrono to a maintained time library](#b9-move-from-chrono-to-a-maintained-time-library)
 
 B5 and B6 (coins) were parked on 2026-11-13. Cards are built (Stripe); B5 comes before B6.
 
@@ -111,16 +111,15 @@ amount in XMR and a QR code; after 10 confirmations, checked on two nodes, the k
 - `deploy/install.sh` installs the service disabled; the wallet binary is downloaded, not shipped.
 - Out of scope: running `monerod`, Monero refunds (by hand), Tor.
 
-## B8. Let Claude change things on the server, each time with the administrator's yes
+---
+
+## B9. Move from chrono to a maintained time library
 
 **Added:** 2026-12-29
-**Why:** `clavren-mcp` only reads, so approving an application or making a licence still means opening the dashboard.
-**Goal:** the administrator asks Claude to approve or reject an application, make, revoke or extend a licence, and
-nothing happens until they have said yes to that exact change.
+**Why:** `cargo audit` warns that `chrono`, which holds every date in the server, has no maintainer any more
+(RUSTSEC-2026-0543). It has no known flaw, but one found later wouldn't be fixed.
+**Goal:** no unmaintained library in `Cargo.lock`, and the same dates in the API, the exports and the database.
 
 ### Notes
-- Left out on purpose of 0.11.0, which built the reading tools first.
-- An API token can't write anywhere (`Reader` in `crates/clavren-server/src/api_tokens/reader.rs`), and shouldn't start
-  to: a second kind of token, which only proposes a change that the administrator confirms on the dashboard, keeps the
-  yes on the server, where a message that fools Claude can't give it.
-- A new licence's key must not reach Claude: show it on the dashboard, or send it to the customer.
+- `sqlx` reads dates through its `chrono` feature; it has one for `time` too.
+- `clavren-mcp` uses it for the names of its key files only (`src/keys.rs`).

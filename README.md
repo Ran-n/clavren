@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.923033
-+ Revised: 	2026/12/29 01:49:04.786053
++ Revised: 	2026/12/29 12:42:53.012438
 -->
 
 <div align="center">
@@ -124,8 +124,9 @@ with no dialogs. The dashboard follows your system's light or dark theme, works 
 signs every admin in with a password and an authenticator code. Clavren's admin app pairs once with a
 code from the **Account** page, and then signs in with a key of its own, behind your fingerprint or PIN.
 
-You can also ask Claude about your sales and licences: it reads your server with a token that can't
-change anything, and sees nobody's name unless you allow it ([Connecting Claude](docs/mcp.md)).
+You can also ask Claude about your sales and licences: by default it only reads your server
+and sees nobody's name. If you allow it, it also makes licences, products and other changes, and asks you
+before each one ([Connecting Claude](docs/mcp.md)).
 
 ---
 
@@ -199,7 +200,7 @@ nothing that doesn't verify.
 - **What an app sends.** When a key is entered: the key, the computer's public key and name, the platform and the app's version. Once a day after that: a signed check with the app's version. All of it to your server only.
 - **What a trial sends.** An app with a trial contacts your server when it's first opened without a key, every 15 minutes of use, and once a day after the trial ended or when there is none. It sends the time used, a random code for the installation and a code for the computer, made from Windows' own ID, that can't be turned back into it and is different for each app. No name, email or computer name. The code is kept until you delete the product.
 - **Cloudflare.** If you serve HTTPS through a Cloudflare Tunnel, the traffic passes through Cloudflare, which could technically read it, keys included.
-- **Claude, if you connect it.** What it reads through `clavren-mcp` goes to Anthropic with your conversation. It never gets a licence key, nor names, emails, notes or messages unless you make its token for them.
+- **Claude, if you connect it.** What it reads through `clavren-mcp` goes to Anthropic with your conversation. It gets no names, emails, notes or messages unless you make its token for them, and a licence key only if you ask it to show one. It changes nothing unless you make its token for that too, which also lets it see people's names and notes, and then Claude Code asks you each time.
 - **Keys are kept encrypted.** Licence keys and authenticator secrets are encrypted in the database with a master key on the Pi; admin passwords are stored only as hashes.
 - **Update checks.** Every six hours the server asks GitHub and GitLab for the newest release, sending nothing but its version. `CLAVREN_UPDATE_SOURCE=off` turns this off.
 - **Buying a key.** If you sell online, the buyer pays on Stripe's page: Stripe gets their name, email and card, and tells your server the name and email. Card numbers never reach your server.
@@ -317,7 +318,7 @@ the license's revenue-share record.
 | [docs/api.md](docs/api.md) | The HTTP API, with test vectors, and the `clavren-admin` commands |
 | [docs/client-integration.md](docs/client-integration.md) | Adding licensing to a desktop app with `clavren-client`, or without it in another language |
 | [docs/deployment.md](docs/deployment.md) | Installing and upgrading on a Raspberry Pi, step by step |
-| [docs/mcp.md](docs/mcp.md) | Letting Claude read your server: setting it up, what it can ask, personal data |
+| [docs/mcp.md](docs/mcp.md) | Letting Claude use your server: setting it up, what it can ask, making changes, personal data |
 | [docs/backup-and-recovery.md](docs/backup-and-recovery.md) | Nightly backups and restoring onto a fresh Pi |
 | [docs/development.md](docs/development.md) | Build, checks, tests, project layout, conventions, releases |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to report bugs, suggest features and submit changes |

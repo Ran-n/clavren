@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.445594
-+ Revised: 	2026/12/29 01:12:15.502605
++ Revised: 	2026/12/29 12:42:59.126438
 */
 
 //! Connecting to a server, and every way that fails.
@@ -16,7 +16,7 @@ use crate::server::Running;
 fn without_a_connection_each_tool_says_how_to_make_one() {
     let folder = tempfile::tempdir().unwrap();
     let mut serving = Serving::start(program(folder.path()));
-    assert_eq!(serving.tools().len(), 12);
+    assert_eq!(serving.tools().len(), 30);
     let told = serving.failure("overview", json!({}));
     assert!(told.contains("clavren-mcp login"), "{told}");
     serving.stop();

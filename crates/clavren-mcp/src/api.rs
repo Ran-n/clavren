@@ -1,87 +1,39 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.237048
-+ Revised: 	2026/12/29 00:48:08.592689
++ Revised: 	2026/12/29 12:42:53.215678
 */
 
-//! Asking the Clavren server: `GET` with the token, and what went wrong in words Claude can act on.
-//! It has no way to send anything but a `GET`.
+//! Asking the Clavren server and sending it changes, with the token, and what went wrong in words
+//! Claude can act on.
 
 use std::time::Duration;
 
 use clavren_client::transport::secure_or_local;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
+use ureq::Body;
+use ureq::http::{Method, Request, Response};
 use ureq::tls::{RootCerts, TlsConfig};
 
-use crate::connection::{Connection, ConnectionError};
+use crate::connection::Connection;
+
+mod failure;
+pub use failure::ApiFailure;
+use failure::{refused, sent};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const USER_AGENT: &str = concat!("clavren-mcp/", env!("CARGO_PKG_VERSION"));
-
-#[derive(Debug, thiserror::Error)]
-pub enum ApiFailure {
-    #[error(transparent)]
-    Connection(#[from] ConnectionError),
-    #[error("the server's address must start with https://")]
-    Insecure,
-    #[error("the Clavren server can't be reached: {0}")]
-    Unreachable(String),
-    #[error(
-        "the Clavren server refused the API token: it was revoked, or belongs to another server. The user has to make a \
-         new one on the dashboard's Account page and run `clavren-mcp login` again"
-    )]
-    TokenRefused,
-    #[error("the Clavren server takes no API tokens: it is older than 0.11.0 and has to be updated first")]
-    ServerTooOld,
-    #[error(
-        "this API token may not see personal data. Only a token made with \"May see personal data\" ticked can; the user \
-         decides that on the dashboard's Account page"
-    )]
-    PersonalDataRefused,
-    #[error("there is nothing with that ID")]
-    NotFound,
-    #[error("{0}")]
-    BadInput(String),
-    #[error("the Clavren server answered with an error ({status} {code})")]
-    Server { status: u16, code: String },
-    #[error(
-        "the Clavren server's answer can't be read: this program and the server may be of different versions ({0})"
-    )]
-    Unreadable(String),
-}
-
-impl ApiFailure {
-    /// What kind of failure, for the log: the message can hold what was asked, such as someone's name.
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Self::Connection(_) => "connection",
-            Self::Insecure => "insecure address",
-            Self::Unreachable(_) => "unreachable",
-            Self::TokenRefused => "token refused",
-            Self::ServerTooOld => "server too old",
-            Self::PersonalDataRefused => "personal data refused",
-            Self::NotFound => "not found",
-            Self::BadInput(_) => "bad input",
-            Self::Server { .. } => "server error",
-            Self::Unreadable(_) => "unreadable answer",
-        }
-    }
-}
-
-/// The server's error body.
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Refusal {
-    error: String,
-    message: String,
-}
 
 /// The token as the server knows it.
 #[derive(Deserialize)]
 pub struct TokenInUse {
     pub name: String,
     pub reads_personal_data: bool,
+    /// Servers before 0.12.0 don't say: their tokens only read.
+    #[serde(default)]
+    pub makes_changes: bool,
 }
 
 /// What a request asks for, after `?`.
@@ -126,59 +78,82 @@ impl Api {
     /// or the answer.
     pub fn get<T: DeserializeOwned>(&self, path: &str, query: &Query) -> Result<T, ApiFailure> {
         let query = form_urlencoded::Serializer::new(String::new()).extend_pairs(query).finish();
-        let server = &self.connection.server;
-        let mut response = self
-            .agent
-            .get(format!("{server}/api/admin{path}?{query}"))
-            .header("authorization", format!("Bearer {}", self.connection.token))
-            .call()
-            .map_err(|error| ApiFailure::Unreachable(error.to_string()))?;
-        let status = response.status().as_u16();
-        tracing::info!(path, status, "asked the server");
-        let text = response.body_mut().read_to_string().map_err(|error| ApiFailure::Unreachable(error.to_string()))?;
-        if status != 200 {
-            return Err(refused(status, serde_json::from_str(&text).unwrap_or_default()));
-        }
-        // serde's own message can quote the value it stumbled on, which may be someone's name
-        serde_json::from_str(&text).map_err(|error| ApiFailure::Unreadable(format!("at character {}", error.column())))
+        let request = self.request(Method::GET, &format!("{path}?{query}")).body(()).map_err(unreachable)?;
+        let response = self.agent.run(request).map_err(unreachable)?;
+        read(&answer(path, response, ApiFailure::Unreachable)?)
+    }
+
+    /// Sends a change, and reads the answer as a `T`.
+    pub fn send<T: DeserializeOwned>(&self, method: Method, path: &str, body: &Value) -> Result<T, ApiFailure> {
+        read_made(&self.send_for_text(method, path, body)?)
+    }
+
+    /// Sends a change whose answer isn't JSON, or says nothing. The path and the status are logged,
+    /// never the body or the answer, which can hold a licence key.
+    pub fn send_for_text(&self, method: Method, path: &str, body: &Value) -> Result<String, ApiFailure> {
+        let request = self
+            .request(method, path)
+            .header("content-type", "application/json")
+            .body(body.to_string())
+            .map_err(unreachable)?;
+        let response = self.agent.run(request).map_err(|error| ApiFailure::Uncertain(error.to_string()))?;
+        answer(path, response, ApiFailure::Uncertain).map_err(sent)
+    }
+
+    /// `path` is under `/api/admin`.
+    fn request(&self, method: Method, path: &str) -> ureq::http::request::Builder {
+        let Connection { server, token } = &self.connection;
+        Request::builder()
+            .method(method)
+            .uri(format!("{server}/api/admin{path}"))
+            .header("authorization", format!("Bearer {token}"))
     }
 }
 
-fn refused(status: u16, refusal: Refusal) -> ApiFailure {
-    match (status, refusal.error.as_str()) {
-        (_, "token_refused") => ApiFailure::TokenRefused,
-        (_, "personal_data_refused") => ApiFailure::PersonalDataRefused,
-        // a server that knows no tokens only sees that no session came
-        (401, _) => ApiFailure::ServerTooOld,
-        (_, "not_found" | "purchase_unknown") => ApiFailure::NotFound,
-        (_, "invalid_request") => ApiFailure::BadInput(refusal.message),
-        (_, "") => ApiFailure::Server { status, code: "no Clavren error".into() },
-        _ => ApiFailure::Server { status, code: refusal.error },
+fn unreachable(error: impl std::fmt::Display) -> ApiFailure {
+    ApiFailure::Unreachable(error.to_string())
+}
+
+/// The text of a good answer; `cut_off` says what a connection that broke meanwhile means.
+fn answer(
+    path: &str,
+    mut response: Response<Body>,
+    cut_off: impl Fn(String) -> ApiFailure,
+) -> Result<String, ApiFailure> {
+    let status = response.status();
+    tracing::info!(path, status = status.as_u16(), "asked the server");
+    let text = response.body_mut().read_to_string().map_err(|error| cut_off(error.to_string()))?;
+    if status.is_success() {
+        Ok(text)
+    } else {
+        Err(refused(status.as_u16(), serde_json::from_str(&text).unwrap_or_default()))
     }
+}
+
+/// serde's own message can quote the value it stumbled on, which may be someone's name.
+fn read<T: DeserializeOwned>(text: &str) -> Result<T, ApiFailure> {
+    serde_json::from_str(text).map_err(|error| ApiFailure::Unreadable(format!("at character {}", error.column())))
+}
+
+/// [`read`], for the answer to a change that went well: unreadable or not, the change was made.
+fn read_made<T: DeserializeOwned>(text: &str) -> Result<T, ApiFailure> {
+    read(text).map_err(|failure| match failure {
+        ApiFailure::Unreadable(why) => ApiFailure::MadeButUnread(why),
+        other => other,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn refusal(error: &str) -> Refusal {
-        Refusal { error: error.into(), message: "limit must be between 1 and 100".into() }
-    }
-
     #[test]
-    fn each_refusal_says_what_to_do() {
-        for (status, code, part) in [
-            (401, "token_refused", "make a new one"),
-            (401, "unauthorized", "older than 0.11.0"),
-            (403, "personal_data_refused", "may not see personal data"),
-            (404, "not_found", "nothing with that ID"),
-            (400, "invalid_request", "limit must be between"),
-            (500, "internal_error", "500 internal_error"),
-            (302, "", "302 no Clavren error"),
-        ] {
-            let told = refused(status, refusal(code)).to_string();
-            assert!(told.contains(part), "{status} {code}: {told}");
-        }
+    fn a_change_whose_answer_is_unreadable_was_made() {
+        let told = read_made::<TokenInUse>("{\"licence\": \"Ana\"}").err().unwrap().to_string();
+        assert!(
+            told.contains("the change was made") && told.contains("Never repeat") && !told.contains("Ana"),
+            "{told}"
+        );
     }
 
     #[test]

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.585967
-+ Revised: 	2026/12/29 00:30:09.556915
++ Revised: 	2026/12/29 12:43:00.162872
 */
 
 //! Making, listing and revoking an admin's own API tokens. Making one asks for the password and an
@@ -25,8 +25,10 @@ use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::fields;
 
-/// What every token starts with, so people and leak scanners recognise one.
-pub const PREFIX: &str = "clavren_read_";
+/// What a token that only reads starts with, so people and leak scanners recognise one.
+pub const READ_PREFIX: &str = "clavren_read_";
+/// What a token that also changes things starts with.
+pub const CHANGE_PREFIX: &str = "clavren_change_";
 const TOKEN_BYTES: usize = 32;
 const MAX_NAME: usize = 100;
 
@@ -38,6 +40,8 @@ pub struct NewToken {
     name: String,
     #[serde(default)]
     reads_personal_data: bool,
+    #[serde(default)]
+    makes_changes: bool,
 }
 
 /// A new token for the signed-in admin, and its text, which is never shown again.
@@ -50,26 +54,37 @@ pub async fn create(
     signed_in.require_password_session()?;
     // before the code is spent on a request that can't succeed
     let name = fields::required("name", &request.name, MAX_NAME)?;
+    if request.makes_changes && !request.reads_personal_data {
+        return Err(ApiError::invalid_request(
+            "a token that makes changes has to see personal data too: the answers to them name people",
+        ));
+    }
     let identity = ConfirmIdentity { password: request.password, code: request.code };
     let admin = account::confirm_identity(state, signed_in, identity, ip).await?;
     let now = state.clock.now();
     let secret = random_bytes::<TOKEN_BYTES>().map_err(ApiError::internal)?;
-    let text = format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(secret));
+    let prefix = if request.makes_changes { CHANGE_PREFIX } else { READ_PREFIX };
+    let text = format!("{prefix}{}", URL_SAFE_NO_PAD.encode(secret));
     let token = ApiToken {
         id: Uuid::now_v7(),
         name,
         reads_personal_data: request.reads_personal_data,
+        makes_changes: request.makes_changes,
         created_at: now,
         last_used_at: None,
     };
     let mut transaction = account::begin_unchanged(state, &admin).await?;
     repository::insert(&mut *transaction, admin.id, &token, &token_hash(&text)).await?;
-    let metadata = json!({ "name": token.name, "reads_personal_data": token.reads_personal_data });
+    let metadata = json!({
+        "name": token.name,
+        "reads_personal_data": token.reads_personal_data,
+        "makes_changes": token.makes_changes,
+    });
     let entry = AuditEntry::by(&Actor::admin(admin.id, ip, now), AuditAction::ApiTokenCreated, token.id)
         .with_metadata(metadata);
     audit::record(&mut *transaction, entry).await?;
     transaction.commit().await?;
-    tracing::info!(admin = %admin.username, token = %token.id, "API token made");
+    tracing::info!(admin = %admin.username, token = %token.id, makes_changes = token.makes_changes, "API token made");
     Ok((token, text))
 }
 

@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.155237
-+ Revised: 	2026/12/29 00:30:07.541220
++ Revised: 	2026/12/29 14:27:01.477962
 -->
 
 # Design decisions
@@ -575,13 +575,13 @@ in with a key that never leaves the device's secure hardware ([api.md](api.md#pa
 - **Shorter sessions than a browser's** (15 minutes idle, 12 hours): signing in again takes a
   fingerprint. They are constants, not settings, as nothing about an installation changes them.
 
-## Claude reads with a token of its own
+## Claude has a token of its own
 
 `clavren-mcp` ([mcp.md](mcp.md)) could have been paired as a device, and was not: a device's session may
 do nearly everything an admin can, and its alert token only gives counts. An API token is the least that
 answers questions.
 
-- **Closed unless opened.** A handler opens to tokens by taking a `Reader` in place of an `Admin`. A new
+- **Closed unless opened.** A handler opens to tokens by taking a `Reader` or a `Changer` in place of an `Admin`. A new
   endpoint is therefore closed until someone opens it, and a test tries every route in the source with a
   token, so opening one shows as a changed list.
 - **The server withholds personal data, not only the program.** What a tool returns goes to Claude's
@@ -589,9 +589,27 @@ answers questions.
   The names a computer has are personal data here, as they often hold their user's.
 - **`clavren-mcp` drops it again.** Its answers name the fields they pass on, so even a token that may see
   personal data shows some only through the `personal_` tools, which one permission rule covers.
-- **It only reads.** Its input is partly strangers' text (an applicant's message), and text can try to
-  steer a model. Tools that change something would need another kind of token and the admin's yes for each
-  call; none exist.
+- **Changes need another kind of token, and the admin's yes for each.** Its input is partly strangers' text
+  (an applicant's message), and text can try to steer a model. So the default token can't change anything,
+  and every tool that does carries `anthropic/requiresUserInteraction`, which has Claude Code ask the user
+  on every call. Tried with 2.1.358 in auto mode: a tool with it didn't run even where a rule allowed it.
+  Not tried: bypassed permission checks, about which Claude Code's documentation says nothing.
+  A confirmation step in the program would prove nothing, as Claude could take that step itself.
+  Confirming on the dashboard would hold for any program, and was turned down: it takes the admin out of
+  the conversation for every change. The price is that the server trusts the token, so a leaked one, or a
+  program that doesn't ask, works without a yes.
+- **What such a token can't open** is what would let it outlive its revoking: the account, devices, other
+  tokens and updates.
+- **Keys go around Claude.** The server gives such a token keys, and `clavren-mcp` puts them on the
+  clipboard or in a file. The type its answer is read into can't be sent on to Claude. One tool shows a key
+  in the conversation, for an admin who asks for just that.
+- **Each change starts with an explanation, and what can't be undone also with names.** The question shows
+  the tool's values, and an ID says nothing to a person. The explanation is only Claude's word, so for
+  revoking, deleting and rejecting, for approving an application, and for giving a licence to a customer,
+  `clavren-mcp` compares the product and the people named with the server's records first. Each is looked up on its own, hence at most 100 at
+  a time.
+- **An argument a tool doesn't have is refused.** serde drops it in silence, so the admin could approve an
+  end date that a misspelled name then left out. So is a `null` in an edit, which could mean "empty it".
 - **A program on the admin's computer, not an address on the server.** Over standard input and output only
   the Claude that started it can use it, and the server gets no new public way in.
 - **Built from source, not in the releases.** The server's updater reads the release files, and a Windows

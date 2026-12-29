@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.213599
-+ Revised: 	2026/12/29 00:30:07.622391
++ Revised: 	2026/12/29 14:27:01.522701
 -->
 
 # Development
@@ -35,7 +35,7 @@ git clone https://gitlab.com/Ran-n/clavren.git    # or git@gitlab.com:Ran-n/clav
 | `crates/clavren-protocol/` | Everything server and clients must agree on: wire types, error codes, key format, challenge message, token claims |
 | `crates/clavren-server/` | The service: public API, admin API, dashboard serving, background tasks, and the `clavren-admin` CLI |
 | `crates/clavren-client/` | The library Breren applications use to activate, check and renew a licence |
-| `crates/clavren-mcp/` | The MCP server that lets Claude read a Clavren server ([mcp.md](mcp.md)); installed with `cargo install`, not part of the release bundle |
+| `crates/clavren-mcp/` | The MCP server that lets Claude use a Clavren server ([mcp.md](mcp.md)); installed with `cargo install`, not part of the release bundle |
 | `crates/clavren-sign/` | Signs release files in minisign's format and checks them against the release keys |
 | `xtask/` | Repository tasks, run as `cargo xtask <task>`: `dev` (`cargo dev`) sets up and runs everything locally; `release` builds the release bundle; `check-links` and `check-changelog` check the Markdown |
 | `web/admin/` | The admin dashboard (React, TypeScript, Vite) and the public pages (`src/apply/`), both embedded in the server binary. Their HTML entry pages are in `pages/` (`index.html`, `apply.html`), apart from the project's own files, and build to the top of `dist/`. `npm run dev` serves them where the server does: the dashboard at `/admin`, the public pages at `/`, `/apply` and `/buy` |
@@ -110,7 +110,7 @@ has a file of its own beside it. It is still one test binary, named after the fo
 | `tests/admin_session.rs` | Session expiry, sign-out, signing out other sessions, CSRF checks, disabled admins |
 | `tests/admin_account/` | Changing password, recovery codes and authenticator app |
 | `tests/devices/` | Paired devices: invites and pairing (used, expired and replaced codes, every wrong kind of key), signing in with both kinds of key, every refusal, limits, session lifetimes, what ends with a device, managing them, and the alerts with their token. The keys in `tests/device_keys/` were made for these tests |
-| `tests/api_tokens/` | API tokens: making them (shown once, only the hash kept), revoking, what ends them, the exact endpoints they open among every route in `src/`, and no personal data without the permission |
+| `tests/api_tokens/` | API tokens: making them (shown once, only the hash kept), revoking, what ends them, the exact endpoints each kind opens among every route in `src/`, no personal data without the permission, and changes audited with the token's name |
 | `tests/maintenance.rs` | The hourly clean-up and its shutdown |
 | `tests/products/` | Products: create (codes made from names), list, edit, delete with their licences; the code lock; audit; session and CSRF |
 | `tests/customers.rs` | Customers: create, search, order, edit, delete without leaving personal data |
@@ -136,7 +136,7 @@ has a file of its own beside it. It is still one test binary, named after the fo
 | `crates/clavren-client/tests/buying/` | Buying from the application against a fake server: waiting across restarts, how often it is asked about, the first key activated by itself, a purchase ended or refunded, every refusal |
 | `crates/clavren-client/tests/trying/` | The trial against a fake server: counting, offline to the end, restarts, deleted data, a lost first answer, a killed program, two copies, a full disk, clock changes, applying and buying meanwhile, a licence before it, the background checker's warning and end |
 | `crates/clavren-client/tests/against_server/` | The client against the real server over HTTP: activate, check, reset, a second computer, revoke, a deleted licence or product, a trial |
-| `crates/clavren-mcp/tests/it/` | `clavren-mcp` as Claude runs it, over its standard input and output, against the real server: every tool, both protocol generations, no personal data outside the `personal_` tools, logging in and every failure |
+| `crates/clavren-mcp/tests/it/` | `clavren-mcp` as Claude runs it, over its standard input and output, against the real server: every tool, both protocol generations, every tool that changes something asking the user, no key in an answer or a log, no personal data outside the `personal_` tools, logging in and every failure |
 | `xtask/tests/tasks.rs` | The `xtask` binary as `cargo xtask` runs it: only known tasks run |
 
 Tests that check logs use `common::capture_logs`. It installs one global subscriber that sends each
@@ -249,7 +249,8 @@ where another admin signs in in another tab, and sells keys through a stand-in p
 (`--fake-payments`) whose checkout page is the purchase's own return page, so no network is
 needed; the `rendered` one has no provider, so its screenshots show selling as not set up.
 `CLAVREN_E2E_PORT` moves the two ports (the second is the next one), and `DATABASE_URL` names another
-cluster, so two checkouts can run them at once. The `flows` project signs in, issues, copies, reveals, exports, edits in
+cluster, so two checkouts can run them at once. Don't build Rust in the same checkout meanwhile: they
+rebuild `web/admin/dist`, which the server embeds, and the compiler finds its files gone. The `flows` project signs in, issues, copies, reveals, exports, edits in
 place, resets, revokes, deletes, works in bulk, and checks every result through the API. The `rendered`
 project compares every page, light and dark, at desktop and phone width, with the reviewed
 baselines in `web/admin/e2e/baselines`, and checks that no page scrolls sideways and that disabled

@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.881392
-+ Revised: 	2026/12/29 00:48:09.490062
++ Revised: 	2026/12/29 12:43:05.268861
 -->
 
 # HTTP API
@@ -36,7 +36,7 @@ where it names the field and what is wrong with it.
 | `device_refused` | 401 | A paired device's sign-in or alert token isn't accepted, whatever the reason |
 | `token_refused` | 401 | An [API token](#api-tokens) is wrong or revoked, or the endpoint takes none |
 | `personal_data_refused` | 403 | An API token made without personal data asked for some |
-| `password_session_required` | 403 | A session opened by a paired device asked for an invite, or to change the password, recovery codes or authenticator app |
+| `password_session_required` | 403 | A session opened by a paired device asked for an invite or an API token, or to change the password, recovery codes or authenticator app |
 | `csrf_failed` | 403 | A state-changing request without this session's `X-CSRF-Token` |
 | `not_found` | 404 | Nothing has this ID (a malformed ID too) |
 | `method_not_allowed` | 405 | The address exists, but not for this method |
@@ -450,7 +450,7 @@ Errors: `invalid_credentials`, `rate_limited`, `invalid_request`.
 
 `200 {"revoked": 2}`. The number is how many other sessions were ended; this one stays signed in.
 
-The account endpoints below, and [inviting a device](#post-apiadmindevicesinvites-invite-a-device),
+The account endpoints below, [inviting a device](#post-apiadmindevicesinvites-invite-a-device) and making an [API token](#api-tokens)
 need a session from a password sign-in; one opened by a paired device gets
 `password_session_required`.
 
@@ -598,13 +598,22 @@ or key is ever in it. `401 device_refused` means the device was removed.
 
 ### API tokens
 
-A program of the admin's reads the admin API with `Authorization: Bearer <token>`, without a session.
-`clavren-mcp`, which [connects Claude](mcp.md), is the first. A token starts with `clavren_read_` and
-opens these, with `GET` only:
+A program of the admin's uses the admin API with `Authorization: Bearer <token>`, without a session or a
+CSRF token. `clavren-mcp`, which [connects Claude](mcp.md), is the first. Every token opens these, with
+`GET` only:
 
 `/overview`, `/products`, `/products/{id}`, `/products/{id}/usage`, `/licences`, `/licences/{id}`,
 `/activations`, `/applications`, `/applications/{id}`, `/purchases`, `/purchases/{id}`, `/customers`,
 `/customers/{id}` and `/tokens/current`.
+
+A token made with `makes_changes` also opens every request below that changes a product (its logo
+included), a customer, a licence, an activation or an application, and the ones that give keys: `reveal`,
+`message` and `export`. Issuing answers it with the keys, too. No token opens the admin's account,
+devices, tokens, preferences, audit log, backups or updates. A token that only reads starts with
+`clavren_read_`, one that makes changes with `clavren_change_`.
+
+What a token does is audited as its admin's, with the token's name as `api_token` in the entry's
+`metadata`.
 
 Everywhere else, and once revoked, the answer is an error with `401`. A request with an `Authorization`
 header is judged by it alone, whatever cookie comes with it.
@@ -615,8 +624,8 @@ Without `reads_personal_data`, these read as `null`: an application's `name`, `e
 
 | Endpoint | Answer |
 |----------|--------|
-| `POST /api/admin/tokens` | `201 {"token", "secret"}`: the token as in the list, and its text (`clavren_read_…`), which is never given again. Body: `name` (up to 100 characters), `password`, `code`, optional `reads_personal_data` (`false`). Needs a session from a password sign-in. Errors: `invalid_credentials`, `rate_limited`, `password_session_required`, `invalid_request` |
-| `GET /api/admin/tokens` | `{"data": [{"id", "name", "reads_personal_data", "created_at", "last_used_at"}]}`, the oldest first; `last_used_at` is the last request, to the minute |
+| `POST /api/admin/tokens` | `201 {"token", "secret"}`: the token as in the list, and its text (`clavren_read_…` or `clavren_change_…`), which is never given again. Body: `name` (up to 100 characters), `password`, `code`, optional `reads_personal_data` and `makes_changes` (both `false`); `makes_changes` without `reads_personal_data` is `invalid_request`, as its answers name people. Needs a session from a password sign-in. Errors: `invalid_credentials`, `rate_limited`, `password_session_required`, `invalid_request` |
+| `GET /api/admin/tokens` | `{"data": [{"id", "name", "reads_personal_data", "makes_changes", "created_at", "last_used_at"}]}`, the oldest first; `last_used_at` is the last request, to the minute |
 | `DELETE /api/admin/tokens/{id}` | `204`. It stops working at once |
 | `GET /api/admin/tokens/current` | With a token only: that token, as in the list. Any other request is `token_refused` (401) |
 
@@ -629,7 +638,7 @@ revokes none.
 ## Admin API conventions
 
 Everything below needs a signed-in session, and its CSRF token on every request that isn't a `GET`. An
-[API token](#api-tokens) reads some of it instead.
+[API token](#api-tokens) opens some of it instead.
 
 **Lists** are paged: `?limit=50` (1 to 100, default 50) and `?after=<next_cursor>` from the
 previous page. The answer is

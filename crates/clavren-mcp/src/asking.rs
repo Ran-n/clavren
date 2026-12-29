@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:12:10.844192
-+ Revised: 	2026/12/29 00:48:08.659591
++ Revised: 	2026/12/29 12:42:54.385729
 */
 
 //! What every tool does: ask the connected server, off the protocol's thread, and tell a failure in
@@ -36,6 +36,23 @@ pub async fn asked_personal<T: Send + 'static>(
 ) -> Result<Json<T>, String> {
     asked(tool, |api| if api.token()?.reads_personal_data { ask(api) } else { Err(ApiFailure::PersonalDataRefused) })
         .await
+}
+
+/// [`asked`], for a change: a token that only reads is told so in words first.
+pub async fn asked_to_change<T: Send + 'static>(
+    tool: &'static str,
+    explanation: String,
+    ask: impl FnOnce(&Api) -> Result<T, ApiFailure> + Send + 'static,
+) -> Result<Json<T>, String> {
+    asked(tool, move |api| {
+        if explanation.trim().is_empty() {
+            return Err(ApiFailure::BadInput(
+                "explanation is empty: it tells the user, who approves this, what will change".into(),
+            ));
+        }
+        if api.token()?.makes_changes { ask(api) } else { Err(ApiFailure::OnlyReads) }
+    })
+    .await
 }
 
 /// `query`, with these related records whole instead of as IDs.

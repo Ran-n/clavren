@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:10.017740
-+ Revised: 	2026/12/29 00:30:10.510183
++ Revised: 	2026/12/29 12:43:07.571157
 */
 
 // The admin's API tokens: what each may see, when it was last used, revoking one and making another.
@@ -15,6 +15,11 @@ import { MakeToken } from "./MakeToken";
 import type { ApiToken } from "./tokenApi";
 import { useTokens } from "./useTokens";
 
+function describeAccess(token: ApiToken): string {
+  if (token.makes_changes) return "makes changes, sees personal data";
+  return token.reads_personal_data ? "only reads, sees personal data" : "only reads, no personal data";
+}
+
 function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: () => Promise<void> }) {
   const [revoking, setRevoking] = useState(false);
   return (
@@ -22,13 +27,13 @@ function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: () => Promis
       <div className="device__what">
         <strong>{token.name}</strong>
         <span className="muted">
-          {token.reads_personal_data ? "sees personal data" : "no personal data"} · made on {formatDay(token.created_at)} ·{" "}
+          {describeAccess(token)} · made on {formatDay(token.created_at)} ·{" "}
           {token.last_used_at ? `last used ${formatDateTime(token.last_used_at)}` : "never used"}
         </span>
       </div>
       {revoking ? (
         <ConfirmStrip
-          message={`Revoke ${token.name}? The program that uses it can't read this server from now on.`}
+          message={`Revoke ${token.name}? The program that uses it can't use this server from now on.`}
           confirmLabel="Revoke"
           onConfirm={onRevoke}
           onCancel={() => setRevoking(false)}
@@ -47,7 +52,7 @@ export function TokensSection() {
   return (
     <section className="card account-card" aria-label="API tokens">
       <h2>API tokens</h2>
-      <p className="muted">For programs that read this server for you, such as Claude through clavren-mcp. A token never changes anything and never sees a licence key.</p>
+      <p className="muted">For programs that use this server for you, such as Claude through clavren-mcp. A token only reads and never sees a licence key, unless you let it make changes. None can touch your account, your devices, other tokens or updates.</p>
       <ErrorNotice error={error} />
       {!tokens && !error && <Loading />}
       {tokens?.length === 0 && <p>There are no tokens.</p>}

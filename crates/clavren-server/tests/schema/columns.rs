@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:27.616868
-+ Revised: 	2026/12/29 00:30:07.115517
++ Revised: 	2026/12/29 12:43:05.036139
 */
 
 //! Every table's columns, against the documented schema.
@@ -46,7 +46,16 @@ async fn table_columns_match_the_documented_schema(pool: PgPool) {
         ),
         (
             "admin_api_tokens",
-            &["id", "admin_user_id", "name", "token_hash", "reads_personal_data", "created_at", "last_used_at"],
+            &[
+                "id",
+                "admin_user_id",
+                "name",
+                "token_hash",
+                "reads_personal_data",
+                "created_at",
+                "last_used_at",
+                "makes_changes",
+            ],
         ),
         ("admin_device_invites", &["admin_user_id", "code_hash", "expires_at"]),
         ("admin_device_challenges", &["challenge_hash", "device_id", "expires_at"]),

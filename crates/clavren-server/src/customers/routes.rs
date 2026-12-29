@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:13.529185
-+ Revised: 	2026/12/29 00:30:06.009438
++ Revised: 	2026/12/29 12:43:01.334867
 */
 
 //! `/api/admin/customers`: search, create, read, edit and delete customers. Logs and audit entries
@@ -18,8 +18,8 @@ use uuid::Uuid;
 
 use super::repository::{self, Order};
 use super::{Customer, CustomerChanges, NewCustomer, email_taken};
-use crate::admin_auth::guard::Admin;
 use crate::admin_preferences;
+use crate::api_tokens::changer::Changer;
 use crate::api_tokens::reader::Reader;
 use crate::applications;
 use crate::audit::{self, AuditAction, AuditEntry};
@@ -66,7 +66,7 @@ async fn list(
 
 async fn create(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiJson(request): ApiJson<NewCustomer>,
 ) -> Result<impl IntoResponse, ApiError> {
     let customer = request.into_customer(Uuid::now_v7(), admin.actor.at)?;
@@ -88,7 +88,7 @@ async fn read(
 
 async fn edit(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(changes): ApiJson<CustomerChanges>,
 ) -> Result<Json<Customer>, ApiError> {
@@ -109,7 +109,7 @@ async fn edit(
 
 async fn remove(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     let mut transaction = state.pool.begin().await?;

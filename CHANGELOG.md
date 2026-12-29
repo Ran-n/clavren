@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/29 10:01:20.865150
++ Revised: 	2026/12/29 12:42:52.829460
 -->
 
 # Changelog
@@ -11,6 +11,14 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Added
+
+- API tokens may be made to make changes, with **May make changes** on the Account page: products, licences, customers, activations and applications, licence keys included. None opens the account, devices, tokens or updates. `POST /api/admin/tokens` takes `makes_changes`, and the token starts with `clavren_change_`
+- `clavren-mcp` has 18 more tools, which create, change and delete products, licences, customers and applications, free computers and hand over licence keys. Claude Code asks the user before every call. What can't be undone is refused unless the product and people named match the server's records
+- `clavren-mcp` refuses an argument its tool doesn't have, and a `null` in an edit, instead of ignoring them
+- `clavren-mcp` puts licence keys on the clipboard or in a file, so Claude doesn't see them; `keys_show_in_chat` shows one when the user asks for it
+- The audit log names the API token a change was made through
 
 ### Changed
 

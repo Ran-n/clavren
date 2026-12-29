@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:38:24.215180
-+ Revised: 	2026/12/28 14:23:37.717547
++ Revised: 	2026/12/29 12:43:03.075487
 */
 
 //! The `/licences/bulk/…` and `/licences/export` handlers: one change, revocation, deletion or CSV
@@ -13,6 +13,7 @@ use super::filter::{FilterParams, Order};
 use super::lifecycle;
 use super::{LicenceRow, MAX_BATCH, repository};
 use crate::admin_auth::guard::Admin;
+use crate::api_tokens::changer::Changer;
 use crate::customers::CustomerChoice;
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -73,7 +74,7 @@ impl BulkEdit {
 
 async fn bulk_edit(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiJson(request): ApiJson<BulkEdit>,
 ) -> Result<Json<editing::Edited>, ApiError> {
     let (ids, changes) = request.split();
@@ -90,7 +91,7 @@ struct BulkRevoke {
 
 async fn bulk_revoke(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiJson(request): ApiJson<BulkRevoke>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     lifecycle::revoke(&state, &admin.actor, &request.ids, request.reason.as_deref()).await?;
@@ -108,7 +109,7 @@ struct BulkDelete {
 
 async fn bulk_delete(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiJson(request): ApiJson<BulkDelete>,
 ) -> Result<Json<lifecycle::Deleted>, ApiError> {
     lifecycle::delete(&state, &admin.actor, &request.ids, request.dry_run).await.map(Json)
@@ -124,7 +125,7 @@ struct ExportRequest {
 
 async fn export(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiJson(request): ApiJson<ExportRequest>,
 ) -> Result<Response, ApiError> {
     // one snapshot: a licence revoked between reading it and its key would seem to have lost its key

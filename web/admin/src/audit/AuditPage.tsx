@@ -50,6 +50,12 @@ function Entity({ entry, onPick }: { entry: AuditEntry; onPick: (id: string) => 
   );
 }
 
+/** The name of the API token the admin's program did it with, or null when the admin did it themself. */
+function programUsed(entry: AuditEntry): string | null {
+  const name = entry.metadata.api_token;
+  return typeof name === "string" ? name : null;
+}
+
 function columns(onAdmin: (id: string) => void, onEntity: (id: string) => void): Column<AuditEntry>[] {
   return [
     { key: "when", className: "table__nowrap", label: "When", render: (entry) => formatDateTime(entry.created_at) },
@@ -59,7 +65,13 @@ function columns(onAdmin: (id: string) => void, onEntity: (id: string) => void):
       render: (entry) => {
         const admin = expanded(entry.admin_user);
         if (!admin) return <span className="muted">{actorWithoutAdmin(entry.action)}</span>;
-        return <button type="button" className="link-button" onClick={() => onAdmin(admin.id)}>{admin.username}</button>;
+        const program = programUsed(entry);
+        return (
+          <span>
+            <button type="button" className="link-button" onClick={() => onAdmin(admin.id)}>{admin.username}</button>
+            {program && <span className="muted"> through {program}</span>}
+          </span>
+        );
       },
     },
     { key: "what", label: "What", render: (entry) => describeEntry(entry.action, entry.metadata) },

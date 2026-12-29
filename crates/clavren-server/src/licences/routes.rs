@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:15.689100
-+ Revised: 	2026/12/29 00:30:06.498922
++ Revised: 	2026/12/29 12:43:03.625396
 */
 
 //! `/api/admin/licences`: the list and search, issue, read, reveal and copy message. The changes
@@ -23,7 +23,7 @@ use super::filter::{Expiry, FilterParams, Order};
 use super::issue::{self, IssueRequest};
 use super::views::{EXPANDABLE, IssueResponse, IssuedLicence, LicenceView, present};
 use super::{State as LicenceState, bulk_routes, repository};
-use crate::admin_auth::guard::Admin;
+use crate::api_tokens::changer::Changer;
 use crate::api_tokens::reader::Reader;
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -114,7 +114,7 @@ fn bounds(params: &ListParams) -> Result<(u32, Option<Cursor>), ApiError> {
 
 async fn issue_licences(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiJson(request): ApiJson<IssueRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     let issued = issue::issue(&state, &admin.actor, request).await?;
@@ -148,7 +148,7 @@ async fn read(
 
 async fn reveal(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let key = disclosure::reveal(&state, &admin.actor, id).await?;
@@ -157,7 +157,7 @@ async fn reveal(
 
 async fn message(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let message = disclosure::message(&state, &admin.actor, id).await?;

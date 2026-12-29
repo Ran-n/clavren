@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.755119
-+ Revised: 	2026/12/29 00:30:09.958371
++ Revised: 	2026/12/29 12:43:04.596403
 */
 
 //! API tokens, over HTTP: making and revoking them, which endpoints they open, and what they see
@@ -9,6 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a test that fails should panic
 
+mod changing;
 #[path = "../common/mod.rs"]
 mod common;
 mod making;
@@ -38,6 +39,13 @@ async fn made(fixture: &Fixture, browser: &Browser, reads_personal_data: bool) -
     assert_eq!(reply.status, StatusCode::CREATED, "{:?}", reply.body);
     let text = |value: &Value| value.as_str().unwrap().to_string();
     (text(&reply.body["token"]["id"]), text(&reply.body["secret"]))
+}
+
+/// The text of a new token that may make changes.
+async fn made_to_change(fixture: &Fixture, browser: &Browser) -> String {
+    let reply = make(fixture, browser, json!({ "reads_personal_data": true, "makes_changes": true })).await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{:?}", reply.body);
+    reply.body["secret"].as_str().unwrap().to_string()
 }
 
 async fn read(app: &Router, token: &str, path: &str) -> Reply {

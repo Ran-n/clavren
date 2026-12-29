@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:49.748147
-//+ Revised: 	2026/11/22 00:10:49.748147
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:49.748147
++ Revised: 	2026/12/29 12:43:03.214114
+*/
 
 //! The changes to one licence, over HTTP: edit, revoke, reset and delete. Each answers with the
 //! licence as it is after the change; a delete answers with nothing.
@@ -17,7 +17,7 @@ use super::editing::{self, LicenceChanges, OnTestLicence};
 use super::lifecycle;
 use super::routes::{single, view};
 use super::views::{EXPANDABLE, LicenceView};
-use crate::admin_auth::guard::Admin;
+use crate::api_tokens::changer::Changer;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::expand::Expand;
@@ -25,7 +25,7 @@ use crate::http::extract::{ApiJson, ApiPath};
 
 pub(super) async fn edit(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     expand: Expand,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(changes): ApiJson<LicenceChanges>,
@@ -43,7 +43,7 @@ pub(super) struct RevokeRequest {
 
 pub(super) async fn revoke(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     expand: Expand,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(request): ApiJson<RevokeRequest>,
@@ -55,7 +55,7 @@ pub(super) async fn revoke(
 
 pub(super) async fn reset(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     expand: Expand,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<LicenceView>, ApiError> {
@@ -66,7 +66,7 @@ pub(super) async fn reset(
 
 pub(super) async fn remove(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     lifecycle::delete(&state, &admin.actor, &[id], false).await.map_err(single)?;

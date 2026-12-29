@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.658613
-+ Revised: 	2026/12/29 00:30:09.713662
++ Revised: 	2026/12/29 12:43:00.552147
 */
 
 //! Who may read: a signed-in admin, who sees everything, or an API token, which sees personal data
@@ -13,7 +13,7 @@ use axum::http::header;
 use axum::http::request::Parts;
 use chrono::{DateTime, TimeDelta, Utc};
 
-use super::repository::{self, ApiToken};
+use super::repository::{self, ApiToken, FoundToken};
 use crate::admin_auth::guard::Admin;
 use crate::admin_auth::sessions::{TOUCH_INTERVAL_SECONDS, token_hash};
 use crate::http::AppState;
@@ -73,19 +73,23 @@ impl FromRequestParts<AppState> for TokenInUse {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        // a token only reads, whatever endpoint takes a reader by mistake
+        // a reader changes nothing, whatever endpoint takes one by mistake
         if !parts.method.is_safe() {
             return Err(ApiError::token_refused());
         }
-        let text = bearer(parts).ok_or_else(ApiError::token_refused)?;
-        let token =
-            repository::find_by_hash(&state.pool, &token_hash(text)).await?.ok_or_else(ApiError::token_refused)?;
-        let now = state.clock.now();
-        if token.last_used_at.is_none_or(|used| now - used > TimeDelta::seconds(TOUCH_INTERVAL_SECONDS)) {
-            repository::record_use(&state.pool, token.id, now).await?;
-        }
-        Ok(Self(token))
+        Ok(Self(token_of(parts, state).await?.token))
     }
+}
+
+/// The good token a request carries, and whose it is; notes its use.
+pub(super) async fn token_of(parts: &Parts, state: &AppState) -> Result<FoundToken, ApiError> {
+    let text = bearer(parts).ok_or_else(ApiError::token_refused)?;
+    let found = repository::find_by_hash(&state.pool, &token_hash(text)).await?.ok_or_else(ApiError::token_refused)?;
+    let (token, now) = (&found.token, state.clock.now());
+    if token.last_used_at.is_none_or(|used| now - used > TimeDelta::seconds(TOUCH_INTERVAL_SECONDS)) {
+        repository::record_use(&state.pool, token.id, now).await?;
+    }
+    Ok(found)
 }
 
 /// The token of an `Authorization: Bearer` header.

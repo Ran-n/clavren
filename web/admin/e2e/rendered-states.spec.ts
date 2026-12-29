@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:59:05.513489
-+ Revised: 	2026/12/29 01:37:02.117289
++ Revised: 	2026/12/29 12:43:07.024559
 */
 
 // Reviewed baseline screenshots of the states that open in place, light and dark, at desktop and phone
@@ -194,7 +194,7 @@ test.describe("every page, light and dark, desktop and phone", () => {
     await capture(admin, "account-tokens", "/admin/account", undefined, async (page) => {
       const old = page.getByRole("listitem").filter({ hasText: "Old laptop" });
       await old.getByRole("button", { name: "Revoke" }).click();
-      await expect(old.getByRole("group", { name: "Revoke" })).toContainText("can't read this server");
+      await expect(old.getByRole("group", { name: "Revoke" })).toContainText("can't use this server");
       await page.getByRole("button", { name: "Make a token" }).click();
       await expect(page.getByRole("form", { name: "Make an API token" })).toBeVisible();
     });

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/11 16:32:48.465515
-+ Revised: 	2026/12/29 00:30:05.772877
++ Revised: 	2026/12/29 12:43:00.905643
 */
 
 //! `/api/admin/applications`: list and search, read, approve (issuing the licence), reject,
@@ -18,7 +18,7 @@ use super::State as ApplicationState;
 use super::decide::{self, ApproveRequest};
 use super::repository::{self, Filter};
 use super::views::{ApplicationView, EXPANDABLE, present};
-use crate::admin_auth::guard::Admin;
+use crate::api_tokens::changer::Changer;
 use crate::api_tokens::reader::Reader;
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -85,7 +85,7 @@ async fn read(
 
 async fn approve(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     expand: Expand,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(request): ApiJson<ApproveRequest>,
@@ -105,7 +105,7 @@ struct RejectRequest {
 
 async fn reject(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     expand: Expand,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(request): ApiJson<RejectRequest>,
@@ -118,7 +118,7 @@ async fn reject(
 
 async fn remove(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     decide::delete(&state, &admin.actor, &[id]).await.map_err(single)?;
@@ -142,7 +142,7 @@ struct BulkIds {
 
 async fn bulk_reject(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiJson(request): ApiJson<BulkReject>,
 ) -> Result<StatusCode, ApiError> {
     let ids = unique(request.ids);
@@ -153,7 +153,7 @@ async fn bulk_reject(
 
 async fn bulk_delete(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiJson(request): ApiJson<BulkIds>,
 ) -> Result<StatusCode, ApiError> {
     let ids = unique(request.ids);

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:16.129982
-+ Revised: 	2026/12/29 00:30:06.812018
++ Revised: 	2026/12/29 12:43:04.278108
 */
 
 //! `/api/admin/products`: list, create, read, edit, and delete products (with their licences), and
@@ -21,7 +21,7 @@ use uuid::Uuid;
 use super::create;
 use super::repository::{self, CODE_CONSTRAINT};
 use super::{Product, ProductChanges, Usage};
-use crate::admin_auth::guard::Admin;
+use crate::api_tokens::changer::Changer;
 use crate::api_tokens::reader::Reader;
 use crate::audit::{self, AuditAction, AuditEntry};
 use crate::database::violates_unique;
@@ -68,7 +68,7 @@ async fn read(
 
 async fn edit(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(changes): ApiJson<ProductChanges>,
 ) -> Result<Json<Product>, ApiError> {
@@ -134,7 +134,7 @@ async fn usage(
 
 async fn remove(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     let mut transaction = state.pool.begin().await?;

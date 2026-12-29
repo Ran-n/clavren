@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:12.653413
-+ Revised: 	2026/12/29 00:30:05.535538
++ Revised: 	2026/12/29 12:42:59.827862
 */
 
 //! `/api/admin/activations`: every computer a licence was used on. Revoking an activation ends that
@@ -18,7 +18,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::Activation;
-use crate::admin_auth::guard::Admin;
+use crate::api_tokens::changer::Changer;
 use crate::api_tokens::reader::Reader;
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -140,7 +140,7 @@ fn render(page: Page<Activation>, licences: &HashMap<Uuid, LicenceView>) -> Resu
 /// Revoking a computer's activation frees its licence: the same as a reset.
 async fn revoke(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<Activation>, ApiError> {
     let activation = super::repository::find_many(&state.pool, &[id]).await?.pop().ok_or_else(ApiError::not_found)?;

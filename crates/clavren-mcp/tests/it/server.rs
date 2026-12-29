@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.530149
-+ Revised: 	2026/12/29 01:12:15.562809
++ Revised: 	2026/12/29 12:42:59.509129
 */
 
 //! A real Clavren server on a port of its own, with Ana in every place a person can be, and API
@@ -51,7 +51,12 @@ impl Running {
 
     /// An API token, put in the database as the dashboard's would be.
     pub async fn token(&self, reads_personal_data: bool) -> String {
-        let token = format!("clavren_read_{}", Uuid::new_v4().simple());
+        self.token_that(reads_personal_data, false).await
+    }
+
+    async fn token_that(&self, reads_personal_data: bool, makes_changes: bool) -> String {
+        let kind = if makes_changes { "change" } else { "read" };
+        let token = format!("clavren_{kind}_{}", Uuid::new_v4().simple());
         let admin: Uuid = sqlx::query_scalar(
             "INSERT INTO admin_users (username, password_hash, totp_secret_ciphertext, totp_secret_nonce)
              VALUES ('admin', 'x', $1, $2) RETURNING id",
@@ -62,13 +67,14 @@ impl Running {
         .await
         .unwrap();
         sqlx::query(
-            "INSERT INTO admin_api_tokens (id, admin_user_id, name, token_hash, reads_personal_data, created_at)
-             VALUES ($1, $2, 'Claude', $3, $4, now())",
+            "INSERT INTO admin_api_tokens (id, admin_user_id, name, token_hash, reads_personal_data, makes_changes, created_at)
+             VALUES ($1, $2, 'Claude', $3, $4, $5, now())",
         )
         .bind(Uuid::now_v7())
         .bind(admin)
         .bind(clavren::admin_auth::sessions::token_hash(&token).as_slice())
         .bind(reads_personal_data)
+        .bind(makes_changes)
         .execute(&self.pool)
         .await
         .unwrap();
@@ -82,6 +88,17 @@ impl Running {
         // a proxy that isn't there: a server on this computer is asked directly
         command.env("ALL_PROXY", "http://127.0.0.1:9").env("HTTP_PROXY", "http://127.0.0.1:9");
         command
+    }
+
+    /// Serving with a token that may make changes; keys go to files under [`Self::keys_folder`].
+    pub async fn serving_changes(&self) -> Serving {
+        let mut command = self.program(&self.token_that(true, true).await);
+        command.env("CLAVREN_MCP_KEYS_DIR", self.keys_folder());
+        Serving::start(command)
+    }
+
+    pub fn keys_folder(&self) -> std::path::PathBuf {
+        self.folder.path().join("keys")
     }
 
     pub async fn serving(&self, reads_personal_data: bool) -> Serving {

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.787235
-+ Revised: 	2026/12/29 05:26:34.605623
++ Revised: 	2026/12/29 12:43:04.708981
 */
 
 //! Making, listing and revoking tokens, and what ends them.
@@ -49,13 +49,13 @@ async fn a_token_is_shown_once_and_only_its_hash_is_kept(pool: PgPool) {
     assert_eq!((current.status, &current.body["name"]), (StatusCode::OK, &json!("Claude")));
     let listed = list(&fixture, &browser).await;
     let fields: Vec<&String> = listed[0].as_object().unwrap().keys().collect();
-    assert_eq!(fields, ["created_at", "id", "last_used_at", "name", "reads_personal_data"]);
+    assert_eq!(fields, ["created_at", "id", "last_used_at", "makes_changes", "name", "reads_personal_data"]);
     assert_eq!((&listed[0]["id"], &listed[0]["reads_personal_data"]), (&json!(id), &json!(false)));
 
     let stored: Vec<u8> =
         sqlx::query_scalar("SELECT token_hash FROM admin_api_tokens").fetch_one(fixture.pool()).await.unwrap();
     assert_eq!(stored, blake3::hash(secret.as_bytes()).as_bytes());
-    let metadata = json!({ "name": "Claude", "reads_personal_data": false });
+    let metadata = json!({ "name": "Claude", "reads_personal_data": false, "makes_changes": false });
     assert_eq!(token_audit(fixture.pool()).await, [("api_token.created".into(), Some(id), metadata)]);
     assert!(logs.text().contains("API token made") && !logs.text().contains(&secret[13..]));
 }
@@ -68,7 +68,7 @@ async fn making_one_needs_the_password_a_code_and_a_name(pool: PgPool) {
         let reply = make(&fixture, &browser, wrong).await;
         assert_eq!((reply.status, reply.error()), (StatusCode::UNAUTHORIZED, "invalid_credentials"));
     }
-    for wrong in [json!({ "name": " " }), json!({ "name": "x".repeat(101) }), json!({ "scope": "everything" })] {
+    for wrong in [json!({ "name": " " }), json!({ "name": "x".repeat(101) }), json!({ "makes_changes": true })] {
         assert_eq!(make(&fixture, &browser, wrong).await.error(), "invalid_request");
     }
     let device = paired(&fixture, &browser, PrivateKey::es256()).await;

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/24 18:02:24.659220
-+ Revised: 	2026/12/24 18:33:21.600455
++ Revised: 	2026/12/29 12:43:04.095054
 */
 
 //! A product's logo: an SVG the administrator uploads, shown on the public pages and the Products
@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use super::{Product, repository};
 use crate::admin_auth::guard::Admin;
+use crate::api_tokens::changer::Changer;
 use crate::audit::{self, AuditAction, AuditEntry};
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -69,7 +70,7 @@ async fn read_public(State(state): State<AppState>, ApiPath(code): ApiPath<Strin
 
 async fn replace(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(request): ApiJson<NewLogo>,
 ) -> Result<Json<Product>, ApiError> {
@@ -79,7 +80,7 @@ async fn replace(
 
 async fn remove(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<Product>, ApiError> {
     store(&state, &admin, id, None).await.map(Json)

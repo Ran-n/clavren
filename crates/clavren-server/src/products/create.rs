@@ -1,8 +1,8 @@
-// -----------------------------------------------------------------------------
-//+ Authors: 	Ran# <ran.hash@proton.me>
-//+ Created: 	2026/11/22 00:10:49.990504
-//+ Revised: 	2026/11/22 00:10:49.990504
-// -----------------------------------------------------------------------------
+/*
++ Authors: 	Ran# <ran.hash@proton.me>
++ Created: 	2026/11/22 00:10:49.990504
++ Revised: 	2026/12/29 12:43:03.886458
+*/
 
 //! `POST /api/admin/products`: creating a product, under the code typed or a made one, and
 //! optionally issuing its test licence in the same transaction.
@@ -20,6 +20,7 @@ use super::repository;
 use super::routes::code_taken;
 use super::{NewProduct, Product, automatic_code};
 use crate::admin_auth::guard::Admin;
+use crate::api_tokens::changer::Changer;
 use crate::audit::{self, AuditAction, AuditEntry};
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -42,7 +43,7 @@ struct Created {
 
 pub(super) async fn create(
     State(state): State<AppState>,
-    admin: Admin,
+    Changer(admin): Changer,
     ApiJson(request): ApiJson<NewProduct>,
 ) -> Result<impl IntoResponse, ApiError> {
     request.check_name()?;

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.825217
-+ Revised: 	2026/12/29 00:30:10.133411
++ Revised: 	2026/12/29 12:43:04.856563
 */
 
 //! Which endpoints a token opens: every admin route in the source is tried with every method, so
@@ -12,8 +12,8 @@ use std::path::Path;
 
 use super::*;
 
-/// Everything a token opens. A change here is a change to what every token out there may do.
-const OPEN: [&str; 13] = [
+/// Everything a token that reads opens. A change here is a change to what every token out there may do.
+const READS: [&str; 13] = [
     "GET /activations",
     "GET /applications",
     "GET /applications/{id}",
@@ -27,6 +27,36 @@ const OPEN: [&str; 13] = [
     "GET /products/{id}/usage",
     "GET /purchases",
     "GET /purchases/{id}",
+];
+
+/// What a token made to change things opens besides. Never the admin's account, its devices and
+/// tokens, the preferences or the server's updates.
+const CHANGES: [&str; 25] = [
+    "DELETE /applications/{id}",
+    "DELETE /customers/{id}",
+    "DELETE /licences/{id}",
+    "DELETE /products/{id}",
+    "DELETE /products/{id}/logo",
+    "PATCH /customers/{id}",
+    "PATCH /licences/{id}",
+    "PATCH /products/{id}",
+    "POST /activations/{id}/revoke",
+    "POST /applications/bulk/delete",
+    "POST /applications/bulk/reject",
+    "POST /applications/{id}/approve",
+    "POST /applications/{id}/reject",
+    "POST /customers",
+    "POST /licences",
+    "POST /licences/bulk/delete",
+    "POST /licences/bulk/edit",
+    "POST /licences/bulk/revoke",
+    "POST /licences/export",
+    "POST /licences/{id}/message",
+    "POST /licences/{id}/reset",
+    "POST /licences/{id}/reveal",
+    "POST /licences/{id}/revoke",
+    "POST /products",
+    "PUT /products/{id}/logo",
 ];
 
 /// Every path given to a `.route(` under `folder`.
@@ -44,16 +74,27 @@ fn routes_in(folder: &Path, found: &mut BTreeSet<String>) {
 }
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
-async fn a_token_opens_these_endpoints_and_no_other(pool: PgPool) {
+async fn each_kind_of_token_opens_these_endpoints_and_no_other(pool: PgPool) {
     let fixture = Fixture::new(pool).await;
     let browser = fixture.sign_in().await;
-    let (_, token) = made(&fixture, &browser, true).await;
+    let (_, reads) = made(&fixture, &browser, true).await;
+    let changes = made_to_change(&fixture, &browser).await;
     let mut routes = BTreeSet::new();
     routes_in(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut routes);
     assert!(routes.len() > 50 && routes.contains("/licences/{id}/reveal"), "{routes:?}");
 
+    let both: BTreeSet<&str> = READS.into_iter().chain(CHANGES).collect();
+    for (token, expected) in [(reads, READS.into_iter().collect()), (changes, both)] {
+        let (open, closed) = opened(&fixture, &routes, &token).await;
+        assert_eq!(open.iter().map(String::as_str).collect::<BTreeSet<_>>(), expected);
+        assert!(closed > 20, "only {closed} closed endpoints were found");
+    }
+}
+
+/// The admin endpoints among `routes` that `token` opens, and how many it doesn't.
+async fn opened(fixture: &Fixture, routes: &BTreeSet<String>, token: &str) -> (BTreeSet<String>, usize) {
     let (mut open, mut closed) = (BTreeSet::new(), 0);
-    for route in &routes {
+    for route in routes {
         let path = format!("/api/admin{}", route.replace("{id}", "01900000-0000-7000-8000-000000000001"));
         for method in [Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::DELETE] {
             let call = || Call::new(method.clone(), &path).json(json!({}));
@@ -61,7 +102,7 @@ async fn a_token_opens_these_endpoints_and_no_other(pool: PgPool) {
             if call().send(&fixture.app).await.error() != "unauthorized" {
                 continue;
             }
-            let status = call().bearer(&token).send(&fixture.app).await.status;
+            let status = call().bearer(token).send(&fixture.app).await.status;
             if status == StatusCode::UNAUTHORIZED {
                 closed += 1;
             } else if status != StatusCode::NOT_FOUND || route.contains("{id}") {
@@ -70,8 +111,7 @@ async fn a_token_opens_these_endpoints_and_no_other(pool: PgPool) {
             }
         }
     }
-    assert_eq!(open.iter().map(String::as_str).collect::<Vec<_>>(), OPEN);
-    assert!(closed > 40, "only {closed} closed endpoints were found");
+    (open, closed)
 }
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
