@@ -2,6 +2,8 @@
 # section as its notes. The rest of scripts/ci.sh isn't repeated: the maintainer's PC ran it on this
 # commit before the tag could be pushed. The maintainer attaches the signed bundle, its .b3 and its
 # .minisig (cargo xtask release, then the signing step of docs/development.md) and publishes it.
+# An old tag pushed again starts it too, so disable the workflow first (gh workflow disable release), and enable
+# it again before deleting any run: GitHub drops a disabled workflow that has no runs left.
 name: release
 on:
   push:
