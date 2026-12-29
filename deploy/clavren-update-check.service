@@ -5,8 +5,11 @@
 Description=Clavren update check
 After=network-online.target
 Wants=network-online.target
-# Checks asked for in quick succession would otherwise stop the path unit that starts them, for good.
-StartLimitIntervalSec=0
+# Past the limit systemd also stops the path unit that starts this, and Check now with it: the default
+# (5 in 10 seconds) is within reach of someone pressing it. A check that can't remove its request, so
+# that it starts again and again, still reaches this one.
+StartLimitIntervalSec=60
+StartLimitBurst=30
 
 [Service]
 Type=oneshot

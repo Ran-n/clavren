@@ -5,6 +5,7 @@
 import { useRef, useState } from "react";
 import { api, get } from "../shared/api";
 import type { Product } from "../shared/types";
+import { useOpenQuestion } from "../shared/useOpenQuestion";
 import { trialQuestion, type Pending, type Usage } from "./productQuestions";
 import type { useProductSaves } from "./useProductSaves";
 
@@ -38,7 +39,7 @@ function changes({ save, setError, show }: Pick<Deps, "save" | "setError"> & { s
 }
 
 export function useProductQuestion({ save, reload, setError }: Deps) {
-  const [pending, setPending] = useState<Pending>(null);
+  const { open: pending, show: setPending, answer } = useOpenQuestion<NonNullable<Pending>>(setError);
   // which question about a product is the latest, so a slow answer about another one is dropped
   const asked = useRef(0);
   /** The product whose licences the server is counting, before its delete warning shows. */
@@ -71,18 +72,18 @@ export function useProductQuestion({ save, reload, setError }: Deps) {
     }
   }
 
-  async function confirm(product: Product, question: NonNullable<Pending>) {
-    if (question.action === "deactivate") await save(product, "is_active", false);
-    else if (question.action === "offline") await save(product, "offline_days", question.days);
-    else if (question.action === "shorten_trial") await save(product, "trial_minutes", question.minutes);
-    else if (question.action === "stop_trial") await save(product, "trial_minutes", null);
-    else if (question.action === "stop_selling") await save(product, "sells_online", false);
-    else {
-      await api("DELETE", `/products/${product.id}`);
-      reload();
-    }
-    setPending(null);
-  }
+  const confirm = (product: Product, question: NonNullable<Pending>) =>
+    answer(async () => {
+      if (question.action === "deactivate") await save(product, "is_active", false);
+      else if (question.action === "offline") await save(product, "offline_days", question.days);
+      else if (question.action === "shorten_trial") await save(product, "trial_minutes", question.minutes);
+      else if (question.action === "stop_trial") await save(product, "trial_minutes", null);
+      else if (question.action === "stop_selling") await save(product, "sells_online", false);
+      else {
+        await api("DELETE", `/products/${product.id}`);
+        reload();
+      }
+    });
 
   return { pending, counting, ask, askStopSelling, setOfflineDays, setTrial, confirm, cancel: () => setPending(null) };
 }

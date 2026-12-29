@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/29 00:48:08.394226
++ Revised: 	2026/12/29 01:12:11.015799
 -->
 
 # Changelog
@@ -23,12 +23,15 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 ### Fixed
 
 - Deleting the selected licences, or deleting or rejecting the selected applications, acted on the ones ticked when the question opened, even after others were ticked instead. The question now closes when the selection changes
+- An action on one row that finished after another row's question or form was opened closed that one, losing what was typed there, and its own failure was shown nowhere; the same for a bulk action when other rows were ticked meanwhile
+- An application approved, rejected or deleted on its own stayed in the selection, so the next bulk action took it along
 - Cancelling the move to a new authenticator app kept the password typed there, and showed it filled in the next time
 - A product's **Delete** could stay busy after asking something else about another product meanwhile
 - The message about a product's code that can't change only spoke of licences, also when the reason was a trial
 - Screen readers didn't read out a new device's pairing code
-- `clavren-restore.sh` left Clavren stopped without saying why when the disk refused `master.key` at the last step; the key is now copied before anything stops
+- `clavren-restore.sh` left Clavren stopped without saying so when it was interrupted, or when the disk refused `master.key` at the last step; the key is now copied before anything stops
 - `clavren-client`: a plain `http://` address with a user name that looks like this computer (`http://localhost:1@…`) is refused, as any other server without HTTPS
+- `clavren-client`: requests to a server on the same computer over plain HTTP went through the proxy of the environment (`HTTP_PROXY`); they go straight to it
 - Several checks for a new version within seconds could stop **Check now** from working until the Raspberry Pi restarted
 
 ## [0.10.0] — 2026-12-28

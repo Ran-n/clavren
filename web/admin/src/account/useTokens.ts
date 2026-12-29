@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:10.119641
-+ Revised: 	2026/12/29 00:48:10.122066
++ Revised: 	2026/12/29 01:12:15.717872
 */
 
 // The list of API tokens: loaded with the page, and kept up to date with what is made and revoked.
@@ -27,9 +27,9 @@ export function useTokens() {
   /** Makes one and gives its text, to show once. */
   async function make(request: NewToken): Promise<string> {
     const made = await makeToken(request);
+    setTokens((current) => current && [...current, made.token]);
     // without the list, one with only the new token would look complete
-    if (tokens) setTokens([...tokens, made.token]);
-    else void load();
+    if (!tokens) void load();
     return made.secret;
   }
 

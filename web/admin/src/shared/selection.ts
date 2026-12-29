@@ -1,7 +1,7 @@
 // Row selection for a table: the ticked rows, or every row matching the filters less the ones
 // unticked since, so "select all" stays true as the list grows. Cleared when the filters change.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 export type Selection = {
   ids: Set<string>;
@@ -14,12 +14,21 @@ export type Selection = {
   toggle: (id: string) => void;
   setPage: (ids: string[], selected: boolean) => void;
   selectAllMatching: () => void;
+  /** Unticks rows that are gone from the list, or were dealt with on their own. */
+  drop: (ids: string[]) => void;
   clear: () => void;
 };
 
 /** Whether nothing was ticked, unticked or cleared between the two: a question asked about one selection must not be answered for another. */
 export function sameSelection(a: Selection, b: Selection): boolean {
   return a.ids === b.ids && a.allMatching === b.allMatching && a.excluded === b.excluded;
+}
+
+/** The selection as it is now, for what finishes after it may have changed. */
+export function useLatest(selection: Selection): RefObject<Selection> {
+  const latest = useRef(selection);
+  useEffect(() => void (latest.current = selection));
+  return latest;
 }
 
 /** Ticked rows; cleared whenever `scope` (the filters) changes. */
@@ -58,10 +67,15 @@ export function useSelection(scope: string): Selection {
     setAllMatching(true);
     setExcluded(new Set());
   }, []);
+  const drop = useCallback((gone: string[]) => {
+    const without = (current: Set<string>) => (gone.some((id) => current.has(id)) ? new Set([...current].filter((id) => !gone.includes(id))) : current);
+    setIds(without);
+    setExcluded(without);
+  }, []);
   const clear = useCallback(() => {
     setIds(new Set());
     setAllMatching(false);
     setExcluded(new Set());
   }, []);
-  return { ids, allMatching, excluded, has, toggle, setPage, selectAllMatching, clear };
+  return { ids, allMatching, excluded, has, toggle, setPage, selectAllMatching, drop, clear };
 }

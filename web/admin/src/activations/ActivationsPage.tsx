@@ -41,7 +41,7 @@ export function ActivationsPage() {
         <FilterSelect label="Kind" value={kind} options={KIND_OPTIONS} onChange={(value) => setFilter("test", value)} />
         <ColumnPicker columns={shown} visible={table.columns} onChange={(visible) => setTable({ columns: visible })} />
       </Toolbar>
-      <ErrorNotice error={productsError ?? paged.error} />
+      <ErrorNotice error={view.error ?? productsError ?? paged.error} />
       <ActivationsTable view={view} />
       <Pager list={paged} pageSize={pageSize} onPageSize={(size) => setTable({ page_size: size })} />
     </section>

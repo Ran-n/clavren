@@ -21,6 +21,8 @@ export function BulkBar({ selection, filters, onDone }: Props) {
   const removal = useBulkDelete(selection, filters, bar);
   const { count, wording, done, mode } = bar;
 
+  // a failure that came after the last row was unticked
+  if (count === 0 && bar.error) return <ErrorNotice error={bar.error} />;
   // a bar that is empty and has nothing to say is not shown at all
   if (count === 0 && !done) return null;
   // The result sits where the bar was, the same size, so ticking the next row doesn't move the table.

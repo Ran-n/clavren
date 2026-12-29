@@ -2,14 +2,14 @@
 // their email), expiry, notes and price, and the submit that approves and issues the licence.
 
 import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
-import { api, get } from "../shared/api";
+import { get } from "../shared/api";
 import { useDefaultCurrency } from "../shared/overviewFacts";
 import { fromDateInput, parsePrice } from "../shared/format";
 import { query } from "../shared/query";
 import type { Customer, Page } from "../shared/types";
 import type { CustomerChoice } from "../licences/CustomerPicker";
 import { customerBody } from "../licences/licenceApi";
-import { APPLICATION_EXPAND, type Application } from "./applicationApi";
+import type { Application } from "./applicationApi";
 
 /** The customer who already has the applicant's email, if any. */
 async function existingCustomer(email: string): Promise<Customer | null> {
@@ -45,7 +45,7 @@ function useMatchingCustomer(application: Application, setCustomer: Dispatch<Set
   return failed;
 }
 
-export function useApproveForm(application: Application, onApproved: (application: Application) => void) {
+export function useApproveForm(application: Application, approve: (licence: object) => Promise<void>) {
   const [customer, setCustomer] = useState<CustomerChoice>({ kind: "new", name: application.name, email: application.email });
   const lookupFailed = useMatchingCustomer(application, setCustomer);
   const [expiry, setExpiry] = useState("");
@@ -65,7 +65,7 @@ export function useApproveForm(application: Application, onApproved: (applicatio
     setError(null);
     try {
       const body = { customer: customerBody(customer), expires_at: fromDateInput(expiry) ?? undefined, internal_notes: notes.trim() || undefined, price: price ?? undefined };
-      onApproved(await api<Application>("POST", `/applications/${application.id}/approve?expand=${APPLICATION_EXPAND}`, body));
+      await approve(body);
     } catch (failure) {
       setError(failure);
     } finally {

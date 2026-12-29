@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 #+ Authors: 	Ran# <ran.hash@proton.me>
 #+ Created: 	2026/11/03 05:07:51.919967
-#+ Revised: 	2026/12/29 00:50:46.045762
+#+ Revised: 	2026/12/29 01:12:15.624028
 # ------------------------------------------------------------------------------
 
 # Restores a Clavren backup made by clavren-backup.sh onto this machine: checks the BLAKE3
@@ -15,7 +15,9 @@
 set -euo pipefail
 umask 077
 
+stopped=false
 fail() {
+    stopped=false # the message says how things were left
     printf 'clavren-restore: %s\n' "$*" >&2
     exit 1
 }
@@ -73,7 +75,13 @@ data_dir=${CLAVREN_DATA_DIR:-/var/lib/clavren}
 
 work=$(mktemp -d)
 new_key=$data_dir/master.key.restoring
-trap 'rm -rf "$work" "$new_key"' EXIT
+finish() {
+    rm -rf "$work" "$new_key"
+    if $stopped; then
+        printf 'clavren-restore: interrupted, and Clavren is stopped: run this again\n' >&2
+    fi
+}
+trap finish EXIT
 tar_file=$archive
 if [[ $archive == *.age ]]; then
     [[ -n $identity ]] || fail "$archive is encrypted: pass the age identity file as the second argument"
@@ -87,14 +95,16 @@ install -d -o clavren -g clavren -m 0700 "$data_dir"
 install -o clavren -g clavren -m 0600 "$work/master.key" "$new_key"
 
 systemctl stop clavren
+stopped=true
 # One transaction: a failed restore leaves the database as it was, so Clavren can start again on it.
 if ! restore_database "$work/clavren.dump" "$database_url"; then
-    systemctl start clavren
+    systemctl start clavren || fail "the restore failed (see above); nothing was changed, but Clavren didn't start again"
     fail "the restore failed (see above); nothing was changed and Clavren was started again"
 fi
 mv -f "$new_key" "$data_dir/master.key" ||
     fail "the database was restored but its master.key was not put in $data_dir, so Clavren stays stopped: run this again"
-systemctl start clavren
+systemctl start clavren || fail "the backup was restored, but Clavren didn't start: see \`journalctl -u clavren\`"
+stopped=false
 
 # shellcheck disable=SC2016 # the backquotes are shown, not run
 printf 'clavren-restore: restored %s; check `systemctl status clavren` and the Overview\n' "$(basename "$archive")"

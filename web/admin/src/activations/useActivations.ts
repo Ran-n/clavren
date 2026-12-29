@@ -7,6 +7,7 @@ import { useDebounced } from "../shared/hooks";
 import { DEFAULT_PAGE_SIZE, usePagedList } from "../shared/paging";
 import { useTablePreferences } from "../shared/preferences";
 import { query } from "../shared/query";
+import { useOpenQuestion } from "../shared/useOpenQuestion";
 import type { Activation } from "../shared/types";
 import { useDropDeletedProducts, useProducts } from "../licences/useProducts";
 
@@ -16,7 +17,8 @@ const PRODUCT_FILTERS = ["product"] as const;
 export function useActivations() {
   const [table, setTable] = useTablePreferences("activations");
   const [search, setSearch] = useState(table.search ?? "");
-  const [revoking, setRevoking] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const { open: revoking, show: setRevoking, answer } = useOpenQuestion<string>(setError);
   const { products, loaded: productsLoaded, error: productsError } = useProducts();
   const q = useDebounced(search);
   const state = table.filters?.state ?? "active";
@@ -35,13 +37,14 @@ export function useActivations() {
   useDropDeletedProducts(table.filters, PRODUCT_FILTERS, { products, loaded: productsLoaded }, (changes) =>
     setTable({ filters: { ...table.filters, state, ...changes } }),
   );
-  async function revoke(id: string) {
-    await api("POST", `/activations/${id}/revoke`, {});
-    setRevoking(null);
-    paged.reload();
-  }
+  const revoke = (id: string) =>
+    answer(async () => {
+      setError(null);
+      await api("POST", `/activations/${id}/revoke`, {});
+      paged.reload();
+    });
 
-  return { table, setTable, search, changeSearch, state, product, kind, pageSize, products, productsError, paged, revoking, setRevoking, setFilter, revoke };
+  return { table, setTable, search, changeSearch, state, product, kind, pageSize, products, productsError, error, paged, revoking, setRevoking, setFilter, revoke };
 }
 
 export type ActivationsView = ReturnType<typeof useActivations>;

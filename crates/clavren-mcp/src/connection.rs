@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.295607
-+ Revised: 	2026/12/29 00:48:08.807874
++ Revised: 	2026/12/29 01:12:13.131434
 */
 
 //! Which server to ask, and with which token. `login` keeps both in one file, protected by Windows
@@ -54,14 +54,21 @@ pub enum ConnectionError {
     NoHome,
 }
 
+/// A variable's value; one that is blank, as a configuration that fills in unset ones makes it, isn't set.
+fn variable(name: &str) -> Option<String> {
+    let value = std::env::var(name).ok()?;
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
+
 /// The environment's connection when it names one, else the saved one.
 pub fn load() -> Result<Connection, ConnectionError> {
-    match (std::env::var(SERVER_VAR), std::env::var(TOKEN_VAR)) {
-        (Ok(server), Ok(token)) => return Ok(Connection { server: server_of(&server), token }),
+    match (variable(SERVER_VAR), variable(TOKEN_VAR)) {
+        (Some(server), Some(token)) => return Ok(Connection { server: server_of(&server), token }),
         // the saved connection may be to another server than the one meant
-        (Ok(_), Err(_)) => return Err(ConnectionError::HalfSet(TOKEN_VAR)),
-        (Err(_), Ok(_)) => return Err(ConnectionError::HalfSet(SERVER_VAR)),
-        (Err(_), Err(_)) => {}
+        (Some(_), None) => return Err(ConnectionError::HalfSet(TOKEN_VAR)),
+        (None, Some(_)) => return Err(ConnectionError::HalfSet(SERVER_VAR)),
+        (None, None) => {}
     }
     if !file()?.exists() {
         return Err(ConnectionError::Missing);
@@ -92,7 +99,7 @@ pub fn forget() -> Result<bool, ConnectionError> {
 /// In the home folder rather than `%APPDATA%`, which Windows shows differently to programs started by
 /// a packaged application, such as Claude's: a login made inside one would be missing outside it.
 fn file() -> Result<PathBuf, ConnectionError> {
-    let folder = match std::env::var_os(FOLDER_VAR) {
+    let folder = match variable(FOLDER_VAR) {
         Some(folder) => PathBuf::from(folder),
         None => std::env::home_dir().ok_or(ConnectionError::NoHome)?.join(".clavren"),
     };

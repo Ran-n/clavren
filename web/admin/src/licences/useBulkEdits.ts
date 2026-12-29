@@ -9,21 +9,23 @@ import { targetIds } from "./bulkLicences";
 import type { BulkBarState } from "./useBulkBar";
 
 export function useBulkEdits(selection: Selection, filters: LicenceFilters, bar: BulkBarState) {
-  const { setError, setWorking, finish } = bar;
+  const { setError, setWorking, finish, carryOut } = bar;
 
-  async function edit(changes: LicenceChanges) {
-    const { updated, kept_test } = await api<{ updated: number; kept_test: number }>("POST", "/licences/bulk/edit", {
-      ids: await targetIds(selection, filters),
-      ...changes,
+  const edit = (changes: LicenceChanges) =>
+    carryOut(async () => {
+      const { updated, kept_test } = await api<{ updated: number; kept_test: number }>("POST", "/licences/bulk/edit", {
+        ids: await targetIds(selection, filters),
+        ...changes,
+      });
+      const kept = kept_test > 0 ? ` ${plural(kept_test, "test licence")} kept no price.` : "";
+      await finish(`${plural(updated, "licence")} updated.${kept}`);
     });
-    const kept = kept_test > 0 ? ` ${plural(kept_test, "test licence")} kept no price.` : "";
-    await finish(`${plural(updated, "licence")} updated.${kept}`);
-  }
 
-  async function revoke(reason: string | null) {
-    const { revoked } = await api<{ revoked: number }>("POST", "/licences/bulk/revoke", { ids: await targetIds(selection, filters), reason: reason ?? undefined });
-    await finish(`${plural(revoked, "licence")} revoked.`);
-  }
+  const revoke = (reason: string | null) =>
+    carryOut(async () => {
+      const { revoked } = await api<{ revoked: number }>("POST", "/licences/bulk/revoke", { ids: await targetIds(selection, filters), reason: reason ?? undefined });
+      await finish(`${plural(revoked, "licence")} revoked.`);
+    });
 
   function exportCsv() {
     setError(null);

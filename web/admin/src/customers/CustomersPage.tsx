@@ -14,6 +14,7 @@ import { ErrorNotice } from "../shared/components/Notice";
 import { formatDay } from "../shared/format";
 import { DEFAULT_PAGE_SIZE, usePagedList } from "../shared/paging";
 import { useDebounced, useTitle } from "../shared/hooks";
+import { useOpenQuestion } from "../shared/useOpenQuestion";
 import { useTablePreferences } from "../shared/preferences";
 import { Link } from "../shared/router";
 import type { Customer } from "../shared/types";
@@ -53,7 +54,8 @@ export function CustomersPage() {
   const [table, setTable] = useTablePreferences("customers");
   const [search, setSearch] = useState(table.search ?? "");
   const [adding, setAdding] = useState(false);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const { open: deleting, show: setDeleting, answer } = useOpenQuestion<string>(setError);
   const q = useDebounced(search);
   const order = table.order === "newest" ? "newest" : "name";
   const pageSize = table.page_size ?? DEFAULT_PAGE_SIZE;
@@ -69,11 +71,12 @@ export function CustomersPage() {
     list.replace(changed, (existing) => existing.id === changed.id);
   }
 
-  async function remove(id: string) {
-    await api("DELETE", `/customers/${id}`);
-    setDeleting(null);
-    list.reload();
-  }
+  const remove = (id: string) =>
+    answer(async () => {
+      setError(null);
+      await api("DELETE", `/customers/${id}`);
+      list.reload();
+    });
 
   return (
     <section className="page">
@@ -85,7 +88,7 @@ export function CustomersPage() {
         <SearchBox label="Search by name or email" value={search} onChange={onSearch} />
         <FilterSelect label="Order" value={order} options={ORDER_OPTIONS} onChange={(value) => setTable({ order: value })} />
       </Toolbar>
-      <ErrorNotice error={list.error} />
+      <ErrorNotice error={error ?? list.error} />
       <DataTable
         label="Customers"
         rows={list.rows}

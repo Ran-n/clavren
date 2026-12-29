@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:11.787103
-+ Revised: 	2026/12/29 00:48:08.518503
++ Revised: 	2026/12/29 01:12:11.078802
 */
 
 //! Talking to the server: `POST` JSON, get a status and JSON back. Behind a trait so tests can
@@ -56,17 +56,18 @@ impl HttpTransport {
         // (many schools and companies do) adds its own there. Such a network can read the licence key,
         // but can't forge a licence: tokens are signed (docs/design-decisions.md).
         let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build();
-        let config = ureq::Agent::config_builder()
-            .tls_config(tls)
-            .timeout_global(Some(TIMEOUT))
-            .http_status_as_error(false)
-            .build();
+        let mut config =
+            ureq::Agent::config_builder().tls_config(tls).timeout_global(Some(TIMEOUT)).http_status_as_error(false);
+        if !base_url.to_ascii_lowercase().starts_with("https:") {
+            // plain http is only for this computer: a proxy of the environment's would read the key
+            config = config.proxy(None);
+        }
         let refused = (!secure_or_local(base_url)).then(|| {
             let reason = format!("the licence server's address must start with https:// (it is {base_url})");
             tracing::error!(%reason, "the licence server's address is refused");
             reason
         });
-        Self { agent: config.into(), base_url: base_url.trim_end_matches('/').to_string(), refused }
+        Self { agent: config.build().into(), base_url: base_url.trim_end_matches('/').to_string(), refused }
     }
 }
 

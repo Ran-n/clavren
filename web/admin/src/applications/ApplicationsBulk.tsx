@@ -15,7 +15,7 @@ function bulkMessage(action: "reject" | "delete", count: number): string {
 
 export function ApplicationsBulk({ view, actions }: { view: ApplicationsView; actions: ApplicationActions }) {
   const { selection } = view;
-  const { bulk, choosing } = actions;
+  const { bulk, choosing, answering } = actions;
   const chosen = selection.allMatching ? "every application that matches" : plural(selection.ids.size, "application");
   const anyChosen = selection.allMatching || selection.ids.size > 0;
 
@@ -24,8 +24,8 @@ export function ApplicationsBulk({ view, actions }: { view: ApplicationsView; ac
       {anyChosen && (
         <div className="bulk-bar" role="group" aria-label="Selected applications">
           <span className="bulk-bar__count">{chosen} selected</span>
-          <Button size="small" busy={choosing === "reject"} disabled={choosing !== null} onClick={() => void actions.chooseBulk("reject")}>Reject</Button>
-          <Button size="small" busy={choosing === "delete"} disabled={choosing !== null} onClick={() => void actions.chooseBulk("delete")}>Delete</Button>
+          <Button size="small" busy={choosing === "reject"} disabled={choosing !== null || answering} onClick={() => void actions.chooseBulk("reject")}>Reject</Button>
+          <Button size="small" busy={choosing === "delete"} disabled={choosing !== null || answering} onClick={() => void actions.chooseBulk("delete")}>Delete</Button>
           <Button size="small" variant="quiet" onClick={selection.clear}>Clear selection</Button>
         </div>
       )}

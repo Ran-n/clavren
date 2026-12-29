@@ -8,7 +8,7 @@ import type { Action, ApplicationActions } from "./useApplicationActions";
 
 export function ApplicationPanel({ application, action, actions }: { application: Application; action: Action; actions: ApplicationActions }) {
   if (action === "approve") {
-    return <ApproveForm application={application} onApproved={(approved) => actions.approved(approved, application.name)} onCancel={actions.close} />;
+    return <ApproveForm application={application} approve={(licence) => actions.approve(application, licence)} onCancel={actions.close} />;
   }
   if (action === "reject") {
     return (

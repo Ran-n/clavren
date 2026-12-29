@@ -1,21 +1,21 @@
 // The applications page's bulk actions: reject or delete the selection, or every application the
 // filter matches (looked up on the server first; more than its limit is refused there). Each one
-// goes away as soon as the selection changes, so it only ever acts on what is ticked, and
 // reports what it did through `done`, and a failure through `error`.
 
 import { useState } from "react";
 import { api } from "../shared/api";
 import { plural } from "../shared/errors";
 import { matchingIds } from "./applicationApi";
-import { sameSelection, type Selection } from "../shared/selection";
+import { sameSelection, useLatest } from "../shared/selection";
+import { useSelectionQuestion } from "../shared/useSelectionQuestion";
 import type { ApplicationsView } from "./useApplications";
 
-export type Bulk = { action: "reject" | "delete"; ids: string[] } | null;
+export type Bulk = { action: "reject" | "delete"; ids: string[] };
 type Notice = { setDone: (message: string | null) => void; setError: (error: unknown) => void };
 
 export function useApplicationBulk({ paged, selection, filters }: Pick<ApplicationsView, "paged" | "selection" | "filters">, { setDone, setError }: Notice) {
-  const [asked, setAsked] = useState<(NonNullable<Bulk> & { about: Selection }) | null>(null);
-  const bulk: Bulk = asked && sameSelection(asked.about, selection) ? asked : null;
+  const { question: bulk, answering, ask, answer, cancel } = useSelectionQuestion<Bulk>(selection, setError);
+  const latest = useLatest(selection);
   /** The bulk action whose applications are being looked up ("every matching" asks the server). */
   const [choosing, setChoosing] = useState<"reject" | "delete" | null>(null);
 
@@ -25,7 +25,7 @@ export function useApplicationBulk({ paged, selection, filters }: Pick<Applicati
     setChoosing(action);
     try {
       const ids = selection.allMatching ? (await matchingIds(filters)).filter((id) => !selection.excluded.has(id)) : [...selection.ids];
-      setAsked({ action, ids, about: selection });
+      ask({ action, ids });
     } catch (failure) {
       setError(failure);
     } finally {
@@ -33,15 +33,14 @@ export function useApplicationBulk({ paged, selection, filters }: Pick<Applicati
     }
   }
 
-  async function runBulk(reason: string | null) {
-    if (!bulk) return;
-    const body = bulk.action === "reject" ? { ids: bulk.ids, reason } : { ids: bulk.ids };
-    await api("POST", `/applications/bulk/${bulk.action}`, body);
-    setDone(`${plural(bulk.ids.length, "application")} ${bulk.action === "reject" ? "rejected" : "deleted"}.`);
-    setAsked(null);
-    selection.clear();
-    paged.reload();
-  }
+  const runBulk = (reason: string | null) =>
+    answer(async ({ action, ids }) => {
+      await api("POST", `/applications/bulk/${action}`, action === "reject" ? { ids, reason } : { ids });
+      setDone(`${plural(ids.length, "application")} ${action === "reject" ? "rejected" : "deleted"}.`);
+      if (sameSelection(selection, latest.current)) selection.clear(); // rows ticked since then stay ticked
+      selection.drop(ids);
+      paged.reload();
+    });
 
-  return { bulk, choosing, chooseBulk, runBulk, cancelBulk: () => setAsked(null) };
+  return { bulk, answering, choosing, chooseBulk, runBulk, cancelBulk: cancel };
 }

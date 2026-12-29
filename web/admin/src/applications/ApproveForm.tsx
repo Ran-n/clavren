@@ -11,10 +11,10 @@ import { CustomerPicker } from "../licences/CustomerPicker";
 import type { Application } from "./applicationApi";
 import { useApproveForm } from "./useApproveForm";
 
-type Props = { application: Application; onApproved: (application: Application) => void; onCancel: () => void };
+type Props = { application: Application; approve: (licence: object) => Promise<void>; onCancel: () => void };
 
-export function ApproveForm({ application, onApproved, onCancel }: Props) {
-  const form = useApproveForm(application, onApproved);
+export function ApproveForm({ application, approve, onCancel }: Props) {
+  const form = useApproveForm(application, approve);
   const { busy, price, priceCurrency, error } = form;
 
   function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {

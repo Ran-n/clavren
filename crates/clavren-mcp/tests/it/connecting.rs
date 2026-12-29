@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.445594
-+ Revised: 	2026/12/29 00:50:45.973132
++ Revised: 	2026/12/29 01:12:15.502605
 */
 
 //! Connecting to a server, and every way that fails.
@@ -102,8 +102,13 @@ async fn a_refused_token_an_unreachable_server_and_a_plain_address_are_told_apar
 fn half_a_connection_in_the_environment_is_not_completed_with_the_saved_one() {
     let folder = tempfile::tempdir().unwrap();
     for (set, missing) in [("CLAVREN_MCP_SERVER", "CLAVREN_MCP_TOKEN"), ("CLAVREN_MCP_TOKEN", "CLAVREN_MCP_SERVER")] {
-        let told = program(folder.path()).env(set, "http://localhost").arg("status").output().unwrap();
+        let told =
+            program(folder.path()).env(set, "http://localhost").env(missing, " ").arg("status").output().unwrap();
         let told = String::from_utf8_lossy(&told.stderr).into_owned();
         assert!(told.contains(&format!("{missing} is not set")), "{told}");
     }
+    let blank =
+        program(folder.path()).env("CLAVREN_MCP_SERVER", "").env("CLAVREN_MCP_TOKEN", "").arg("status").output();
+    let told = String::from_utf8_lossy(&blank.unwrap().stderr).into_owned();
+    assert!(told.contains("not connected to a Clavren server yet"), "{told}");
 }

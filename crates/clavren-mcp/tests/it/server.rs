@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.530149
-+ Revised: 	2026/12/29 00:48:09.064551
++ Revised: 	2026/12/29 01:12:15.562809
 */
 
 //! A real Clavren server on a port of its own, with Ana in every place a person can be, and API
@@ -54,7 +54,7 @@ impl Running {
         let token = format!("clavren_read_{}", Uuid::new_v4().simple());
         let admin: Uuid = sqlx::query_scalar(
             "INSERT INTO admin_users (username, password_hash, totp_secret_ciphertext, totp_secret_nonce)
-             VALUES ('ada', 'x', $1, $2) RETURNING id",
+             VALUES ('admin', 'x', $1, $2) RETURNING id",
         )
         .bind([1u8; 32].as_slice())
         .bind([1u8; 24].as_slice())
