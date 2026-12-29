@@ -1,11 +1,11 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:42:03.889848
-+ Revised: 	2026/12/28 14:23:37.972846
++ Revised: 	2026/12/29 17:59:55.797463
 */
 
-//! What a request may say about a product, new or changed, and the checks every field goes
-//! through before it reaches the database.
+//! What a request may say about a product, new or changed, and a new one checked before it reaches
+//! the database; what an edit does to a product is in `changes.rs`.
 
 use super::checks::*;
 use super::{Product, message_template};
@@ -115,94 +115,4 @@ impl NewProduct {
             updated_at: now,
         })
     }
-}
-
-impl ProductChanges {
-    /// `product` with these changes, and the names of the fields that changed.
-    pub fn apply(self, product: Product, now: DateTime<Utc>) -> Result<(Product, Vec<&'static str>), ApiError> {
-        let changed = Product {
-            code: self.code.as_deref().map(code).transpose()?.unwrap_or_else(|| product.code.clone()),
-            name: patched_name(self.name.as_deref(), &product.name)?,
-            description: patched(self.description, product.description.clone(), |text| {
-                fields::optional("description", Some(&text), MAX_DESCRIPTION)
-            })?,
-            message_template: patched_template(self.message_template.as_deref(), &product.message_template)?,
-            is_active: self.is_active.unwrap_or(product.is_active),
-            accepts_applications: self.accepts_applications.unwrap_or(product.accepts_applications),
-            key_instructions: patched(self.key_instructions, product.key_instructions.clone(), |text| {
-                key_instructions(Some(&text))
-            })?,
-            website_url: patched(self.website_url, product.website_url.clone(), |address| website_url(Some(&address)))?,
-            offline_days: self.offline_days.map(offline_days).transpose()?.unwrap_or(product.offline_days),
-            trial_minutes: patched(self.trial_minutes, product.trial_minutes, |minutes| {
-                trial_minutes(minutes).map(Some)
-            })?,
-            price: PriceColumns::from(self.price.apply(product.price.price())),
-            sells_online: self.sells_online.unwrap_or(product.sells_online),
-            updated_at: now,
-            ..product.clone()
-        };
-        sale_priced(&changed)?;
-        let fields = changed_fields(&product, &changed);
-        Ok((if fields.is_empty() { product } else { changed }, fields))
-    }
-}
-
-/// A product that sells online has a price above 0: buyers must be charged something, and a free
-/// key needs no payment provider.
-fn sale_priced(product: &Product) -> Result<(), ApiError> {
-    let priced = product.price.price().is_some_and(|price| price.amount > 0);
-    if product.sells_online && !priced {
-        return Err(ApiError::invalid_request("a product sells online only with a price above 0"));
-    }
-    Ok(())
-}
-
-/// The name after a change: a new one is checked, none keeps the current one.
-fn patched_name(name: Option<&str>, current: &str) -> Result<String, ApiError> {
-    match name {
-        Some(name) => fields::required("name", name, MAX_NAME),
-        None => Ok(current.to_string()),
-    }
-}
-
-/// The message template after a change: a new one is checked, none keeps the current one.
-fn patched_template(template: Option<&str>, current: &str) -> Result<String, ApiError> {
-    match template {
-        Some(template) => template_text(template),
-        None => Ok(current.to_string()),
-    }
-}
-
-/// An optional field after a patch: a new value goes through `check`, a clear or a keep applies as
-/// it is.
-fn patched<T>(
-    patch: Patch<T>,
-    current: Option<T>,
-    check: impl FnOnce(T) -> Result<Option<T>, ApiError>,
-) -> Result<Option<T>, ApiError> {
-    match patch {
-        Patch::Set(value) => check(value),
-        other => Ok(other.apply(current)),
-    }
-}
-
-pub(super) fn changed_fields(before: &Product, after: &Product) -> Vec<&'static str> {
-    [
-        ("code", before.code != after.code),
-        ("name", before.name != after.name),
-        ("description", before.description != after.description),
-        ("message_template", before.message_template != after.message_template),
-        ("is_active", before.is_active != after.is_active),
-        ("accepts_applications", before.accepts_applications != after.accepts_applications),
-        ("key_instructions", before.key_instructions != after.key_instructions),
-        ("website_url", before.website_url != after.website_url),
-        ("offline_days", before.offline_days != after.offline_days),
-        ("trial_minutes", before.trial_minutes != after.trial_minutes),
-        ("price", before.price != after.price),
-        ("sells_online", before.sells_online != after.sells_online),
-    ]
-    .into_iter()
-    .filter_map(|(field, changed)| changed.then_some(field))
-    .collect()
 }
