@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.923033
-+ Revised: 	2026/12/29 00:30:05.356782
++ Revised: 	2026/12/29 01:49:04.786053
 -->
 
 <div align="center">
@@ -43,7 +43,7 @@ move or cancel a key whenever you need to. It runs on a Raspberry Pi you own.
 </div>
 
 > [!NOTE]
-> Clavren 0.10.0: the server, the dashboard, the client library and the Raspberry Pi deployment
+> Clavren 0.11.0: the server, the dashboard, the client library and the Raspberry Pi deployment
 > are built and tested, and the dashboard updates the server itself. Apps add it with the client
 > library ([client integration](docs/client-integration.md)); avalio-lite is the first planned.
 > What's next is in [TODO.md](TODO.md), ideas not planned yet in [BACKLOG.md](BACKLOG.md), and
