@@ -1,9 +1,10 @@
 // The frame around every page once signed in: the navigation, the theme, who is signed in, a
-// notice when settings can't be saved, one when a newer Clavren release is out, and one after
+// notice when settings can't be saved, one when an action left behind failed, one when a newer Clavren release is out, and one after
 // another admin's session took over this page.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../shared/components/Button";
+import { LateFailure } from "../shared/components/LateFailure";
 import { ErrorNotice, Notice } from "../shared/components/Notice";
 import { usePreferences } from "../shared/preferences";
 import { Link, useLocation } from "../shared/router";
@@ -71,6 +72,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <UpdateNotice />
         {saveError && <Notice tone="warning">{saveError}</Notice>}
         <ErrorNotice error={signOutError} />
+        <LateFailure />
         {children}
       </main>
     </div>

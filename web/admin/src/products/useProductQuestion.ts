@@ -39,7 +39,7 @@ function changes({ save, setError, show }: Pick<Deps, "save" | "setError"> & { s
 }
 
 export function useProductQuestion({ save, reload, setError }: Deps) {
-  const { open: pending, show: setPending, answer } = useOpenQuestion<NonNullable<Pending>>(setError);
+  const { open: pending, show: setPending, answer } = useOpenQuestion<NonNullable<Pending>>();
   // which question about a product is the latest, so a slow answer about another one is dropped
   const asked = useRef(0);
   /** The product whose licences the server is counting, before its delete warning shows. */

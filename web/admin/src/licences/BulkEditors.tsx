@@ -6,6 +6,7 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "../shared/components/Button";
 import { ErrorNotice } from "../shared/components/Notice";
 import { PriceInput } from "../shared/components/PriceField";
+import { reportLate, useOnPage } from "../shared/lateFailures";
 import { useDefaultCurrency } from "../shared/overviewFacts";
 import { parsePrice } from "../shared/format";
 import type { Price } from "../shared/types";
@@ -24,12 +25,14 @@ const VALUE_FIELDS: Record<ValueField, { label: string; type: "date" | "text"; m
 function useApply(): [boolean, unknown, (action: () => Promise<void>) => Promise<void>] {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const onPage = useOnPage();
   async function apply(action: () => Promise<void>) {
     setBusy(true);
     setError(null);
     try {
       await action();
     } catch (failure) {
+      if (!onPage.current) return reportLate(failure);
       setError(failure);
       setBusy(false);
     }

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { describe } from "../errors";
 import { focusIfLost } from "../hooks";
+import { reportLate, useOnPage } from "../lateFailures";
 
 type Options = {
   confirmLabel: string;
@@ -38,6 +39,7 @@ export function useConfirmStrip({ confirmLabel, confirmWord, acknowledge, onConf
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const onPage = useOnPage();
   useFocusHomeOnClose(strip, confirmLabel);
   // Confirm is disabled while it works, which takes the keyboard away: a failure gives it to
   // Cancel, so Escape still cancels
@@ -51,6 +53,7 @@ export function useConfirmStrip({ confirmLabel, confirmWord, acknowledge, onConf
     try {
       await onConfirm(reasonText.trim() || null);
     } catch (failure) {
+      if (!onPage.current) return reportLate(failure);
       setError(describe(failure));
       setBusy(false);
     }

@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { api } from "../shared/api";
+import { useLatest } from "../shared/selection";
 import { useOpenQuestion } from "../shared/useOpenQuestion";
 import { APPLICATION_EXPAND, type Application } from "./applicationApi";
 import { useApplicationBulk } from "./useApplicationBulk";
@@ -16,7 +17,8 @@ export function useApplicationActions(view: Pick<ApplicationsView, "paged" | "se
   const { paged, selection } = view;
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const { open: opened, show, answer } = useOpenQuestion<Open>(setError);
+  const latest = useLatest(selection);
+  const { open: opened, show, answer } = useOpenQuestion<Open>();
   const bulk = useApplicationBulk(view, { setDone, setError });
 
   function open(id: string, action: Action) {
@@ -28,7 +30,7 @@ export function useApplicationActions(view: Pick<ApplicationsView, "paged" | "se
   const act = (id: string, work: () => Promise<void>) =>
     answer(async () => {
       await work();
-      selection.drop([id]);
+      latest.current.untick(id);
     });
   const reject = (id: string, reason: string | null) =>
     act(id, async () => {

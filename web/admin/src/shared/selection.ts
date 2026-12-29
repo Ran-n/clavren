@@ -14,7 +14,9 @@ export type Selection = {
   toggle: (id: string) => void;
   setPage: (ids: string[], selected: boolean) => void;
   selectAllMatching: () => void;
-  /** Unticks rows that are gone from the list, or were dealt with on their own. */
+  /** Unticks one row. */
+  untick: (id: string) => void;
+  /** Forgets rows that are gone from the list. */
   drop: (ids: string[]) => void;
   clear: () => void;
 };
@@ -69,13 +71,17 @@ export function useSelection(scope: string): Selection {
   }, []);
   const drop = useCallback((gone: string[]) => {
     const without = (current: Set<string>) => (gone.some((id) => current.has(id)) ? new Set([...current].filter((id) => !gone.includes(id))) : current);
+    // the unticked ones stay so: one of them that is still there must not come back ticked
     setIds(without);
-    setExcluded(without);
   }, []);
+  const untick = useCallback((id: string) => {
+    if (allMatching) setExcluded((current) => new Set(current).add(id));
+    else drop([id]);
+  }, [allMatching, drop]);
   const clear = useCallback(() => {
     setIds(new Set());
     setAllMatching(false);
     setExcluded(new Set());
   }, []);
-  return { ids, allMatching, excluded, has, toggle, setPage, selectAllMatching, drop, clear };
+  return { ids, allMatching, excluded, has, toggle, setPage, selectAllMatching, untick, drop, clear };
 }

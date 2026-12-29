@@ -10,8 +10,8 @@ import type { LicenceFilters } from "./licenceApi";
 import type { BulkBarState } from "./useBulkBar";
 
 export function useBulkDelete(selection: Selection, filters: LicenceFilters, bar: BulkBarState) {
-  const { setError, setWorking, finish } = bar;
-  const { question: deleting, ask, answer, cancel } = useSelectionQuestion<{ ids: string[]; counts: Deleted }>(selection, setError);
+  const { setError, tell, setWorking, finish, carryOut } = bar;
+  const { question: deleting, ask, answer, cancel } = useSelectionQuestion<{ ids: string[]; counts: Deleted }>(selection);
 
   async function startDelete() {
     setError(null);
@@ -21,18 +21,19 @@ export function useBulkDelete(selection: Selection, filters: LicenceFilters, bar
       const counts = await api<Deleted>("POST", "/licences/bulk/delete", { ids: chosen, dry_run: true });
       ask({ ids: chosen, counts });
     } catch (failure) {
-      setError(failure); // no warning with guessed counts
+      tell(failure); // no warning with guessed counts
     } finally {
       setWorking(null);
     }
   }
 
   const remove = () =>
-    answer(async ({ ids }) => {
-      const { deleted } = await api<Deleted>("POST", "/licences/bulk/delete", { ids });
-      selection.drop(ids); // what was ticked since then stays ticked
-      await finish(`${plural(deleted, "licence")} deleted.`);
-    });
+    carryOut(() =>
+      answer(async ({ ids }) => {
+        const { deleted } = await api<Deleted>("POST", "/licences/bulk/delete", { ids });
+        finish(`${plural(deleted, "licence")} deleted.`, ids);
+      }),
+    );
 
   return { deleting, startDelete, remove, cancel };
 }

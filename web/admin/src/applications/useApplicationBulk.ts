@@ -14,7 +14,7 @@ export type Bulk = { action: "reject" | "delete"; ids: string[] };
 type Notice = { setDone: (message: string | null) => void; setError: (error: unknown) => void };
 
 export function useApplicationBulk({ paged, selection, filters }: Pick<ApplicationsView, "paged" | "selection" | "filters">, { setDone, setError }: Notice) {
-  const { question: bulk, answering, ask, answer, cancel } = useSelectionQuestion<Bulk>(selection, setError);
+  const { question: bulk, answering, ask, answer, cancel } = useSelectionQuestion<Bulk>(selection);
   const latest = useLatest(selection);
   /** The bulk action whose applications are being looked up ("every matching" asks the server). */
   const [choosing, setChoosing] = useState<"reject" | "delete" | null>(null);

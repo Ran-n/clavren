@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/29 01:12:11.015799
++ Revised: 	2026/12/29 01:37:01.963211
 -->
 
 # Changelog
@@ -23,7 +23,8 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 ### Fixed
 
 - Deleting the selected licences, or deleting or rejecting the selected applications, acted on the ones ticked when the question opened, even after others were ticked instead. The question now closes when the selection changes
-- An action on one row that finished after another row's question or form was opened closed that one, losing what was typed there, and its own failure was shown nowhere; the same for a bulk action when other rows were ticked meanwhile
+- An action on one row that finished after another row's question or form was opened closed that one, losing what was typed there; the same for a bulk action when other rows were ticked meanwhile, and on a licence's page
+- The failure of an action whose question or page was already gone was shown nowhere; the top of the page now says it
 - An application approved, rejected or deleted on its own stayed in the selection, so the next bulk action took it along
 - Cancelling the move to a new authenticator app kept the password typed there, and showed it filled in the next time
 - A product's **Delete** could stay busy after asking something else about another product meanwhile

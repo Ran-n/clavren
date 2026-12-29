@@ -9,7 +9,7 @@ import { targetIds } from "./bulkLicences";
 import type { BulkBarState } from "./useBulkBar";
 
 export function useBulkEdits(selection: Selection, filters: LicenceFilters, bar: BulkBarState) {
-  const { setError, setWorking, finish, carryOut } = bar;
+  const { setError, tell, setWorking, finish, carryOut } = bar;
 
   const edit = (changes: LicenceChanges) =>
     carryOut(async () => {
@@ -18,13 +18,13 @@ export function useBulkEdits(selection: Selection, filters: LicenceFilters, bar:
         ...changes,
       });
       const kept = kept_test > 0 ? ` ${plural(kept_test, "test licence")} kept no price.` : "";
-      await finish(`${plural(updated, "licence")} updated.${kept}`);
+      finish(`${plural(updated, "licence")} updated.${kept}`);
     });
 
   const revoke = (reason: string | null) =>
     carryOut(async () => {
       const { revoked } = await api<{ revoked: number }>("POST", "/licences/bulk/revoke", { ids: await targetIds(selection, filters), reason: reason ?? undefined });
-      await finish(`${plural(revoked, "licence")} revoked.`);
+      finish(`${plural(revoked, "licence")} revoked.`);
     });
 
   function exportCsv() {
@@ -35,7 +35,7 @@ export function useBulkEdits(selection: Selection, filters: LicenceFilters, bar:
       selection.allMatching && selection.excluded.size === 0 ? { filter: filterBody(filters) } : { ids: await targetIds(selection, filters) };
     body()
       .then((chosen) => download("/licences/export", chosen, csvName()))
-      .catch(setError)
+      .catch(tell)
       .finally(() => setWorking(null));
   }
 

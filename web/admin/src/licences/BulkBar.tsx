@@ -21,12 +21,10 @@ export function BulkBar({ selection, filters, onDone }: Props) {
   const removal = useBulkDelete(selection, filters, bar);
   const { count, wording, done, mode } = bar;
 
-  // a failure that came after the last row was unticked
-  if (count === 0 && bar.error) return <ErrorNotice error={bar.error} />;
   // a bar that is empty and has nothing to say is not shown at all
-  if (count === 0 && !done) return null;
+  if (count === 0 && !done && !bar.running) return null;
   // The result sits where the bar was, the same size, so ticking the next row doesn't move the table.
-  if (count === 0) {
+  if (count === 0 && !bar.running) {
     return (
       <div className="bulk-bar bulk-bar--done" role="status">
         {done}
@@ -38,6 +36,7 @@ export function BulkBar({ selection, filters, onDone }: Props) {
       <span className="bulk-bar__count">{count === null ? `All matching licences selected${wording.except}` : `${plural(count, "licence")} selected`}</span>
       {mode === "idle" && !removal.deleting && <BulkActions bar={bar} selection={selection} exportCsv={edits.exportCsv} startDelete={removal.startDelete} />}
       <BulkModes bar={bar} edits={edits} removal={removal} />
+      {done && <span role="status">{done}</span>}
       <ErrorNotice error={bar.error} />
     </div>
   );

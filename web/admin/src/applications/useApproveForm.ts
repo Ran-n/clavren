@@ -3,6 +3,7 @@
 
 import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { get } from "../shared/api";
+import { reportLate, useOnPage } from "../shared/lateFailures";
 import { useDefaultCurrency } from "../shared/overviewFacts";
 import { fromDateInput, parsePrice } from "../shared/format";
 import { query } from "../shared/query";
@@ -57,6 +58,7 @@ export function useApproveForm(application: Application, approve: (licence: obje
   const price = parsePrice(amount, priceCurrency);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const onPage = useOnPage();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -67,6 +69,7 @@ export function useApproveForm(application: Application, approve: (licence: obje
       const body = { customer: customerBody(customer), expires_at: fromDateInput(expiry) ?? undefined, internal_notes: notes.trim() || undefined, price: price ?? undefined };
       await approve(body);
     } catch (failure) {
+      if (!onPage.current) return reportLate(failure);
       setError(failure);
     } finally {
       setBusy(false);

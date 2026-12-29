@@ -1,12 +1,12 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:59:05.513489
-+ Revised: 	2026/12/29 00:30:07.968970
++ Revised: 	2026/12/29 01:37:02.117289
 */
 
 // Reviewed baseline screenshots of the states that open in place, light and dark, at desktop and phone
 // width: the issue panel with the list of every customer, and with its keys just issued; a licence's
-// customer being changed; a licence and a product being deleted; a product's offline days being
+// customer being changed; an action that failed after its page was left; a licence and a product being deleted; a product's offline days being
 // lowered, and its trial shortened; a test licence being reset; a new product with its test licence;
 // an application being approved; the paired devices, one being removed, and a pairing code
 // shown; the API tokens, one being revoked, one being made and one just made; the theme button hovered; an update confirmed without a backup drive, and running; and a
@@ -106,6 +106,20 @@ test.describe("every page, light and dark, desktop and phone", () => {
     capture(admin, "licence-delete", `/admin/licences/${seeded.activeLicence}`, LICENCE_ID, async (page) => {
       await page.getByRole("button", { name: "Delete" }).click();
       await expect(page.getByRole("group", { name: "Delete" })).toContainText("locks at its next check");
+    }));
+  test("an action that failed after its page was left", async ({ admin }) =>
+    capture(admin, "late-failure", `/admin/licences/${seeded.activeLicence}`, undefined, async (page) => {
+      let fail: () => void = () => {};
+      const left = new Promise<void>((resolve) => (fail = resolve));
+      await page.route("**/api/admin/licences/*/reset?*", async (route) => {
+        await left;
+        await route.fulfill({ status: 500, json: { error: "internal_error", message: "held back by the test" } });
+      });
+      await page.getByRole("button", { name: "Reset" }).click();
+      await page.getByRole("group", { name: "Reset" }).getByRole("button", { name: "Reset" }).click();
+      await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Account" }).click();
+      fail();
+      await expect(page.getByRole("alert")).toContainText("What you confirmed before didn't go through.");
     }));
   test("a product's offline days being lowered", async ({ admin }) =>
     capture(admin, "product-offline", "/admin/products", undefined, async (page) => {
