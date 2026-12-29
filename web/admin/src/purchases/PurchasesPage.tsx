@@ -42,7 +42,7 @@ export function PurchasesPage() {
         error={paged.error}
         empty={view.state === "all" && !view.search ? "No purchases yet." : "No purchase matches."}
       />
-      <Pager list={paged} pageSize={view.pageSize} onPageSize={(size) => setTable({ page_size: size })} />
+      <Pager list={paged} size={{ rows: view.pageSize, onChange: (rows) => setTable({ page_size: rows }) }} />
     </section>
   );
 }

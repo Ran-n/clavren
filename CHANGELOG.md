@@ -22,10 +22,19 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
+- A licence's page shows the computers it was used on 50 at a time
+- Deleting a product or a customer no longer reads every purchase or application
+- `clavren.env.example` shows `CLAVREN_UPDATE_SOURCE_GITLAB`
 - The tests call their admin `ada`
 - `release.yml` says what to do before old tags are pushed again
 - A test of the background checker no longer fails when the check ends before the activation returns
 - The commit hashes changed on 2026-12-29, from 0.1.0 on: the sample admin name was replaced throughout. A clone made before needs a fresh one. An application that pins a tag needs `cargo update -p clavren-client`; one that pins a commit needs the new hash in its `Cargo.toml` too
+
+### Fixed
+
+- An edit in the dashboard that was saved by leaving the page and then refused was lost in silence. The page says it now, as it does for other actions
+- The Issue panel's customer from last time could replace the one just chosen, when it loaded slowly. If it can't be loaded, the panel says so
+- The dashboard stopped following an update after 5 minutes. It now follows it until it ends
 
 ## [0.11.0] — 2026-12-29
 

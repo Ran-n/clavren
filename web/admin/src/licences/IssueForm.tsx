@@ -4,7 +4,7 @@
 
 import type { ReactNode } from "react";
 import { Button } from "../shared/components/Button";
-import { ErrorNotice } from "../shared/components/Notice";
+import { ErrorNotice, Notice } from "../shared/components/Notice";
 import { PriceInput } from "../shared/components/PriceField";
 import { CustomerPicker } from "./CustomerPicker";
 import { MAX_BATCH } from "./licenceApi";
@@ -54,6 +54,9 @@ export function IssueForm({ form, onClose }: { form: IssueFormView; onClose: () 
         </select>
       </label>
       <CustomerPicker choice={form.customer} onChange={form.setCustomer} />
+      {form.missingCustomer === "failed" && (
+        <Notice tone="warning">Couldn't load the customer you chose last time. Pick them again, or the licences will be for nobody.</Notice>
+      )}
       <label className="field field--narrow">
         <span className="field__label">How many</span>
         <input type="number" min={1} max={MAX_BATCH} value={form.quantity} onChange={(event) => form.changeQuantity(Number(event.target.value))} required />
@@ -73,7 +76,7 @@ export function IssueForm({ form, onClose }: { form: IssueFormView; onClose: () 
       </label>
       <ErrorNotice error={error} />
       <div className="button-row">
-        <Button type="submit" variant="primary" busy={busy} disabledReason={chosenProduct ? null : "Add an active product first"}>
+        <Button type="submit" variant="primary" busy={busy} disabledReason={!chosenProduct ? "Add an active product first" : form.missingCustomer === "loading" ? "Loading the customer you chose last time" : null}>
           Issue
         </Button>
         <Button variant="quiet" onClick={onClose} disabled={busy}>

@@ -4,7 +4,7 @@
 
 import { useCallback, useRef, useState, type RefObject } from "react";
 import type { Updates } from "../shared/types";
-import { INSTALL_GIVE_UP_MS, INSTALL_POLL_MS, isRestarting, wait, type Installing } from "./updatePolling";
+import { INSTALL_GIVE_UP_MS, INSTALL_POLL_MS, INSTALL_SLOW_MS, INSTALL_SLOW_POLL_MS, isRestarting, wait, type Installing } from "./updatePolling";
 import { rememberUpdatedTo } from "./updateStorage";
 
 /** One answer while an update runs: "restarting" when the server is not answering yet. */
@@ -49,16 +49,16 @@ async function fetchStep(version: string, poll: Poll): Promise<Step | null> {
   }
 }
 
-/** Asks every few seconds until the update is done or has failed, or until the wait is too long. */
-async function pollUntilSettled(version: string, poll: Poll): Promise<void> {
-  const giveUpAt = Date.now() + INSTALL_GIVE_UP_MS;
-  while (poll.alive.current) {
-    await wait(INSTALL_POLL_MS);
+/** Asks every few seconds until the update is done or has failed, less often once it takes long. */
+async function pollUntilSettled(version: string, followed: Poll): Promise<void> {
+  const startedAt = Date.now();
+  const lasts = (limit: number) => Date.now() - startedAt > limit;
+  // once it is slow the notice goes on saying so, until the update ends
+  const setInstalling = (now: Installing | null) => followed.setInstalling(now && lasts(INSTALL_SLOW_MS) ? { version, phase: "slow" } : now);
+  const poll = { ...followed, setInstalling };
+  while (poll.alive.current && !lasts(INSTALL_GIVE_UP_MS)) {
+    await wait(lasts(INSTALL_SLOW_MS) ? INSTALL_SLOW_POLL_MS : INSTALL_POLL_MS);
     if (!poll.alive.current) return;
-    if (Date.now() > giveUpAt) {
-      poll.setInstalling({ version, phase: "slow" });
-      return;
-    }
     const step = await fetchStep(version, poll);
     if (step === null) return;
     if (step === "restarting") continue;

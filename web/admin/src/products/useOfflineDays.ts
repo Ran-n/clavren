@@ -4,6 +4,7 @@
 import { useRef, useState } from "react";
 import { describe } from "../shared/errors";
 import { useFocusOnClose } from "../shared/hooks";
+import { useFailure } from "../shared/lateFailures";
 
 const MIN_OFFLINE_DAYS = 2;
 const MAX_OFFLINE_DAYS = 3650;
@@ -27,6 +28,7 @@ export function useOfflineDays({ days, onSave }: Options) {
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fail = useFailure((failure) => setError(describe(failure)));
   const finishing = useRef(false);
   const trigger = useFocusOnClose<HTMLButtonElement>(draft !== null);
 
@@ -55,7 +57,7 @@ export function useOfflineDays({ days, onSave }: Options) {
       setDraft(null);
       setError(null);
     } catch (failure) {
-      setError(describe(failure));
+      fail(failure);
       finishing.current = false;
     } finally {
       setSaving(false);

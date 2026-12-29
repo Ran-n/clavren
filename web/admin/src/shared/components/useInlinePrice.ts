@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { describe } from "../errors";
 import { parsePrice, priceText } from "../format";
 import { useFocusOnClose } from "../hooks";
+import { useFailure } from "../lateFailures";
 import type { Price } from "../types";
 
 export type PriceDraft = { amount: string; currency: string };
@@ -21,6 +22,7 @@ export function useInlinePrice({ price, onSave, fallback }: Options) {
   const [draft, setDraft] = useState<PriceDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fail = useFailure((failure) => setError(describe(failure)));
   const finishing = useRef(false);
   const trigger = useFocusOnClose<HTMLButtonElement>(draft !== null);
 
@@ -47,7 +49,7 @@ export function useInlinePrice({ price, onSave, fallback }: Options) {
       setDraft(null);
       setError(null);
     } catch (failure) {
-      setError(describe(failure));
+      fail(failure);
       finishing.current = false;
     } finally {
       setSaving(false);

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:58:01.189154
-+ Revised: 	2026/12/29 01:37:02.034855
++ Revised: 	2026/12/29 12:43:06.261124
 */
 
 // Actions whose answer comes after the person has gone on to something else: they close only their own
@@ -168,4 +168,19 @@ test("a licence's reset that finishes late leaves the question opened since", as
   release("goes on");
   await expect(admin.getByRole("button", { name: "Reset" })).toBeDisabled();
   await expect(strip).toBeVisible();
+});
+
+test("an edit saved by leaving the page says so when it fails", async ({ admin, api }) => {
+  const licence = (await issue(api, (await createProduct(api)).id)).licences[0]!;
+  await admin.goto(`/admin/licences/${licence.id}`);
+  const release = await held(admin, "PATCH", `/licences/${licence.id}*`);
+  await admin.getByRole("button", { name: /notes/i }).click();
+  await admin.getByRole("textbox", { name: /notes/i }).fill("School order 42");
+  const sent = admin.waitForRequest((request) => request.method() === "PATCH");
+  await admin.getByRole("link", { name: "Customers" }).click();
+  await sent;
+  await expect(admin.getByRole("heading", { name: "Customers" })).toBeVisible();
+  await expect(lateNotice(admin)).toHaveCount(0);
+  release("fails");
+  await expect(lateNotice(admin)).toBeVisible();
 });

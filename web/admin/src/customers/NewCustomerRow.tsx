@@ -4,6 +4,7 @@ import { useState, type KeyboardEvent } from "react";
 import { api } from "../shared/api";
 import { Button } from "../shared/components/Button";
 import { describe } from "../shared/errors";
+import { useFailure } from "../shared/lateFailures";
 
 export function NewCustomerRow({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
   const [name, setName] = useState("");
@@ -11,6 +12,7 @@ export function NewCustomerRow({ onCreated, onCancel }: { onCreated: () => void;
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fail = useFailure((failure) => setError(describe(failure)));
 
   async function save() {
     // Enter saves too, and must not get past what disables the button
@@ -21,7 +23,7 @@ export function NewCustomerRow({ onCreated, onCancel }: { onCreated: () => void;
       await api("POST", "/customers", { name, email: email.trim() || undefined, notes: notes.trim() || undefined });
       onCreated();
     } catch (failure) {
-      setError(describe(failure));
+      fail(failure);
       setBusy(false);
     }
   }

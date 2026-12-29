@@ -74,3 +74,43 @@ test("notes holding a licence key are not remembered", async ({ admin, api }) =>
   await panel.getByLabel("Notes (optional)").fill("replaces BRN-79YN-44XQ-W025-377Z");
   await settingsSaved(api, (settings) => draftOf(settings).notes === undefined);
 });
+
+test("a customer typed while the remembered one loads is kept, and nothing is issued to nobody meanwhile", async ({ admin, api }) => {
+  await createProduct(api);
+  const customer = await customerNamed(api);
+  await pickCustomer(admin, customer.name);
+  await settingsSaved(api, (settings) => draftOf(settings).customer === customer.id);
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await admin.route(`**/api/admin/customers/${customer.id}`, async (route) => {
+    await released;
+    await route.fallback();
+  });
+  await admin.reload();
+  const panel = admin.getByRole("region", { name: "Issue licences" });
+  const issueButton = panel.getByRole("button", { name: "Issue", exact: true });
+  await expect(issueButton).toBeDisabled();
+  const field = panel.getByRole("combobox", { name: "Customer (optional)" });
+  await field.fill("Someone Else");
+  await expect(issueButton).toBeEnabled();
+  const answered = admin.waitForResponse(`**/api/admin/customers/${customer.id}`);
+  release();
+  await answered;
+  await expect(field).toHaveValue("Someone Else");
+});
+
+test("a remembered customer that can't be loaded is told, and the licences can still be issued", async ({ admin, api }) => {
+  await createProduct(api);
+  const customer = await customerNamed(api);
+  await pickCustomer(admin, customer.name);
+  await settingsSaved(api, (settings) => draftOf(settings).customer === customer.id);
+  await admin.route(`**/api/admin/customers/${customer.id}`, (route) =>
+    route.fulfill({ status: 500, json: { error: "internal_error", message: "made up by the test" } }),
+  );
+  await admin.reload();
+  const panel = admin.getByRole("region", { name: "Issue licences" });
+  await expect(panel.getByText("Couldn't load the customer you chose last time.")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Issue", exact: true })).toBeEnabled();
+  await panel.getByRole("combobox", { name: "Customer (optional)" }).fill("Someone Else");
+  await expect(panel.getByText("Couldn't load the customer you chose last time.")).toHaveCount(0);
+});

@@ -45,7 +45,7 @@ export function ProductsPage() {
       {newProduct.created && <TestLicenceNotice product={newProduct.created} onDismiss={newProduct.dismiss} />}
       <ErrorNotice error={saves.error ?? view.paged.error} />
       <ProductsTable paged={view.paged} saves={saves} question={question} newProduct={newProduct} />
-      <Pager list={view.paged} pageSize={view.pageSize} onPageSize={(size) => view.setTable({ page_size: size })} />
+      <Pager list={view.paged} size={{ rows: view.pageSize, onChange: (rows) => view.setTable({ page_size: rows }) }} />
     </section>
   );
 }

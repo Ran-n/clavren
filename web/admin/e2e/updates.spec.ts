@@ -135,3 +135,20 @@ test("once the server runs the new version the page reloads once and says so", a
   expect(reloads).toBe(2); // the first load and one reload
   await expect(admin.getByText(`Version ${version}`)).toBeVisible();
 });
+
+test("an update that takes long says so, and still how it ended", async ({ admin, api }) => {
+  const version = newer(await running(api));
+  writeFileSync(INSTALLER, "#!/bin/sh\n");
+  writeLatest(version);
+  const status = { version, stage: "downloading", message: null, started_at: "2027-03-01T09:30:00Z", finished_at: null };
+  writeStatus({ ...status, state: "running" });
+  await admin.clock.install();
+  await admin.goto("/admin/licences");
+  await expect(notice(admin)).toContainText(`Updating to ${version}…`);
+  await admin.clock.fastForward("05:01");
+  await admin.clock.fastForward("00:16");
+  await expect(notice(admin)).toContainText("The update is taking longer than usual");
+  writeStatus({ ...status, state: "failed", message: "The disk is full.", finished_at: "2027-03-01T09:40:00Z" });
+  await admin.clock.fastForward("00:16");
+  await expect(notice(admin)).toContainText("The update failed: The disk is full.");
+});

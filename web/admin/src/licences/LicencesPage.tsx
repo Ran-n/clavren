@@ -32,7 +32,7 @@ export function LicencesPage() {
       <BulkBar selection={list.selection} filters={view.filters} onDone={list.paged.reload} />
       <ErrorNotice error={list.paged.error} />
       <LicencesTable view={view} list={list} columns={columns} />
-      <Pager list={list.paged} pageSize={view.pageSize} onPageSize={(size) => view.setTable({ page_size: size })} />
+      <Pager list={list.paged} size={{ rows: view.pageSize, onChange: (rows) => view.setTable({ page_size: rows }) }} />
     </section>
   );
 }

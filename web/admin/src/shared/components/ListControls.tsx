@@ -75,7 +75,9 @@ export function onlyOrExcept(name: string, any: string, options: Option[], excep
   };
 }
 
-export function Pager<T>({ list, pageSize, onPageSize }: { list: PagedList<T>; pageSize: number; onPageSize: (size: number) => void }) {
+type PagerProps<T> = { list: PagedList<T>; /** Offers a choice of sizes; a short list on another page has none. */ size?: { rows: number; onChange: (rows: number) => void } };
+
+export function Pager<T>({ list, size }: PagerProps<T>) {
   return (
     <nav className="pager" aria-label="Table pages">
       <Button size="small" onClick={list.goPrevious} disabledReason={list.hasPrevious ? null : "This is the first page"}>
@@ -89,16 +91,18 @@ export function Pager<T>({ list, pageSize, onPageSize }: { list: PagedList<T>; p
       >
         Next
       </Button>
-      <label className="pager__size">
-        Rows
-        <select value={pageSize} onChange={(event) => onPageSize(Number(event.target.value))}>
-          {PAGE_SIZES.map((size) => (
-            <option key={size} value={size}>
-              {size}
-            </option>
-          ))}
-        </select>
-      </label>
+      {size && (
+        <label className="pager__size">
+          Rows
+          <select value={size.rows} onChange={(event) => size.onChange(Number(event.target.value))}>
+            {PAGE_SIZES.map((rows) => (
+              <option key={rows} value={rows}>
+                {rows}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
     </nav>
   );
 }

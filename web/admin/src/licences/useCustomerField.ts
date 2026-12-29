@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { useFocusOnClose } from "../shared/hooks";
+import { useFailure } from "../shared/lateFailures";
 import { expanded, type Licence } from "../shared/types";
 import type { CustomerChoice } from "./CustomerPicker";
 import { customerBody, updateLicence, type CustomerBody } from "./licenceApi";
@@ -15,6 +16,7 @@ export function useCustomerField(licence: Licence, onChange: (licence: Licence) 
   const [choice, setChoice] = useState<CustomerChoice>(NOTHING_CHOSEN);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const fail = useFailure(setError);
   const field = useFocusOnClose<HTMLSpanElement>(editing);
 
   function start() {
@@ -31,7 +33,7 @@ export function useCustomerField(licence: Licence, onChange: (licence: Licence) 
       onChange(await updateLicence(licence.id, { customer: body }));
       setEditing(false);
     } catch (failure) {
-      setError(failure); // the editor stays open with what was typed
+      fail(failure); // the editor stays open with what was typed
     } finally {
       setBusy(false);
     }

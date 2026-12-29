@@ -239,6 +239,10 @@ an up-to-date `Cargo.lock`. It lists the crates of the release target, `aarch64-
 the dashboard first. Without it the server still builds, and its pages say how to build the
 dashboard.
 
+**A failure after the page is gone.** Someone can leave a page while its save is still on its way. Show
+the failure of anything sent to the server through `useFailure` (`src/shared/lateFailures.ts`): in its place
+while that is there, and in the header afterwards. A plain `setError` loses it.
+
 **End-to-end tests** (`web/admin/e2e`, Playwright, headless Chromium; nothing touches the real
 mouse or keyboard). `CLAVREN_SHOW_TEST_WINDOW=1 npm run e2e` shows the browser, to watch a
 failing test; any other value, or none, keeps it hidden. `npm run e2e` builds the dashboard, then starts two servers from

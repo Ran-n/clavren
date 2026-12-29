@@ -107,7 +107,7 @@ export function CustomersPage() {
         }
         empty={q ? "No customer matches." : "No customers yet. They are added here or when issuing licences."}
       />
-      <Pager list={list} pageSize={pageSize} onPageSize={(size) => setTable({ page_size: size })} />
+      <Pager list={list} size={{ rows: pageSize, onChange: (rows) => setTable({ page_size: rows }) }} />
     </section>
   );
 }

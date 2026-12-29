@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 01:28:11.584682
-+ Revised: 	2026/12/29 01:37:03.149543
++ Revised: 	2026/12/29 12:43:09.298149
 */
 
 // The failure of an action whose question, form or page is gone by the time the answer comes. Whoever
@@ -35,4 +35,10 @@ export function useOnPage(): RefObject<boolean> {
     return () => void (onPage.current = false);
   }, []);
   return onPage;
+}
+
+/** `show` for a failure while the component is on the page; the header says it once it is gone. */
+export function useFailure(show: (failure: unknown) => void): (failure: unknown) => void {
+  const onPage = useOnPage();
+  return (failure) => (onPage.current ? show(failure) : reportLate(failure));
 }

@@ -9,6 +9,7 @@ import { useState, type KeyboardEvent } from "react";
 import { api } from "../shared/api";
 import { Button } from "../shared/components/Button";
 import { describe } from "../shared/errors";
+import { useFailure } from "../shared/lateFailures";
 import type { Product } from "../shared/types";
 
 export function NewProductRow({ onCreated, onCancel }: { onCreated: (product: CreatedProduct) => void; onCancel: () => void }) {
@@ -16,6 +17,7 @@ export function NewProductRow({ onCreated, onCancel }: { onCreated: (product: Cr
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fail = useFailure((failure) => setError(describe(failure)));
 
   async function save() {
     // Enter saves too, and must not get past what disables the button
@@ -25,7 +27,7 @@ export function NewProductRow({ onCreated, onCancel }: { onCreated: (product: Cr
     try {
       onCreated(await api<CreatedProduct>("POST", "/products", { name, code }));
     } catch (failure) {
-      setError(describe(failure));
+      fail(failure);
       setBusy(false);
     }
   }

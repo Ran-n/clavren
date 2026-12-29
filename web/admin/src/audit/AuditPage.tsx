@@ -125,7 +125,7 @@ export function AuditPage() {
         error={list.error}
         empty="Nothing recorded matches."
       />
-      <Pager list={list} pageSize={pageSize} onPageSize={(size) => setTable({ page_size: size })} />
+      <Pager list={list} size={{ rows: pageSize, onChange: (rows) => setTable({ page_size: rows }) }} />
     </section>
   );
 }

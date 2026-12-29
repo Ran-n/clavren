@@ -8,7 +8,11 @@ export const CHECK_POLL_MS = 2_000;
 export const CHECK_GIVE_UP_MS = 60_000;
 /** An update: download, backup, install, restart. Connection errors while it restarts are normal. */
 export const INSTALL_POLL_MS = 3_000;
-export const INSTALL_GIVE_UP_MS = 5 * 60_000;
+/** Then the notice says it takes long, and the page asks less often. */
+export const INSTALL_SLOW_MS = 5 * 60_000;
+export const INSTALL_SLOW_POLL_MS = 15_000;
+/** The server counts an update as failed after 20 minutes, so by then it has said how it went. */
+export const INSTALL_GIVE_UP_MS = 21 * 60_000;
 
 export type CheckProgress = "idle" | "asking" | "waiting" | "slow";
 

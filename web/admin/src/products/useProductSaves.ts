@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { api } from "../shared/api";
 import { inTurn } from "../shared/inTurn";
+import { useFailure } from "../shared/lateFailures";
 import type { Price, Product } from "../shared/types";
 import type { Field } from "./columns";
 import type { PagedList } from "../shared/paging";
@@ -12,6 +13,7 @@ export type ProductField = Field | "is_active" | "accepts_applications" | "sells
 
 export function useProductSaves(paged: PagedList<Product>) {
   const [error, setError] = useState<unknown>(null);
+  const fail = useFailure(setError);
 
   async function save(product: Product, field: ProductField, value: string | boolean | number | Price | null) {
     const changed = await inTurn(product.id, () => api<Product>("PATCH", `/products/${product.id}`, { [field]: value }));
@@ -25,16 +27,16 @@ export function useProductSaves(paged: PagedList<Product>) {
   }
   function setActive(product: Product, isActive: boolean) {
     setError(null);
-    save(product, "is_active", isActive).catch(setError);
+    save(product, "is_active", isActive).catch(fail);
   }
   function setApplications(product: Product, open: boolean) {
     setError(null);
-    save(product, "accepts_applications", open).catch(setError);
+    save(product, "accepts_applications", open).catch(fail);
   }
 
   function startSelling(product: Product) {
     setError(null);
-    save(product, "sells_online", true).catch(setError);
+    save(product, "sells_online", true).catch(fail);
   }
 
   return { error, setError, save, saveLogo, setActive, setApplications, startSelling };

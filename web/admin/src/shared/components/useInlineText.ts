@@ -4,6 +4,7 @@
 import { useRef, useState } from "react";
 import { describe } from "../errors";
 import { useFocusOnClose } from "../hooks";
+import { useFailure } from "../lateFailures";
 
 type Options = {
   value: string | null;
@@ -15,6 +16,7 @@ export function useInlineText({ value, onSave }: Options) {
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fail = useFailure((failure) => setError(describe(failure)));
   const finishing = useRef(false);
   const trigger = useFocusOnClose<HTMLButtonElement>(draft !== null);
 
@@ -44,7 +46,7 @@ export function useInlineText({ value, onSave }: Options) {
       setDraft(null);
       setError(null);
     } catch (failure) {
-      setError(describe(failure));
+      fail(failure);
       finishing.current = false;
     } finally {
       setSaving(false);

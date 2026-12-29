@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { describe } from "../shared/errors";
+import { useFailure } from "../shared/lateFailures";
 
 /** The server's own limit. */
 const MAX_BYTES = 64 * 1024;
@@ -20,6 +21,7 @@ function draws(svg: string): Promise<boolean> {
 export function useProductLogo(save: (svg: string | null) => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fail = useFailure((failure) => setError(failure instanceof Unusable ? failure.message : describe(failure)));
 
   async function send(svg: () => Promise<string | null>) {
     setBusy(true);
@@ -27,7 +29,7 @@ export function useProductLogo(save: (svg: string | null) => Promise<void>) {
     try {
       await save(await svg());
     } catch (failure) {
-      setError(failure instanceof Unusable ? failure.message : describe(failure));
+      fail(failure);
     } finally {
       setBusy(false);
     }

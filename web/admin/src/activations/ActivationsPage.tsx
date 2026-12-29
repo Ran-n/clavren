@@ -43,7 +43,7 @@ export function ActivationsPage() {
       </Toolbar>
       <ErrorNotice error={productsError ?? paged.error} />
       <ActivationsTable view={view} />
-      <Pager list={paged} pageSize={pageSize} onPageSize={(size) => setTable({ page_size: size })} />
+      <Pager list={paged} size={{ rows: pageSize, onChange: (rows) => setTable({ page_size: rows }) }} />
     </section>
   );
 }

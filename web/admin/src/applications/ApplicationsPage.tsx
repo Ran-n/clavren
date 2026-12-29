@@ -31,7 +31,7 @@ export function ApplicationsPage() {
       {actions.done && <Notice tone="success">{actions.done}</Notice>}
       <ErrorNotice error={actions.error ?? view.productsError ?? view.paged.error} item="application" />
       <ApplicationsTable view={view} actions={actions} shown={shown} />
-      <Pager list={view.paged} pageSize={view.pageSize} onPageSize={(size) => view.setTable({ page_size: size })} />
+      <Pager list={view.paged} size={{ rows: view.pageSize, onChange: (rows) => view.setTable({ page_size: rows }) }} />
     </section>
   );
 }

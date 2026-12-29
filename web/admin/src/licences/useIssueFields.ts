@@ -26,7 +26,8 @@ export function useIssueFields(draft: IssueDraft, onDraft: (change: Partial<Issu
   const [expiry, setExpiry] = useState(stillAhead(draft.expires_at));
   const [notes, setNotes] = useState(draft.notes ?? "");
   const [test, setTest] = useState(false);
-  useRememberedCustomer(draft.customer, setCustomer);
+  const remembered = useRememberedCustomer(draft.customer, setCustomer);
+  const noCustomer = customer.kind === "new" && customer.name === "" && customer.email === "";
 
   function changeQuantity(value: number) {
     setQuantity(value);
@@ -47,5 +48,10 @@ export function useIssueFields(draft: IssueDraft, onDraft: (change: Partial<Issu
     onDraft({ notes: value && !holdsKey(value) ? value : undefined });
   }
 
-  return { customer, setCustomer: changeCustomer, quantity, changeQuantity, expiry, changeExpiry, notes, setNotes: changeNotes, test, setTest };
+  return {
+    customer,
+    setCustomer: changeCustomer,
+    /** The customer chosen last time isn't in the field: still on its way, or it couldn't be loaded. */
+    missingCustomer: noCustomer && remembered !== "settled" ? remembered : null,
+    quantity, changeQuantity, expiry, changeExpiry, notes, setNotes: changeNotes, test, setTest };
 }

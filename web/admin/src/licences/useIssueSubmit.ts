@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../shared/api";
 import { copyFailure, copyText } from "../shared/components/Copy";
 import { fromDateInput } from "../shared/format";
+import { useFailure } from "../shared/lateFailures";
 import { keysText, type Copied, type Issued } from "./IssuedKeys";
 import { customerBody } from "./licenceApi";
 import type { useIssueFields } from "./useIssueFields";
@@ -36,6 +37,7 @@ type Options = {
 export function useIssueSubmit({ chosenProduct, fields, price, onIssued, onMore }: Options) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const fail = useFailure(setError);
   const [issued, setIssued] = useState<Issued | null>(null);
   const [copied, setCopied] = useState<Copied>(null);
 
@@ -58,7 +60,7 @@ export function useIssueSubmit({ chosenProduct, fields, price, onIssued, onMore 
       };
       await issue(body, { setIssued, setCopied, onIssued });
     } catch (failure) {
-      setError(failure);
+      fail(failure);
     } finally {
       setBusy(false);
     }

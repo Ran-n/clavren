@@ -5,6 +5,7 @@
 import { useRef, useState } from "react";
 import { describe } from "../shared/errors";
 import { useFocusOnClose } from "../shared/hooks";
+import { useFailure } from "../shared/lateFailures";
 import { formatTrial, parseTrial, TRIAL_REFUSED } from "../shared/trialTime";
 
 type Options = {
@@ -17,6 +18,7 @@ export function useTrialTime({ minutes, onSave }: Options) {
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fail = useFailure((failure) => setError(describe(failure)));
   const finishing = useRef(false);
   const trigger = useFocusOnClose<HTMLButtonElement>(draft !== null);
 
@@ -45,7 +47,7 @@ export function useTrialTime({ minutes, onSave }: Options) {
       setDraft(null);
       setError(null);
     } catch (failure) {
-      setError(describe(failure));
+      fail(failure);
       finishing.current = false;
     } finally {
       setSaving(false);

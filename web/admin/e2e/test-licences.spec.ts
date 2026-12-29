@@ -3,7 +3,7 @@
 // and revoking one of a test licence's computers leaves the others. Results are checked through
 // the API.
 
-import { createProduct, unique } from "./data";
+import { createProduct, issue, unique } from "./data";
 import { Device, expect, test } from "./fixtures";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
@@ -105,4 +105,33 @@ test("revoking one computer of a test licence leaves its other computers", async
 
   const after = await api.get<{ active_computers: number; state: string }>(`/licences/${licence.id}`);
   expect([after.state, after.active_computers]).toEqual(["redeemed", 1]);
+});
+
+test("a licence used on very many computers shows them a page at a time", async ({ admin, api }) => {
+  const licence = (await issue(api, (await createProduct(api)).id, { test: true })).licences[0]!;
+  const computer = (name: string) => ({
+    id: `01900000-0000-7000-8000-0000000000${name}`,
+    licence: licence.id,
+    device_name: `CI-${name}`,
+    platform: "linux-x86_64",
+    app_version: "1.0.0",
+    activated_at: "2027-02-01T09:00:00Z",
+    last_checked_at: null,
+    revoked_at: null,
+    revocation_reason: null,
+  });
+  const asked: string[] = [];
+  await admin.route("**/api/admin/activations?*", async (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    asked.push(after ?? "first");
+    await route.fulfill({ json: after ? { data: [computer("02")], next_cursor: null } : { data: [computer("01")], next_cursor: "more" } });
+  });
+  await admin.goto(`/admin/licences/${licence.id}`);
+  const computers = admin.getByRole("table", { name: "Computers" });
+  await expect(computers).toContainText("CI-01");
+  expect(new Set(asked), "only the page shown is asked for").toEqual(new Set(["first"]));
+  await admin.getByRole("button", { name: "Next" }).click();
+  await expect(computers).toContainText("CI-02");
+  await expect(computers).not.toContainText("CI-01");
+  await expect(admin.getByRole("button", { name: "Next" })).toBeDisabled();
 });
