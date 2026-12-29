@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:26.925259
-+ Revised: 	2026/12/28 15:58:33.874985
++ Revised: 	2026/12/29 17:38:21.097408
 */
 
 //! Undoing single migrations keeps what was there before them.
@@ -89,6 +89,25 @@ async fn undoing_key_instructions_keeps_the_products(pool: PgPool) {
     let text: Option<String> =
         sqlx::query_scalar("SELECT key_instructions FROM products").fetch_one(&pool).await.unwrap();
     assert_eq!(text, None);
+}
+
+/// Products made before the texts by language keep their default one; undoing drops only the two
+/// new columns.
+#[sqlx::test(migrations = false)]
+async fn undoing_key_instructions_by_language_keeps_the_default_text(pool: PgPool) {
+    MIGRATOR.run(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO products (code, name, key_instructions, key_instructions_gl)
+         VALUES ('avalio-lite', 'Avalio Lite', 'Ask', 'Pide')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    MIGRATOR.undo(&pool, 20261231000002).await.unwrap();
+    MIGRATOR.run(&pool).await.unwrap();
+    let texts: (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT key_instructions, key_instructions_gl FROM products").fetch_one(&pool).await.unwrap();
+    assert_eq!(texts, (Some("Ask".into()), None));
 }
 
 /// Products made before offline days get 30; undoing drops only that column.

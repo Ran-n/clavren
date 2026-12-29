@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:15.963172
-+ Revised: 	2026/12/29 17:59:55.827212
++ Revised: 	2026/12/29 17:38:20.803735
 */
 
 //! Products: the applications that use Clavren. A product's `code` is the audience of every token
@@ -9,7 +9,8 @@
 //! it and keeps everything; deleting it deletes its licences and their history too, and the
 //! computers using them lock at their next check, and its licence applications go too. A product
 //! takes licence applications only when the administrator opens them. Its page at
-//! `/apply?product=<code>` says how to get a key, in the administrator's words. Without a code, one is made from the name. A new
+//! `/apply?product=<code>` says how to get a key, in the administrator's words, in the visitor's language
+//! when they wrote one. Without a code, one is made from the name. A new
 //! product comes with one test licence, unless the request asks for none.
 
 mod automatic_code;
@@ -57,8 +58,13 @@ pub struct Product {
     pub is_active: bool,
     /// Whether people may apply for a licence of it (in the application or on the web form).
     pub accepts_applications: bool,
-    /// How to get a key, shown on the product's page at `/apply?product=<code>`.
+    /// How to get a key, shown on the product's page at `/apply?product=<code>`: the default text
+    /// (English), for any language without its own.
     pub key_instructions: Option<String>,
+    /// The same in Galician.
+    pub key_instructions_gl: Option<String>,
+    /// The same in Spanish.
+    pub key_instructions_es: Option<String>,
     /// Its page on the website, linked from its key page; always `https://`.
     pub website_url: Option<String>,
     /// Whether it has a logo, which has an address of its own ([`logo`]).

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 12:43:20.245655
-+ Revised: 	2026/12/29 12:43:20.245655
++ Revised: 	2026/12/29 17:38:20.197826
 */
 
 //! What the tools that change products are told.
@@ -16,6 +16,8 @@ use crate::api::ApiFailure;
 clearable!(ProductField {
     Description => "description",
     KeyInstructions => "key_instructions",
+    KeyInstructionsGl => "key_instructions_gl",
+    KeyInstructionsEs => "key_instructions_es",
     WebsiteUrl => "website_url",
     TrialMinutes => "trial_minutes",
     Price => "price"
@@ -35,8 +37,13 @@ pub struct ProductFields {
     pub is_active: Option<bool>,
     /// Whether people can apply for a licence on its page.
     pub accepts_applications: Option<bool>,
-    /// What its page says about getting a key.
+    /// What its page says about getting a key, in English; also shown to visitors whose language
+    /// has no text of its own.
     pub key_instructions: Option<String>,
+    /// The same in Galician.
+    pub key_instructions_gl: Option<String>,
+    /// The same in Spanish.
+    pub key_instructions_es: Option<String>,
     pub website_url: Option<String>,
     /// How many days it works without a check, 2 to 3650.
     pub offline_days: Option<u32>,
@@ -55,6 +62,8 @@ impl ProductFields {
             .set("is_active", self.is_active)
             .set("accepts_applications", self.accepts_applications)
             .set("key_instructions", self.key_instructions)
+            .set("key_instructions_gl", self.key_instructions_gl)
+            .set("key_instructions_es", self.key_instructions_es)
             .set("website_url", self.website_url)
             .set("offline_days", self.offline_days)
             .set("trial_minutes", self.trial_minutes)
@@ -141,5 +150,8 @@ mod tests {
         assert!(told(edit(json!({ "explanation": "x", "product": "my-app" }))).contains("nothing to change"));
         let both = json!({ "explanation": "x", "product": "p", "trial_minutes": 1, "clear": ["trial_minutes"] });
         assert!(told(edit(both)).contains("both set and cleared"));
+        let texts = json!({ "explanation": "x", "product": "p", "key_instructions_gl": "Pídea",
+            "clear": ["key_instructions_es"] });
+        assert_eq!(edit(texts).unwrap(), json!({ "key_instructions_gl": "Pídea", "key_instructions_es": null }));
     }
 }

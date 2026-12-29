@@ -10,7 +10,10 @@ export type KeyPage = {
   code: string;
   name: string;
   description: string | null;
+  /** The default text (English), for a language without its own. */
   key_instructions: string | null;
+  key_instructions_gl: string | null;
+  key_instructions_es: string | null;
   accepts_applications: boolean;
   price: Price | null;
   /** Whether the product can be bought online now. */

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:17.229725
-+ Revised: 	2026/12/28 14:23:39.026125
++ Revised: 	2026/12/29 17:38:21.267182
 */
 
 //! `/api/admin/products` against a real database: creating, listing, editing and deleting
@@ -71,6 +71,8 @@ async fn a_created_product_comes_back_with_its_defaults(pool: PgPool) {
             "id",
             "is_active",
             "key_instructions",
+            "key_instructions_es",
+            "key_instructions_gl",
             "message_template",
             "name",
             "offline_days",

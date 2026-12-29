@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:42:04.302841
-+ Revised: 	2026/12/28 14:23:37.073105
++ Revised: 	2026/12/29 17:38:20.486858
 */
 
 //! The messages of licence applications: the form, a product's key page, sending one and asking
@@ -37,8 +37,15 @@ pub struct KeyPageResponse {
     pub code: String,
     pub name: String,
     pub description: Option<String>,
-    /// How to get a key, in the administrator's words; plain text with line breaks.
+    /// How to get a key, in the administrator's words; plain text with line breaks. The default
+    /// text (English), for a visitor whose language has none of its own.
     pub key_instructions: Option<String>,
+    /// The same in Galician; `None` when not written.
+    #[serde(default)]
+    pub key_instructions_gl: Option<String>,
+    /// The same in Spanish; `None` when not written.
+    #[serde(default)]
+    pub key_instructions_es: Option<String>,
     /// Whether the page also shows the application form.
     pub accepts_applications: bool,
     /// The price of one key; `None` without one.

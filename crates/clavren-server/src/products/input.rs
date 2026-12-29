@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:42:03.889848
-+ Revised: 	2026/12/29 17:59:55.797463
++ Revised: 	2026/12/29 17:38:20.726213
 */
 
 //! What a request may say about a product, new or changed, and a new one checked before it reaches
@@ -39,6 +39,10 @@ pub struct NewProduct {
     #[serde(default)]
     pub key_instructions: Option<String>,
     #[serde(default)]
+    pub key_instructions_gl: Option<String>,
+    #[serde(default)]
+    pub key_instructions_es: Option<String>,
+    #[serde(default)]
     pub website_url: Option<String>,
     /// Missing: the server's `CLAVREN_TOKEN_DAYS`.
     #[serde(default, deserialize_with = "whole_days")]
@@ -67,6 +71,8 @@ pub struct ProductChanges {
     pub is_active: Option<bool>,
     pub accepts_applications: Option<bool>,
     pub key_instructions: Patch<String>,
+    pub key_instructions_gl: Patch<String>,
+    pub key_instructions_es: Patch<String>,
     pub website_url: Patch<String>,
     #[serde(deserialize_with = "whole_days")]
     pub offline_days: Option<i32>,
@@ -104,7 +110,9 @@ impl NewProduct {
             message_template: template_text(&template)?,
             is_active: self.is_active.unwrap_or(true),
             accepts_applications: self.accepts_applications.unwrap_or(false),
-            key_instructions: key_instructions(self.key_instructions.as_deref())?,
+            key_instructions: key_instructions("key_instructions", self.key_instructions.as_deref())?,
+            key_instructions_gl: key_instructions("key_instructions_gl", self.key_instructions_gl.as_deref())?,
+            key_instructions_es: key_instructions("key_instructions_es", self.key_instructions_es.as_deref())?,
             website_url: website_url(self.website_url.as_deref())?,
             has_logo: false,
             offline_days: offline_days(self.offline_days.unwrap_or(default_offline_days))?,

@@ -1,5 +1,5 @@
 // A product's "how to get a key" page at `/apply?product=<code>`: its logo and a link to its page
-// on the website, its trial without a key when it has one, the administrator's instructions, Buy a key when it sells online (the main action, on its own row), and the
+// on the website, its trial without a key when it has one, the administrator's instructions in the visitor's language, Buy a key when it sells online (the main action, on its own row), and the
 // application form when the product takes applications. Applications link
 // to it from their key prompt (`Client::get_key_url()`), so its text changes for every installed
 // copy at once. The instructions are plain text: line breaks are kept and `https://` addresses
@@ -8,7 +8,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Loading } from "../shared/components/Notice";
 import { ApplyForm } from "./ApplyForm";
-import { formatDuration, formatMoney, t } from "./i18n";
+import { currentLocale, formatDuration, formatMoney, t, type Locale } from "./i18n";
 import { ProductLogo } from "./ProductLogo";
 import { buyLink, explain, loadKeyPage, PublicError, type KeyPage as KeyPageData } from "./publicApi";
 
@@ -31,6 +31,17 @@ export function linkify(text: string): ReactNode[] {
       </Fragment>
     );
   });
+}
+
+/** The instructions in `locale`, else the default (English) ones, else whichever were written,
+ * with the language they are in. */
+function instructionsFor(page: KeyPageData, locale: Locale): { lang: Locale; text: string } | null {
+  const written = { en: page.key_instructions, gl: page.key_instructions_gl, es: page.key_instructions_es };
+  for (const lang of [locale, "en", "gl", "es"] as const) {
+    const text = written[lang];
+    if (text) return { lang, text };
+  }
+  return null;
 }
 
 function headingFor(page: KeyPageData | null): string {
@@ -68,6 +79,7 @@ export function KeyPage({ code, onSent }: { code: string; onSent: (secret: strin
     );
   }
   if (!page) return <Loading label={t("key.loading")} />;
+  const instructions = instructionsFor(page, currentLocale());
   return (
     <>
       <header className="apply-key-page__header">
@@ -83,7 +95,11 @@ export function KeyPage({ code, onSent }: { code: string; onSent: (secret: strin
           </a>
         </p>
       )}
-      {page.key_instructions && <p className="apply-key-page__instructions">{linkify(page.key_instructions)}</p>}
+      {instructions && (
+        <p className="apply-key-page__instructions" lang={instructions.lang}>
+          {linkify(instructions.text)}
+        </p>
+      )}
       {page.sells_online && page.price && (
         <p className="apply-key-page__buy">
           <a className="button button--primary button--large" href={buyLink(page.code)}>
@@ -97,7 +113,7 @@ export function KeyPage({ code, onSent }: { code: string; onSent: (secret: strin
           <ApplyForm product={page.code} onSent={onSent} secondary={page.sells_online} />
         </section>
       ) : (
-        !page.key_instructions && !page.sells_online && <p className="notice notice--info">{t("key.askSeller", { product: page.name })}</p>
+        !instructions && !page.sells_online && <p className="notice notice--info">{t("key.askSeller", { product: page.name })}</p>
       )}
     </>
   );

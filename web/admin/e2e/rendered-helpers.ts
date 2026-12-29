@@ -35,7 +35,8 @@ async function seed(api: AdminApi, request: import("@playwright/test").APIReques
   for (const computer of ["DEV-PC", "TEST-VM"]) {
     await new Device(computer).activate(request, "avalio-lite", lite.test_licence.key, "203.0.113.60");
   }
-  await api.call("PATCH", `/products/${lite.id}`, { accepts_applications: true, trial_minutes: 120 });
+  // texts in two languages, the third left to fill: the table shows both kinds of line
+  await api.call("PATCH", `/products/${lite.id}`, { accepts_applications: true, trial_minutes: 120, key_instructions: "Write to licences@example.com from your school address.", key_instructions_gl: "Escribe a licences@example.com desde o enderezo do teu centro." });
   const applied: Record<string, string> = {};
   for (const [name, message, source] of [
     ["Dana Ruiz", "I teach maths at IES Rosalía and would like to try it with two groups.", "web"],

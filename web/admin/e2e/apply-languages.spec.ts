@@ -78,6 +78,38 @@ test("a French browser gets English", async ({ api, browser }) => {
   await context.close();
 });
 
+test("how to get a key, written on the Products page per language, shows in the visitor's only", async ({ admin, api, browser }) => {
+  const product = await openProduct(api);
+  await admin.goto("/admin/products");
+  const row = admin.getByRole("row").filter({ hasText: product.name });
+  const write = async (label: string, text: string) => {
+    await row.getByRole("button", { name: `Edit ${label}`, exact: true }).click();
+    await row.getByLabel(label, { exact: true }).fill(text);
+    await row.getByLabel(label, { exact: true }).press("Control+Enter");
+    await expect(row.getByText(text)).toBeVisible();
+  };
+  await write("how to get a key", "Write to us.");
+  await write("how to get a key in Galician", "Escríbenos.");
+
+  const { context, page } = await visitor(browser, "gl-ES");
+  const text = page.locator(".apply-key-page__instructions");
+  const shown = async (lang: string, expected: string, written = lang) => {
+    await page.goto(`/apply?product=${product.code}&lang=${lang}`);
+    await expect(text).toHaveText(expected);
+    await expect(text).toHaveAttribute("lang", written);
+  };
+  await shown("gl", "Escríbenos.");
+  await shown("en", "Write to us.");
+  await shown("es", "Write to us.", "en"); // none in Spanish: the default
+
+  await write("how to get a key in Spanish", "Escríbenos ya.");
+  await shown("es", "Escríbenos ya.");
+  // no default: what was written rather than nothing
+  await api.call("PATCH", `/products/${product.id}`, { key_instructions: null, key_instructions_es: null });
+  await shown("en", "Escríbenos.", "gl");
+  await context.close();
+});
+
 test("a new status link shows nothing of the one before it", async ({ page }) => {
   let hold = false;
   await page.route("**/api/v1/applications/status", (route) =>

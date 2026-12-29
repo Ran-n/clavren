@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/29 00:10:09.388613
-+ Revised: 	2026/12/29 00:30:08.904212
++ Revised: 	2026/12/29 17:38:20.291185
 */
 
 //! What the tools answer. Each type names the fields that reach Claude, and the rest of the server's
@@ -65,8 +65,15 @@ pub struct ProductTexts {
     pub product: Product,
     /// The message the seller sends with a key.
     pub message_template: String,
-    /// What the product's page says about getting a key.
+    /// What the product's page says about getting a key: the default text (English), for visitors
+    /// whose language has none of its own.
     pub key_instructions: Option<String>,
+    /// The same in Galician. A server older than 0.13 has none.
+    #[serde(default)]
+    pub key_instructions_gl: Option<String>,
+    /// The same in Spanish.
+    #[serde(default)]
+    pub key_instructions_es: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]

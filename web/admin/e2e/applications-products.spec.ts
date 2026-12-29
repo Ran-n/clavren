@@ -34,9 +34,9 @@ test("how to get a key, written on the Products page, shows on the key page with
   const product = await createProduct(api);
   await admin.goto("/admin/products");
   const row = admin.getByRole("row").filter({ hasText: product.name });
-  await row.getByRole("button", { name: "Edit how to get a key" }).click();
-  await row.getByLabel("how to get a key").fill(INSTRUCTIONS);
-  await row.getByLabel("how to get a key").press("Control+Enter");
+  await row.getByRole("button", { name: "Edit how to get a key", exact: true }).click();
+  await row.getByLabel("how to get a key", { exact: true }).fill(INSTRUCTIONS);
+  await row.getByLabel("how to get a key", { exact: true }).press("Control+Enter");
   await expect(row.getByText("Or buy one at https://example.com/shop.")).toBeVisible();
   expect((await api.get<{ key_instructions: string }>(`/products/${product.id}`)).key_instructions).toBe(INSTRUCTIONS);
 

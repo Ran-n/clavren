@@ -11,11 +11,12 @@ import { InlinePrice } from "../shared/components/PriceField";
 import { Link } from "../shared/router";
 import type { Price, Product } from "../shared/types";
 import { GettingAKey, type Selling } from "./GettingAKey";
+import { KeyInstructions, type KeyInstructionsField } from "./KeyInstructions";
 import { OfflineDays } from "./OfflineDays";
 import { ProductPicture } from "./ProductPicture";
 import { TrialTime } from "./TrialTime";
 
-export type Field = "code" | "name" | "description" | "message_template" | "key_instructions" | "website_url";
+export type Field = "code" | "name" | "description" | "message_template" | KeyInstructionsField | "website_url";
 
 /** What the row's cells do. */
 export type RowActions = {
@@ -49,9 +50,7 @@ export function columns({ save, setActive, ask, setApplications, setOfflineDays,
     {
       key: "key_instructions",
       label: "How to get a key",
-      render: (product) => (
-        <InlineText label="how to get a key" multiline value={product.key_instructions} maxLength={2000} placeholder="Add how to get a key" display={<span className="clamp">{product.key_instructions}</span>} onSave={(value) => save(product, "key_instructions", value)} />
-      ),
+      render: (product) => <KeyInstructions product={product} save={save} />,
     },
     {
       key: "logo_and_website",

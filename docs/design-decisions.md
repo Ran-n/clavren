@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:55.155237
-+ Revised: 	2026/12/29 14:27:01.477962
++ Revised: 	2026/12/29 17:38:21.578839
 -->
 
 # Design decisions
@@ -252,6 +252,11 @@ changes for every installed copy at once.
   as React elements (never `innerHTML`), so the text can't add markup to a public page.
 - **Unknown and inactive read the same** (`product_unavailable`, 404), as `invalid_key` never tells
   products apart.
+- **One text per language of the page**, so a visitor reads their own only. `key_instructions` kept
+  its name and became the default (English), so existing texts, the API and older `clavren-mcp`
+  copies went on working. A language without a text shows the default; with no default, whichever
+  was written rather than "ask the seller". The page is sent all three and chooses, as it chooses
+  its own language.
 
 ## The public front page is at `/`, the dashboard under `/admin`
 
@@ -650,7 +655,7 @@ Each table's non-trivial functional dependencies have its key as the determinant
 
 | Table | Key | Notes |
 |-------|-----|-------|
-| `products` | `id`; `code` | Both candidate keys; the rest (`key_instructions`, `logo_svg`, `website_url`, `offline_days`, `trial_minutes` and the price included) depends on either |
+| `products` | `id`; `code` | Both candidate keys; the rest (`key_instructions` and its `_gl` and `_es`, `logo_svg`, `website_url`, `offline_days`, `trial_minutes` and the price included) depends on either |
 | `customers` | `id`; `email` when present | Name and email live here, not on each licence |
 | `licenses` | `id`; `key_lookup` | No stored state or redemption time (derived, see above); `is_test` depends on the licence alone; the price is what this key was charged, not a copy of the product's |
 | `license_key_secrets` | `license_id` | |

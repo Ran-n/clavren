@@ -1,6 +1,7 @@
 // Reviewed baselines of the public pages in Galician and Spanish: the front page, the form, a
 // product's key page, and an application waiting, approved and rejected. The administrator's own
-// texts (the product's description and instructions, a rejection's reason) stay as typed.
+// texts (the product's description, a rejection's reason) stay as typed; the instructions are the
+// language's own when written, else the default ones.
 
 import { test } from "./fixtures";
 import { answerKeyPage, answerLogo, answerProducts, answerStatus, applicationStatus, frontProducts, keyPage } from "./rendered-apply-helpers";

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:27.616868
-+ Revised: 	2026/12/29 12:43:05.036139
++ Revised: 	2026/12/29 17:38:21.343304
 */
 
 //! Every table's columns, against the documented schema.
@@ -147,6 +147,8 @@ async fn table_columns_match_the_documented_schema(pool: PgPool) {
                 "logo_svg",
                 "website_url",
                 "trial_minutes",
+                "key_instructions_gl",
+                "key_instructions_es",
             ],
         ),
         (

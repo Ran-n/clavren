@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 14:18:54.981076
-+ Revised: 	2026/12/29 17:59:57.351769
++ Revised: 	2026/12/29 17:38:20.085239
 -->
 
 # Changelog
@@ -11,6 +11,10 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Added
+
+- A product's **How to get a key** text could be written in Galician and in Spanish besides the default, English one, and its key page showed the visitor's language only, falling back to the English text. API: `key_instructions_gl` and `key_instructions_es`, on the admin and public product answers; `clavren-mcp`'s product tools took them too
 
 ### Changed
 

@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 11:59:04.335065
-+ Revised: 	2026/12/28 14:23:37.931178
++ Revised: 	2026/12/29 17:38:20.645857
 */
 
 //! The checks of a product's fields that have rules of their own: its code, message template,
@@ -47,9 +47,10 @@ pub(super) fn trial_minutes(minutes: i32) -> Result<i32, ApiError> {
     }
 }
 
-/// The instructions trimmed, blank as none, at most 2,000 characters.
-pub(super) fn key_instructions(value: Option<&str>) -> Result<Option<String>, ApiError> {
-    fields::optional("key_instructions", value, MAX_KEY_INSTRUCTIONS)
+/// The instructions in one language, in the request's `field`: trimmed, blank as none, at most
+/// 2,000 characters.
+pub(super) fn key_instructions(field: &str, value: Option<&str>) -> Result<Option<String>, ApiError> {
+    fields::optional(field, value, MAX_KEY_INSTRUCTIONS)
 }
 
 /// The website's address, blank as none: `https://` with a host, as it becomes a link on a public

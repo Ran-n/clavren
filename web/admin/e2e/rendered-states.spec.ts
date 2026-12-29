@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/12/28 15:59:05.513489
-+ Revised: 	2026/12/29 12:43:07.024559
++ Revised: 	2026/12/29 17:38:21.905075
 */
 
 // Reviewed baseline screenshots of the states that open in place, light and dark, at desktop and phone
@@ -27,6 +27,8 @@ const CREATED_PRODUCT = {
   name: "Avalio Lab",
   description: null,
   key_instructions: null,
+  key_instructions_gl: null,
+  key_instructions_es: null,
   offline_days: 30,
   trial_minutes: null,
   price: null,

@@ -1,7 +1,7 @@
 <!--
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/02 19:43:36.881392
-+ Revised: 	2026/12/29 12:43:05.268861
++ Revised: 	2026/12/29 17:38:21.501626
 -->
 
 # HTTP API
@@ -167,14 +167,18 @@ unknown product.
 
 ```json
 { "code": "avalio-lite", "name": "Avalio Lite", "description": "Gradebook for one teacher",
-  "key_instructions": "Write to licences@example.com…", "accepts_applications": true,
+  "key_instructions": "Write to licences@example.com…",
+  "key_instructions_gl": "Escribe a licences@example.com…", "key_instructions_es": null,
+  "accepts_applications": true,
   "price": { "amount": 1999, "currency": "EUR" }, "sells_online": true,
   "logo_url": "/api/v1/applications/products/avalio-lite/logo?v=1798113600000000",
   "website_url": "https://example.com/avalio-lite/", "trial_minutes": 120, "server_time": "…" }
 ```
 
 What a product's key page at `/apply?product=<code>` shows: how to get a key, in the
-administrator's words (`null` when none were written), whether it takes applications, its price per
+administrator's words in English (the default), Galician (`key_instructions_gl`) and Spanish
+(`key_instructions_es`), each `null` when not written (the page shows the visitor's language, else the
+default, else whichever there is), whether it takes applications, its price per
 key (`null` without one), and whether it can be bought online now (`sells_online`: it sells and a
 payment provider takes cards; the page then offers **Buy a key**, leading to `/buy?product=<code>`), its logo and its page on the
 website (`logo_url` and `website_url`, `null` without one), and how many minutes of running time it can be
@@ -676,6 +680,8 @@ field of an expanded record. Each list says which fields it expands; any other i
   "is_active": true,
   "accepts_applications": false,
   "key_instructions": null,
+  "key_instructions_gl": null,
+  "key_instructions_es": null,
   "website_url": "https://example.com/avalio-lite/",
   "has_logo": true,
   "offline_days": 30,
@@ -704,6 +710,9 @@ field of an expanded record. Each list says which fields it expands; any other i
   [licence applications](#licence-applications-1). Closing it refuses new ones and keeps those sent.
 - `key_instructions` (up to 2,000 characters, blank as `null`) says how to get a key, shown on the
   product's key page (`/apply?product=<code>`) as plain text with its `https://` addresses as links.
+  It is the default text, written in English; `key_instructions_gl` and `key_instructions_es`, with
+  the same limits, are the Galician and Spanish ones. A visitor sees their language's text, else the
+  default, else whichever was written.
 - `website_url` (up to 500 characters, blank as `null`) is the product's page on your website, linked
   from its key page: a whole address starting with `https://`.
 - `has_logo` says whether the product has a logo; the logo itself has its own address (below), so
@@ -727,9 +736,9 @@ field of an expanded record. Each list says which fields it expands; any other i
 | Endpoint | Answer |
 |----------|--------|
 | `GET /api/admin/products?active=true\|false` | A page of products, A to Z by name |
-| `POST /api/admin/products` | `201` with the product and `test_licence` (`{"id", "key"}`, or `null`), sent with `Cache-Control: no-store`. Body: `name`, optional `code`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `website_url`, `offline_days`, `trial_minutes`, `price`, `test_licence` (`false` for none) |
+| `POST /api/admin/products` | `201` with the product and `test_licence` (`{"id", "key"}`, or `null`), sent with `Cache-Control: no-store`. Body: `name`, optional `code`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `key_instructions_gl`, `key_instructions_es`, `website_url`, `offline_days`, `trial_minutes`, `price`, `test_licence` (`false` for none) |
 | `GET /api/admin/products/{id}` | The product |
-| `PATCH /api/admin/products/{id}` | The product after the change. Any of `code`, `name`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `website_url`, `offline_days`, `trial_minutes` and `price` (`null` clears either), `sells_online` |
+| `PATCH /api/admin/products/{id}` | The product after the change. Any of `code`, `name`, `description`, `message_template`, `is_active`, `accepts_applications`, `key_instructions`, `key_instructions_gl`, `key_instructions_es`, `website_url`, `offline_days`, `trial_minutes` and `price` (`null` clears any of them that may be empty), `sells_online` |
 | `GET /api/admin/products/{id}/logo` | The logo, `image/svg+xml`, of any product, active or not; `404` without one. For an `<img>` only |
 | `PUT /api/admin/products/{id}/logo` | The product, with its logo set or replaced. Body: `{"svg": "<svg xmlns=…"}`, an SVG up to 64 KiB; anything else is `invalid_request` |
 | `DELETE /api/admin/products/{id}/logo` | The product, without a logo |

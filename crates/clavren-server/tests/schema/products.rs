@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:27.514199
-+ Revised: 	2026/12/28 14:23:39.209041
++ Revised: 	2026/12/29 17:38:21.419397
 */
 
 //! What the database itself refuses about products.
@@ -44,6 +44,11 @@ async fn key_instructions_are_optional_and_at_most_2000_characters(pool: PgPool)
     }
     let result = sqlx::query(insert).bind("long").bind("x".repeat(2001)).execute(&pool).await;
     assert!(is_check_or_unique_violation(&result.unwrap_err()));
+    for update in ["UPDATE products SET key_instructions_gl = $1", "UPDATE products SET key_instructions_es = $1"] {
+        sqlx::query(update).bind("é".repeat(2000)).execute(&pool).await.unwrap();
+        let result = sqlx::query(update).bind("x".repeat(2001)).execute(&pool).await;
+        assert!(is_check_or_unique_violation(&result.unwrap_err()), "{update}");
+    }
 }
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]

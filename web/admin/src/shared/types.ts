@@ -18,8 +18,11 @@ export type Product = {
   is_active: boolean;
   /** Whether people may apply for a licence of it. */
   accepts_applications: boolean;
-  /** How to get a key, shown on its key page at `/apply?product=<code>`. */
+  /** How to get a key, shown on its key page at `/apply?product=<code>`: the default text
+   * (English), for visitors whose language has none of its own. */
   key_instructions: string | null;
+  key_instructions_gl: string | null;
+  key_instructions_es: string | null;
   /** Its page on the website, linked from its key page. */
   website_url: string | null;
   /** Whether it has a logo, served from an address of its own. */

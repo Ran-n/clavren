@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
-+ Created: 	2026/12/29 17:59:55.768474
-+ Revised: 	2026/12/29 17:59:55.768474
++ Created: 	2026/12/29 17:38:15.240086
++ Revised: 	2026/12/29 17:38:15.240086
 */
 
 //! An edit applied to a product: each given field checked, the rest kept, and the names of those
@@ -28,9 +28,21 @@ impl ProductChanges {
             message_template: patched_template(self.message_template.as_deref(), &product.message_template)?,
             is_active: self.is_active.unwrap_or(product.is_active),
             accepts_applications: self.accepts_applications.unwrap_or(product.accepts_applications),
-            key_instructions: patched(self.key_instructions, product.key_instructions.clone(), |text| {
-                key_instructions(Some(&text))
-            })?,
+            key_instructions: patched_instructions(
+                "key_instructions",
+                self.key_instructions,
+                &product.key_instructions,
+            )?,
+            key_instructions_gl: patched_instructions(
+                "key_instructions_gl",
+                self.key_instructions_gl,
+                &product.key_instructions_gl,
+            )?,
+            key_instructions_es: patched_instructions(
+                "key_instructions_es",
+                self.key_instructions_es,
+                &product.key_instructions_es,
+            )?,
             website_url: patched(self.website_url, product.website_url.clone(), |address| website_url(Some(&address)))?,
             offline_days: self.offline_days.map(offline_days).transpose()?.unwrap_or(product.offline_days),
             trial_minutes: patched(self.trial_minutes, product.trial_minutes, |minutes| {
@@ -73,6 +85,15 @@ fn patched_template(template: Option<&str>, current: &str) -> Result<String, Api
     }
 }
 
+/// The instructions of one language after a patch.
+fn patched_instructions(
+    field: &str,
+    patch: Patch<String>,
+    current: &Option<String>,
+) -> Result<Option<String>, ApiError> {
+    patched(patch, current.clone(), |text| key_instructions(field, Some(&text)))
+}
+
 /// An optional field after a patch: a new value goes through `check`, a clear or a keep applies as
 /// it is.
 fn patched<T>(
@@ -95,6 +116,8 @@ pub(super) fn changed_fields(before: &Product, after: &Product) -> Vec<&'static 
         ("is_active", before.is_active != after.is_active),
         ("accepts_applications", before.accepts_applications != after.accepts_applications),
         ("key_instructions", before.key_instructions != after.key_instructions),
+        ("key_instructions_gl", before.key_instructions_gl != after.key_instructions_gl),
+        ("key_instructions_es", before.key_instructions_es != after.key_instructions_es),
         ("website_url", before.website_url != after.website_url),
         ("offline_days", before.offline_days != after.offline_days),
         ("trial_minutes", before.trial_minutes != after.trial_minutes),

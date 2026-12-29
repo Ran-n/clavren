@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:25.320607
-+ Revised: 	2026/12/28 14:23:38.679962
++ Revised: 	2026/12/29 17:38:21.027634
 */
 
 //! A product's key page.
@@ -38,6 +38,18 @@ async fn the_key_page_says_how_to_get_a_key_for_an_active_product(pool: PgPool) 
     admin.call(Method::PATCH, &path, Some(json!({ "key_instructions": null }))).await;
     let bare = key_page(&applying, PRODUCT).await.body;
     assert_eq!((&bare["accepts_applications"], &bare["key_instructions"]), (&json!(false), &Value::Null));
+}
+
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn the_key_page_gives_the_text_of_each_language_written(pool: PgPool) {
+    let applying = Applying::new(pool).await;
+    let path = format!("/api/admin/products/{}", applying.licensing.product_id);
+    let texts = json!({ "key_instructions": "Ask us", "key_instructions_gl": "Pídenola" });
+    applying.admin().call(Method::PATCH, &path, Some(texts)).await;
+
+    let page = key_page(&applying, PRODUCT).await.body;
+    let given = [&page["key_instructions"], &page["key_instructions_gl"], &page["key_instructions_es"]];
+    assert_eq!(given, [&json!("Ask us"), &json!("Pídenola"), &Value::Null]);
 }
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]

@@ -26,6 +26,8 @@ export function keyPage(extra: object = {}) {
     name: "Avalio Lite",
     description: "Gradebook for one teacher",
     key_instructions: "Schools get one key per teacher for free: write to licences@example.com from your school address.\nEveryone else can buy one at https://example.com/avalio.",
+    key_instructions_gl: "Os centros teñen unha clave de balde por docente: escribe a licences@example.com desde o enderezo do centro.\nOs demais poden mercar unha en https://example.com/avalio.",
+    key_instructions_es: null,
     accepts_applications: true,
     price: null,
     sells_online: false,

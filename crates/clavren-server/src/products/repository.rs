@@ -1,7 +1,7 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/03 04:54:16.059583
-+ Revised: 	2026/12/28 14:23:38.059446
++ Revised: 	2026/12/29 17:38:20.889034
 */
 
 //! Database access for products.
@@ -20,7 +20,7 @@ macro_rules! select_products {
     ($rest:literal) => {
         concat!(
             "SELECT id, code, name, description, message_template, is_active, accepts_applications, key_instructions,
-                    website_url, (logo_svg IS NOT NULL) AS has_logo, offline_days, trial_minutes,
+                    key_instructions_gl, key_instructions_es, website_url, (logo_svg IS NOT NULL) AS has_logo, offline_days, trial_minutes,
                     price_amount, price_currency, sells_online, created_at, updated_at
              FROM products ",
             $rest
@@ -33,8 +33,8 @@ pub async fn insert(executor: impl PgExecutor<'_>, product: &Product) -> Result<
         "INSERT INTO products
              (id, code, name, description, message_template, is_active, accepts_applications, key_instructions,
               website_url, offline_days, price_amount, price_currency, sells_online, created_at, updated_at,
-              trial_minutes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+              trial_minutes, key_instructions_gl, key_instructions_es)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
     )
     .bind(product.id)
     .bind(&product.code)
@@ -52,6 +52,8 @@ pub async fn insert(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     .bind(product.created_at)
     .bind(product.updated_at)
     .bind(product.trial_minutes)
+    .bind(&product.key_instructions_gl)
+    .bind(&product.key_instructions_es)
     .execute(executor)
     .await?;
     Ok(())
@@ -71,7 +73,7 @@ pub async fn update(executor: impl PgExecutor<'_>, product: &Product) -> Result<
         "UPDATE products SET code = $2, name = $3, description = $4, message_template = $5, is_active = $6,
          accepts_applications = $7, key_instructions = $8, website_url = $9, offline_days = $10,
          price_amount = $11, price_currency = $12, sells_online = $13, updated_at = $14,
-         trial_minutes = $15 WHERE id = $1",
+         trial_minutes = $15, key_instructions_gl = $16, key_instructions_es = $17 WHERE id = $1",
     )
     .bind(product.id)
     .bind(&product.code)
@@ -88,6 +90,8 @@ pub async fn update(executor: impl PgExecutor<'_>, product: &Product) -> Result<
     .bind(product.sells_online)
     .bind(product.updated_at)
     .bind(product.trial_minutes)
+    .bind(&product.key_instructions_gl)
+    .bind(&product.key_instructions_es)
     .execute(executor)
     .await?;
     Ok(())

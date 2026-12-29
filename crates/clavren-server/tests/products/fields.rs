@@ -1,12 +1,32 @@
 /*
 + Authors: 	Ran# <ran.hash@proton.me>
 + Created: 	2026/11/14 12:05:27.329064
-+ Revised: 	2026/12/28 14:23:38.981261
++ Revised: 	2026/12/29 17:38:21.188120
 */
 
 //! Key instructions, offline days and the price.
 
 use super::*;
+
+#[sqlx::test(migrator = "clavren::database::MIGRATOR")]
+async fn each_language_of_the_key_instructions_is_set_and_cleared_on_its_own(pool: PgPool) {
+    let admin = Admin::new(pool).await;
+    let created = json!({ "code": "a", "name": "A", "key_instructions_es": " Pídela ", "test_licence": false });
+    let product = admin.call(Method::POST, "/api/admin/products", Some(created)).await.body;
+    assert_eq!((&product["key_instructions_es"], &product["key_instructions"]), (&json!("Pídela"), &Value::Null));
+    let path = format!("/api/admin/products/{}", id_of(&product));
+
+    let set = admin.call(Method::PATCH, &path, Some(json!({ "key_instructions_gl": "Pídea" }))).await.body;
+    assert_eq!((&set["key_instructions_gl"], &set["key_instructions_es"]), (&json!("Pídea"), &json!("Pídela")));
+    let cleared = admin.call(Method::PATCH, &path, Some(json!({ "key_instructions_es": null }))).await.body;
+    assert_eq!((&cleared["key_instructions_gl"], &cleared["key_instructions_es"]), (&json!("Pídea"), &Value::Null));
+    for field in ["key_instructions_gl", "key_instructions_es"] {
+        let long = json!({ field: "x".repeat(2001) });
+        let refused = admin.call(Method::PATCH, &path, Some(long)).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{field}");
+        assert!(refused.body["message"].as_str().unwrap().contains(field), "{:?}", refused.body);
+    }
+}
 
 #[sqlx::test(migrator = "clavren::database::MIGRATOR")]
 async fn key_instructions_round_trip_and_are_audited(pool: PgPool) {
